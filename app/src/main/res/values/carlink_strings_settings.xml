@@ -185,7 +185,9 @@
     <string name="carlink_settings_byd">Directions on HUD and dashboard</string>
     <string name="carlink_settings_byd_detail">Show the next turn on the BYD instrument cluster and head-up display</string>
     <!-- Share battery (issue #115) -->
-    <string name="carlink_settings_group_battery">Battery</string>
+    <string name="carlink_settings_group_battery">Car data</string>
+    <string name="carlink_settings_share_motion">Share speed and gear with the phone</string>
+    <string name="carlink_settings_share_motion_detail">The phone gets the car\'s wheel speed and gear. CarPlay keeps the map position moving in tunnels. Android Auto may lock typing and some apps while the car moves, as in a car with Android Auto built in</string>
     <string name="carlink_settings_share_battery">Share battery with the phone</string>
     <string name="carlink_settings_share_battery_detail">Apple Maps in CarPlay warns when the charge is low and suggests chargers. Google Maps in Android Auto plans charging stops. The phone receives the battery level</string>
     <string name="carlink_settings_battery_check">Battery reading</string>

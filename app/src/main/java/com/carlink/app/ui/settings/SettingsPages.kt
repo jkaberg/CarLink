@@ -290,7 +290,10 @@ private fun NavigationEssentials(ui: SettingsUi, actions: SettingsActions, openS
     if (ui.isByd) BatteryEssentials(ui, actions, openSheet)
 }
 
-/** Share battery (issue #115): CarPlay's battery and Android Auto's EV routing in Google Maps, BYD only. */
+/**
+ * The car's own readings, BYD only: Share battery (issue #115: CarPlay's battery, Android Auto's EV
+ * routing) and Share speed and gear.
+ */
 @Composable
 private fun BatteryEssentials(ui: SettingsUi, actions: SettingsActions, openSheet: (String) -> Unit) {
     val u = ui.unified
@@ -329,6 +332,10 @@ private fun BatteryEssentials(ui: SettingsUi, actions: SettingsActions, openShee
                 { openSheet(SheetKey.of(EssentialSheet.CHARGING_PLUGS)) },
                 description = stringResource(R.string.carlink_settings_charging_plugs_detail), icon = R.drawable.carlink_ic_power_settings_new)
         }
+        GroupDivider()
+        SwitchRow(stringResource(R.string.carlink_settings_share_motion), u.shareMotion,
+            { on -> actions.update { it.copy(shareMotion = on) } },
+            description = stringResource(R.string.carlink_settings_share_motion_detail), icon = R.drawable.carlink_ic_location_on)
     }
 }
 

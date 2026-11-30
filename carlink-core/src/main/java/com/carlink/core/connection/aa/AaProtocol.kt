@@ -109,6 +109,20 @@ internal object AaProtocol {
     /** With a battery reading, when the car reports it: outside °C (int). */
     const val EXTRA_OUTSIDE_C = "outside_c"
 
+    // ---- Speed, gear and parking brake (sensors 3, 8, 7) ----
+    /** On every start: announce the car's speed, gear and parking brake. */
+    const val EXTRA_MOTION = "motion"
+    /** A speed/gear reading for the running session, handled at once like [COMMAND_BATTERY]. */
+    const val COMMAND_MOTION = "motion"
+    /** Wheel speed, m/s (double). */
+    const val EXTRA_SPEED_MPS = "speed_mps"
+    /** [AaVehicleMotion.Gear] name: PARK, REVERSE, NEUTRAL or DRIVE. */
+    const val EXTRA_GEAR = "gear"
+    /** Whether the parking brake is on (boolean). */
+    const val EXTRA_PARKING_BRAKE = "parking_brake"
+    /** `SystemClock.elapsedRealtime()` of the reading. */
+    const val EXTRA_MOTION_TAKEN_AT = "motion_taken_at"
+
     /** CommManager.ConnectionState names, in session order. */
     const val CONNECTION_DISCONNECTED = "Disconnected"
     const val CONNECTION_CONNECTING = "Connecting"
