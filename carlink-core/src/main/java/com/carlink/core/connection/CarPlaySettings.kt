@@ -93,6 +93,8 @@ data class CarPlayVehicleSettings(
     val forceBydExtrasOff: Boolean,
     /** BYD: CarPlay gets the car's battery (DiPlay's `battery_to_iphone`), from Share battery (#115). */
     val shareBattery: Boolean = false,
+    /** BYD: CarPlay gets the car's wheel speed (DiPlay's `wheel_speed_to_iphone`), from Share speed and gear. */
+    val shareMotion: Boolean = false,
     val chargingPlugs: com.carlink.core.ev.EvPlugs = com.carlink.core.ev.EvPlugs.CCS2_TYPE2,
     /** The car brand the iPhone shows (DiPlay's `oem_label`, which defaults to "BYD"). */
     val oemLabel: String,
@@ -240,6 +242,7 @@ object CarPlaySettingsPolicy {
                 navigationOutput = byd && settings.bydDirections,
                 forceBydExtrasOff = !byd,
                 shareBattery = byd && settings.shareBattery,
+                shareMotion = byd && settings.shareMotion,
                 chargingPlugs = settings.chargingPlugs,
                 oemLabel = if (byd) DIPLAY_DEFAULT_OEM_LABEL else brandName,
                 replaceableOemLabels = setOf(DIPLAY_DEFAULT_OEM_LABEL, brandName, ""),
@@ -331,6 +334,9 @@ object CarPlaySettingsPolicy {
         CarPlayHostIntegration.vehicleIntegrations = vehicle.integrations
         BydOutputSettings.setEnabled(context, vehicle.navigationOutput)
         if (!vehicle.forceBydExtrasOff) applyBattery(context, vehicle.shareBattery, vehicle.chargingPlugs)
+        if (!vehicle.forceBydExtrasOff && BydOutputSettings.wheelSpeedToIphone(context) != vehicle.shareMotion) {
+            BydOutputSettings.setWheelSpeedToIphone(context, vehicle.shareMotion)
+        }
         if (vehicle.forceBydExtrasOff) {
             // Written only when on: several of DiPlay's setters commit synchronously.
             fun off(isOn: (Context) -> Boolean, set: (Context, Boolean) -> Unit) { if (isOn(context)) set(context, false) }

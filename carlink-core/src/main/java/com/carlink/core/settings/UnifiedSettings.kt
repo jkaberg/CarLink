@@ -56,6 +56,11 @@ data class UnifiedSettings(
      * a low charge and Android Auto plans charging stops in Google Maps (issue #115). Off by default.
      */
     val shareBattery: Boolean = false,
+    /**
+     * BYD: tell the phone the car's wheel speed and gear (DiPlay's reader over local ADB): CarPlay's
+     * dead reckoning in tunnels, Android Auto's speed, gear and parking brake sensors. Off by default.
+     */
+    val shareMotion: Boolean = false,
     /** The car's model for Android Auto's energy model and pack size ([com.carlink.core.ev.EvCarModel]). */
     val evModel: com.carlink.core.ev.EvCarModel = com.carlink.core.ev.EvCarModel.AUTOMATIC,
     /** The charging inlets both phones are told about. */
@@ -114,6 +119,7 @@ class UnifiedSettingsStore(context: Context) {
         customSizePercent = prefs.getInt("custom_size_percent", 100),
         androidAutoBack = prefs.getBoolean("android_auto_back", true),
         shareBattery = prefs.getBoolean("share_battery", false),
+        shareMotion = prefs.getBoolean("share_motion", false),
         evModel = com.carlink.core.ev.EvCarModel.fromName(prefs.getString("ev_model", null)),
         chargingPlugs = com.carlink.core.ev.EvPlugs.fromName(prefs.getString("charging_plugs", null)),
     )
@@ -153,6 +159,7 @@ class UnifiedSettingsStore(context: Context) {
             .putInt("custom_size_percent", settings.customSizePercent)
             .putBoolean("android_auto_back", settings.androidAutoBack)
             .putBoolean("share_battery", settings.shareBattery)
+            .putBoolean("share_motion", settings.shareMotion)
             .putString("ev_model", settings.evModel.name)
             .putString("charging_plugs", settings.chargingPlugs.name)
             .apply()

@@ -23,8 +23,9 @@ class AaCommandReceiver : BroadcastReceiver() {
         // the session's EV capability must be set before its service discovery.
         when {
             command == AaProtocol.COMMAND_BATTERY -> return AaVehicleEnergy.onReading(intent)
-            command.startsWith("start") -> AaVehicleEnergy.configure(intent)
-            command == AaProtocol.COMMAND_STOP -> AaVehicleEnergy.clear()
+            command == AaProtocol.COMMAND_MOTION -> return AaVehicleMotion.onReading(intent)
+            command.startsWith("start") -> { AaVehicleEnergy.configure(intent); AaVehicleMotion.configure(intent) }
+            command == AaProtocol.COMMAND_STOP -> { AaVehicleEnergy.clear(); AaVehicleMotion.clear() }
         }
         Log.i(TAG, "command=$command")
         val pending = goAsync()

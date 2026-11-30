@@ -143,8 +143,18 @@ It is off by default.
   connection after it has read a charge of 50 % or more. Cars that report only a percentage need a
   chosen model.
 - **Charging plugs** decides which chargers the maps suggest (CCS2 and Type 2 in Europe).
-- The model's figures are estimates from published data, and the outside temperature is not read
-  yet, so in winter the predicted charge on arrival is too high.
+- The model's figures are estimates from published data. CarLink also reads the outside
+  temperature (heating in winter uses more energy) and the battery's state of health (a worn
+  battery holds less than the model's battery size) when the car reports them.
+
+## Share speed and gear (BYD)
+
+**Settings › Navigation › Share speed and gear with the phone** tells the phone the car's wheel
+speed and gear. It is off by default.
+
+- In CarPlay, Apple Maps keeps your position moving in tunnels and car parks, where GPS is lost.
+- Android Auto gets the speed, the gear and the parking brake (on in P). Android Auto may then lock
+  typing and some apps while the car moves, as it does in a car with Android Auto built in.
 
 ## Steering-wheel buttons
 
