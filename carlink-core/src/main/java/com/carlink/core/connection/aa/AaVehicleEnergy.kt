@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
  *   transport took it. A reading older than [FRESH_MILLIS] is not sent (Maps keeps the last model).
  * - [clear] on the session's stop only, so an engine-internal reconnect keeps the EV.
  */
-object AaVehicleEnergy : HostIntegration.VehicleEnergy {
+object AaVehicleEnergy : HostIntegration.VehicleSensors {
     private const val TAG = "CarLink-EV"
     const val FRESH_MILLIS = 3 * 60_000L
     const val RESEND_MILLIS = 30_000L
@@ -75,12 +75,12 @@ object AaVehicleEnergy : HostIntegration.VehicleEnergy {
         senders.clear()
     }
 
-    override fun discovery(): HostIntegration.EvDiscovery? {
+    override fun discovery(): HostIntegration.SensorDiscovery? {
         synchronized(this) { senders.clear() } // a new transport: the old senders are dead
         val ev = capability ?: return null
         Log.i(TAG, "announcing an EV: ${EvCapacity.kwh(ev.capacityWh)} kWh, ${ev.model.name}, plugs ${ev.plugs.toList()}, " +
             "reading ${if (reading != null) "ready" else "not yet"}")
-        return HostIntegration.EvDiscovery(SENSORS, intArrayOf(FUEL_TYPE_ELECTRIC), ev.plugs)
+        return HostIntegration.SensorDiscovery(SENSORS, intArrayOf(FUEL_TYPE_ELECTRIC), ev.plugs)
     }
 
     override fun onSensorStarted(type: Int, send: (type: Int, sensorBatch: ByteArray) -> Boolean) {

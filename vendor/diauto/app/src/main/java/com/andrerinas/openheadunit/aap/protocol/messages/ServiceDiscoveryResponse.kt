@@ -40,7 +40,7 @@ class ServiceDiscoveryResponse(private val context: Context)
                     sources.addSensors(makeSensorType(Sensors.SensorType.NIGHT))
                     AppLog.i("[ServiceDiscovery] Announcing NIGHT sensor support. Strategy: ${settings.nightMode}")
                     // CarLink: an electric vehicle with a battery reading (issue #115)
-                    runCatching { com.andrerinas.openheadunit.HostIntegration.vehicleEnergy?.discovery() }.getOrNull()?.let { ev ->
+                    runCatching { com.andrerinas.openheadunit.HostIntegration.vehicleSensors?.discovery() }.getOrNull()?.let { ev ->
                         ev.sensorTypes.forEach { type -> Sensors.SensorType.forNumber(type)?.let { sources.addSensors(makeSensorType(it)) } } // CarLink
                         ev.fuelTypes.forEach(sources::addSupportedFuelTypes) // CarLink
                         ev.connectorTypes.forEach(sources::addSupportedEvConnectorTypes) // CarLink

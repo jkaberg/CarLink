@@ -97,7 +97,7 @@ trims are out. Automatic picks a size class from the measured pack.
 ```
 main process                                          ":aa" process
 Settings › Navigation (BYD): Share battery, Car model   AaEngineHooks.install
-  → UnifiedSettings.shareBattery / evModel                 HostIntegration.vehicleEnergy = AaVehicleEnergy
+  → UnifiedSettings.shareBattery / evModel                 HostIntegration.vehicleSensors = AaVehicleSensors
   → DiPlay battery_to_iphone + charging_connectors        ServiceDiscoveryResponse (// CarLink)
     (on change and before each CarPlay start)               discovery(): capability from the start extras
 AndroidAutoAdapter.start                                  AapControlSensor (// CarLink)
@@ -124,7 +124,7 @@ AndroidAutoAdapter.stop: feed stops BEFORE COMMAND_STOP   COMMAND_STOP: clear (r
    came from (`Control.java` regenerates byte-identical from the old proto).
 2. `proto/control.proto`: `SensorSourceService` fields 3 and 4 as `repeated int32`, and
    `Control.java` regenerated.
-3. `HostIntegration.vehicleEnergy` (`discovery()`, `onSensorStarted(type, send)`).
+3. `HostIntegration.vehicleSensors` (`discovery()`, `onSensorStarted(type, send)`).
 4. `ServiceDiscoveryResponse`: when `discovery()` is non-null, add its sensors, fuel types and plugs.
 5. `AapControlSensor.sensorStartRequest`: after the response, call `onSensorStarted` with a sender
    on this transport.

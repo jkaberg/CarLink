@@ -60,6 +60,7 @@ object SettingsBackup {
         Field(UNIFIED, "wheel_keys", Type.STRING),
         Field(UNIFIED, "android_auto_back", Type.BOOL),
         Field(UNIFIED, "share_battery", Type.BOOL),
+        Field(UNIFIED, "share_motion", Type.BOOL),
         Field(UNIFIED, "ev_model", Type.STRING),
         Field(UNIFIED, "charging_plugs", Type.STRING),
         Field(CARLINK, "auto_connect_usb", Type.BOOL),

@@ -99,12 +99,12 @@ object AaVehicleMotion {
 }
 
 /** ":aa": DiAuto's one vehicle-sensor hook, shared by the EV ([AaVehicleEnergy]) and [AaVehicleMotion]. */
-object AaVehicleSensors : com.andrerinas.openheadunit.HostIntegration.VehicleEnergy {
-    override fun discovery(): com.andrerinas.openheadunit.HostIntegration.EvDiscovery? {
+object AaVehicleSensors : com.andrerinas.openheadunit.HostIntegration.VehicleSensors {
+    override fun discovery(): com.andrerinas.openheadunit.HostIntegration.SensorDiscovery? {
         val ev = AaVehicleEnergy.discovery()
         val motion = AaVehicleMotion.sensorTypes()
         if (ev == null && motion.isEmpty()) return null
-        return com.andrerinas.openheadunit.HostIntegration.EvDiscovery(
+        return com.andrerinas.openheadunit.HostIntegration.SensorDiscovery(
             (ev?.sensorTypes ?: intArrayOf()) + motion, ev?.fuelTypes ?: intArrayOf(), ev?.connectorTypes ?: intArrayOf())
     }
 
