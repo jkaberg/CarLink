@@ -51,6 +51,8 @@ class AndroidAutoAdapter internal constructor(
     private val screenOn: () -> Boolean = { true },
     /** Drops the phone's Bluetooth music link to a BYD head unit for the session; null: never (tests). */
     private val carMusicLink: com.carlink.core.connection.aa.AaCarMusicLink? = null,
+    /** The car's speed and gear (Share speed and gear); null: never announced. */
+    private val motion: com.carlink.core.connection.aa.AaMotionFeed? = null,
 ) : EngineAdapter {
 
     /** [vehicleProfile] gates BYD-only engine behaviour per session (DA§12). */
@@ -58,7 +60,8 @@ class AndroidAutoAdapter internal constructor(
         this(context, vehicleProfile, null, null, SystemClock::elapsedRealtime, AaSessionTracker.Limits(), STOP_TIMEOUT_MILLIS,
             ev = com.carlink.core.connection.aa.EvBatteryFeed(context, { com.carlink.core.settings.UnifiedSettingsStore(context).load() }, vehicleProfile),
             screenOn = { context.applicationContext.getSystemService(android.os.PowerManager::class.java)?.isInteractive != false },
-            carMusicLink = com.carlink.core.connection.aa.AaCarMusicLink(context.applicationContext, vehicleProfile))
+            carMusicLink = com.carlink.core.connection.aa.AaCarMusicLink(context.applicationContext, vehicleProfile),
+            motion = com.carlink.core.connection.aa.AaMotionFeed(context, { com.carlink.core.settings.UnifiedSettingsStore(context).load() }, vehicleProfile))
 
     override val engine = Engine.ANDROID_AUTO
 
@@ -243,7 +246,9 @@ class AndroidAutoAdapter internal constructor(
         deliver(s, tracker.begin(now))
         deliver(s, tracker.onScreen(screenOn(), now))
         val profile = vehicleProfile().name
-        val evExtras = runCatching { ev?.startExtras() }.onFailure { Log.w(TAG, "EV: $it") }.getOrNull() ?: {}
+        val batteryExtras = runCatching { ev?.startExtras() }.onFailure { Log.w(TAG, "EV: $it") }.getOrNull() ?: {}
+        val motionExtras = runCatching { motion?.startExtras() }.getOrNull() ?: {}
+        val evExtras: Intent.() -> Unit = { batteryExtras(); motionExtras() }
         if (plan.selfMode) send(AaProtocol.COMMAND_START_SELF) { putExtra(AaProtocol.EXTRA_VEHICLE_PROFILE, profile); evExtras() }
         else when (plan.transport) {
             Transport.WIRELESS -> send(AaProtocol.COMMAND_START_WIRELESS) {
@@ -263,6 +268,7 @@ class AndroidAutoAdapter internal constructor(
             runCatching { carMusicLink?.start(plan.phoneAddress) { session === s && stopToken == null } }
                 .onFailure { Log.w(TAG, "car music link: $it") }
         }
+        motion?.start { extras -> send(AaProtocol.COMMAND_MOTION, extras) }
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, TICK_MILLIS)
     }
@@ -303,6 +309,7 @@ class AndroidAutoAdapter internal constructor(
             else if (keep) " (keeping Wi-Fi Direct for the restart)" else ""}")
         ev?.stop() // before the stop: a later battery broadcast would start ":aa" again
         runCatching { carMusicLink?.stop() }.onFailure { Log.w(TAG, "car music link: $it") }
+        motion?.stop()
         send(AaProtocol.COMMAND_STOP) {
             putExtra(AaProtocol.EXTRA_TOKEN, token)
             putExtra(AaProtocol.EXTRA_KEEP_GROUP, keep)
@@ -314,12 +321,14 @@ class AndroidAutoAdapter internal constructor(
     /** Unregisters the receivers (tests, or an adapter that is replaced). */
     fun release() {
         ev?.stop()
+        motion?.stop()
         handler.removeCallbacksAndMessages(null)
         listOf(stateReceiver, eventReceiver, stoppedReceiver).forEach { runCatching { app.unregisterReceiver(it) } }
     }
 
     private fun finishStop(how: String) {
         ev?.stop()
+        motion?.stop()
         handler.removeCallbacks(stopTimeout)
         handler.removeCallbacks(tick)
         stopToken = null
