@@ -35,6 +35,8 @@ class CarLinkApplication : App() {
             // Tells the main process's floating switcher when the Android Auto picture is in front.
             com.carlink.app.switcher.ProjectionVisibility.installInEngineProcess(this)
         } else {
+            // Performance experiments and the device facts for the Diagnostics export (docs/perf/).
+            com.carlink.core.perf.Perf.install(this, BuildConfig.FIELD_BUILD, BuildConfig.VERSION_CODE)
             // Settings > Display > Screen type reaches detection before any session (CarPlay's turning canvas).
             com.carlink.app.ui.applyScreenType(com.carlink.app.ui.UiPreferences(this).uiProfileMode)
             // The floating switcher over CarPlay / Android Auto (and the USB switch prompt).
