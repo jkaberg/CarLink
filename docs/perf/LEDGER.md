@@ -50,7 +50,7 @@ with the file; the rest are seeds from the loop prompt, not yet checked.
 | B2 | Wire `Perf.experiments.startSession` into `SessionManager.start` and hand decisions to both engines (`CarPlaySettingsPolicy`, `AaSessionSettings`); advanced-settings override UI (with the first experiment, so the screen is never empty) | infra | 4×5×1.5/(1×2) = 15 | with first experiment |
 | B3 | Audio: nothing reads `AudioTrack.getUnderrunCount()` or sets `PERFORMANCE_MODE_*` / `setBufferSizeInFrames` (✓ grep over `vendor/`, `carlink-core/`, `app/`, 2026-11-30). Measure underruns first (part of B1). | audio | 5×5×1.5/(1×2) = 18.75 (measure) | after B1 |
 | B4 | One Wi-Fi lock helper: DiAuto takes `WIFI_MODE_FULL_HIGH_PERF` (✓ `vendor/diauto/.../aap/AapService.kt:1790`), deprecated and often a no-op from API 29; CarLink's CarPlay path uses `WIFI_MODE_FULL_LOW_LATENCY` on 29+ (✓ `CarPlayAdapter.kt:406`). Experiment `aa-wifi-low-latency`. | connect | 4×4×1.5/(1×1) = 24 | ready; needs B2 |
-| B5 | Renderer: DiAuto `ProjectionRendererPolicy` picks SurfaceView only for model `"DiLink5.1"` (✓ `vendor/diauto/.../view/ProjectionRendererPolicy.kt:7`), TextureView for everyone else; DiPlay `carPlayVideoSurfaceMode` picks TEXTURE with hardware acceleration. Capability decision + experiment `surface-view-default` with black-screen kill. | projection | 4×5×1.5/(2×2) = 7.5 | needs B1, B2 |
+| B5 | (Android Auto on SM6125 done in iteration 1, `StereoQuirks` qcom-sm6125; the general default is still open.) Renderer: DiAuto `ProjectionRendererPolicy` picks SurfaceView only for model `"DiLink5.1"` (✓ `vendor/diauto/.../view/ProjectionRendererPolicy.kt:7`), TextureView for everyone else; DiPlay `carPlayVideoSurfaceMode` picks TEXTURE with hardware acceleration. Capability decision + experiment `surface-view-default` with black-screen kill. | projection | 4×5×1.5/(2×2) = 7.5 | needs B1, B2 |
 | B6 | Shared decoder config (vendor low-latency keys by probe ≤ API 30, `KEY_LOW_LATENCY` by `FEATURE_LowLatency` 30+, `KEY_PRIORITY`, `KEY_OPERATING_RATE`); DiAuto sets no vendor keys today (seed). | projection | 4×5×1.5/(2×2) = 7.5 | needs B1, B2 |
 | B7 | Wireless CarPlay ChaCha20 per frame; provider may be BouncyCastle (pure Java) on API 25-27; per-frame `ByteArray` copies (seed: `airplay/ScreenStream.kt`, `AirPlayCrypto.kt`). Host benchmark first. | projection | 4×3×1/(2×2) = 3 | open |
 | B8 | Hardware map `docs/perf/HARDWARE_MAP.md` + `PERF hw` per session (decoder, renderer, crypto provider, Opus encoder, AEC, per-thread CPU from `/proc/self/task`) | infra | 4×5×1.5/(1×2) = 15 | after B1 |
@@ -97,3 +97,33 @@ Result: infrastructure only; no KPI moved.
 Decision: kept (no behaviour change).
 Next: B1 `PERF` lines in both engines (12.5, unblocks B3/B5/B6/B8), B4 Wi-Fi lock experiment (24,
 needs B2), B2 session wiring + override UI (15).
+
+### Iteration 1 — 2026-12-01 — DiLink 3 Tang: reconnects, Android Auto lag, picture size
+Area: connect, projection
+Classes: BYD DiLink 3 Tang (SM6125 "trinket", Adreno 610, Android 10, 1920x1080 at 240 dpi)
+Hypothesis: the reconnects, the sluggish Android Auto menus and the soft picture have causes that
+show in the field logs.
+Evidence before (`PERF` lines, DiAuto journal, `files/perf/aa.log`):
+- Reconnects: the car's own Wi-Fi on 2437 MHz, the group on 5240 MHz; one radio hopping between
+  them left the phone's stream quiet up to 23 % of 30 s windows and timed out every 1-3 minutes
+  (`AapRead: WiFi read timeout`). A same-channel group earlier stayed under 5 %. A 2.4 GHz group
+  was tried: the S24 closed the link 3 s after opening it, every time.
+- Lag: with the TextureView the decoder rendered 26-42 fps while 12-13 fps reached the screen
+  (`TextureProjectionView: displayed`), under map panning.
+- Picture: `HeadUnitDetector.handheld` took the Tang for a tablet (accelerometer, auto-rotate on,
+  4G modem; manufacturer QUALCOMM, brand qti), so Android Auto drew a 1120x630 region scaled up
+  to 1920x1080 at 195 dpi, whatever the Interface size.
+- Not a cause: the 2.6 s main-thread stall at Home start in the debug build. Sampled through the
+  stall it is first-composition cost spread over Compose, class loading and text layout; an R8
+  build of the same code cold-starts Home in 0.8-0.9 s (debug 5.8-6.3 s).
+Change: a kept group is remade on the car network's 5 GHz channel and never kept on 2.4 GHz
+(`NativeGroupFrequencyPolicy.keepsLiveGroup`); `StereoQuirks` qcom-sm6125 sets Android Auto's
+SurfaceView; BYD hardware (`HeadUnitDetector.bydHardware`, model "BYD AUTO") is a car display and
+never handheld; `PerfProbe` samples the main thread through a stall.
+Verification: L1 ✓ (`dev.sh test`), L3 ✓ on the Tang: SurfaceView showed 19-31 fps under the
+same panning; margins 0x0, 324 dpi at Medium (240 x 135 %), picture full screen in the widescreen
+layout; connected in 5.5 s. Not verified: the screen turned to portrait with the new car-display
+rule, and drops away from the home network (the hopping stays while the car's Wi-Fi is on 2.4 GHz).
+Decision: kept.
+Next: B4 Wi-Fi lock, B11 critical path (the `:aa` cold start costs about 3 s of a debug cold start).
+

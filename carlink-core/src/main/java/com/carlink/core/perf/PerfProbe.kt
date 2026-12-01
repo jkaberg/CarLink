@@ -33,6 +33,7 @@ object PerfProbe {
     private const val TICK_MS = 10_000L
     private const val STALL_MS = 250L
     private const val STALL_GAP_MS = 2_000L
+    private const val MAX_SAMPLES = 12
 
     @Volatile private var installed = false
     private lateinit var out: (String) -> Unit
@@ -159,6 +160,7 @@ object PerfProbe {
 
         override fun onActivityResumed(activity: Activity) {
             resumed = activity
+            startup = false
             out("screen ${activity.javaClass.simpleName} resumed")
             @Suppress("DEPRECATION")
             val hz = activity.windowManager.defaultDisplay.refreshRate.takeIf { it > 1f } ?: 60f
@@ -185,28 +187,36 @@ object PerfProbe {
     // --- main-thread stalls ------------------------------------------------------------------
 
     /** Pings the main thread every 100 ms while a screen is up; a reply later than 250 ms is a stall, with its stack. */
+    /** Watch from process start too: a cold start's freeze comes before the first resume. */
+    @Volatile private var startup = true
+
     private fun watchMain() {
         var lastLogged = 0L
         while (true) {
             SystemClock.sleep(100)
-            if (resumed == null) continue
+            if (resumed == null && !startup) continue
             val sent = SystemClock.uptimeMillis()
             val reply = java.util.concurrent.atomic.AtomicLong(0L)
             val ping = Runnable { reply.set(SystemClock.uptimeMillis()) }
             main.post(ping)
-            var stack: Array<StackTraceElement>? = null
+            val samples = ArrayList<String>()
+            var nextSample = STALL_MS
             while (reply.get() == 0L) {
                 SystemClock.sleep(25)
                 val waited = SystemClock.uptimeMillis() - sent
-                if (stack == null && waited >= STALL_MS) stack = Looper.getMainLooper().thread.stackTrace
+                if (waited >= nextSample && samples.size < MAX_SAMPLES) {
+                    samples += "@${waited}ms " + Looper.getMainLooper().thread.stackTrace.take(10)
+                        .joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+                    nextSample += STALL_MS
+                }
                 if (waited > 30_000) break
             }
             val answered = reply.get()
             val took = (if (answered == 0L) SystemClock.uptimeMillis() else answered) - sent
             if (took >= STALL_MS && sent - lastLogged > STALL_GAP_MS) {
                 lastLogged = sent
-                val where = stack.orEmpty().take(12).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
-                out("stall main ${took}ms screen=${resumed?.javaClass?.simpleName} at $where")
+                out("stall main ${took}ms screen=${resumed?.javaClass?.simpleName} samples=${samples.size}")
+                samples.forEach { out("stall   $it") }
             }
         }
     }
