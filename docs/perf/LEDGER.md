@@ -127,3 +127,14 @@ rule, and drops away from the home network (the hopping stays while the car's Wi
 Decision: kept.
 Next: B4 Wi-Fi lock, B11 critical path (the `:aa` cold start costs about 3 s of a debug cold start).
 
+
+### Iteration 2 — 2026-12-01 — DiLink 3 Tang: where frames are lost (parked)
+
+- Evidence: `FrameTrace` (`PERF frame window` / `PERF frame miss`, commit 7037bcc2) over ~3 min of
+  map panning at home: link delay 1-5 s, link silent ~20 %, car decode+display 70-80 ms; phone
+  ~45 fps, shown ~20, ~20 frames/s thrown away. Qualcomm decoder low-latency key: no change.
+- BYD's official receiver compared line by line: `docs/perf/OFFICIAL_AA_RECEIVER.md` (flow control
+  acked after decode, no frame drops, 5 GHz SoftAP, head-unit ping with a 3 s timeout, ping echo).
+- Change: none yet. Plan and car tests in that file.
+- Same comparison for CarPlay (BYD's `com.byd.carplay.ui` plus Apple's stack in `carplayserv`):
+  `docs/perf/OFFICIAL_CARPLAY_RECEIVER.md`. No CarPlay measurement on the Tang yet.
