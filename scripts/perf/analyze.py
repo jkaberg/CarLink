@@ -95,11 +95,21 @@ def summarise_perf(rows):
     # Counters of the flow (ack after decode) and ping summaries: summed over the session, and the
     # "...-max" gauges (outstanding-max, gap-max) take their worst value.
     keys = {k for r in rows for k in r} - {"p50", "p95", "p99", "max", "n", "s"}
+    number = re.compile(r"^\d+(\.\d+)?$")
     for key in sorted(keys):
-        values = [int(r[key]) for r in rows if r.get(key, "").isdigit()]
+        values = [float(r[key]) for r in rows if number.match(r.get(key, ""))]
         if not values:
             continue
-        out[key] = max(values) if key.endswith("-max") else sum(values)
+        if key.endswith("-max"):
+            out[key] = max(values)
+        elif key.endswith("-min"):
+            out[key] = min(values)
+        elif key.endswith("-avg") or key.endswith("-ms"):
+            out[key] = round(statistics.mean(values), 1)
+        else:
+            out[key] = int(sum(values))
+        if isinstance(out[key], float) and out[key].is_integer() and not key.endswith(("-avg", "-ms")):
+            out[key] = int(out[key])
     out["periods"] = len(rows)
     return out
 

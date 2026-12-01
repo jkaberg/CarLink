@@ -55,6 +55,14 @@ settings → in `:aa`, `AaCommandReceiver` on every start command calls
 
     PERF exp session=<n> exp=<key>=<on|off>(<why>),…      (or  exp=none)
 
+### Comparing phone-to-screen latency per arm
+
+Every `PERF` line of a session sits between that session's `PERF exp session=<n> exp=...` line and
+the next one, so `scripts/perf/analyze.py` groups `video` (FrameTrace), `flow` and `ping` lines under
+the session token, and the arms compare with `flow` `eff-window-*` and `standing-latency-ms` next to
+FrameTrace's phone-to-screen percentiles. A slow head unit with the budget on should show a
+standing latency near 250 ms where the control arm's FrameTrace latency grows with its backlog.
+
 ### Socket buffer experiment, what to compare
 
 `aa-socket-buffer-64k` sets SO_RCVBUF, which turns off the kernel's receive autotuning for that
@@ -73,11 +81,15 @@ Written by `AapTransport` through `AppLog.i("PERF …")`; the analyser sums the 
         (once per session with aa-ack-after-decode on, with the values actually used: 16 and queue 24
         for hardware decode, 6 or 8 for software HEVC; real drops still ask for a keyframe, only the
         pacing and catch-up requests are gone because those no longer drop)
-    PERF flow window 5.0s outstanding-max=14 credits=300 released=290 acks output=288 never=2 valve=0 extra-out=0 would-drop=3 leak=0 unmatched=0
+    PERF flow window 5.0s outstanding-max=14 credits=300 released=290 acks output=288 never=2 valve=0 extra-out=0 would-drop=3 leak=0 unmatched=0 eff-window-min=9 eff-window-avg=11.5 decode-interval-ms=21.0 held-max=7 standing-latency-ms=240
         (every 5 s with activity: credits opened, acks paid by output / never-output / safety valve,
         extra-out = outputs with no credit open, would-drop = frames the old pacer would have skipped,
         leak = credits paid for frames the codec swallowed without an event (found by presentation
-        time, see VideoAckLedger; also counted in never), unmatched = outputs whose time matched no
+        time, see VideoAckLedger; also counted in never), eff-window-* = frames the phone may have in
+        flight after the latency budget (16 minus the held-back acks; the budget is 250 ms of
+        in-flight frames x the decode interval, floor 3 frames, a held ack is released at the latest
+        after 1 s), decode-interval-ms = the output interval average, standing-latency-ms = effective
+        window x interval (an estimate; FrameTrace's phone-to-screen lines measure the real one), unmatched = outputs whose time matched no
         fed frame (a codec that does not carry the time through: only the 1 s valve backs those up);
         the catch-up pass cannot be shadowed, so would-drop undercounts the old path's drops)
     PERF flow valve acked=N oldest=Xms still-open=N since-last-release=Yms        (valve fired)

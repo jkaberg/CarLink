@@ -115,7 +115,7 @@ class VideoAckLedgerTest {
         l.onWouldDrop(); l.onWouldDrop()
         assertNull("window not over", l.summary(4000))
         val line = l.summary(5100)!!
-        assertEquals("flow window 5.0s outstanding-max=3 credits=3 released=2 acks output=2 never=1 valve=0 extra-out=0 would-drop=2 leak=0 unmatched=0", line)
+        assertEquals("flow window 5.0s outstanding-max=3 credits=3 released=2 acks output=2 never=1 valve=0 extra-out=0 would-drop=2 leak=0 unmatched=0 eff-window-min=16 eff-window-avg=16.0 decode-interval-ms=0.0 held-max=0 standing-latency-ms=0", line)
         assertNull("counters restarted", l.summary(10_200))
     }
 
@@ -172,9 +172,10 @@ class VideoAckLedgerTest {
             assertTrue("window must not shrink (i=$i, outstanding=${l.outstanding})", l.outstanding <= 2)
             l.expire(now)
         }
+        l.drain() // the latency budget may still hold an ack or two
         assertEquals("every message paid, none by the valve", 600, acks)
         assertEquals(0, l.outstanding)
-        assertTrue(l.summary(now + 5000)!!.contains("leak=10"))
+        assertTrue(l.summary(now + 5000)!!.contains("leak=9"))
     }
 
     @Test fun anOutputWithoutAUsableTimeStillPaysOne() {
@@ -190,6 +191,59 @@ class VideoAckLedgerTest {
         l.onMessage(0); l.onFed(100, 0); l.onFedFailed(100); l.onNeverOutput()
         l.onMessage(1); l.onFed(200, 1); l.onOutput(2, 200)
         assertEquals(2, acks)
+        assertEquals(0, l.outstanding)
+    }
+
+    /** One decoded frame per [intervalMs]: a message, its feed registration and its release. */
+    private fun run(l: VideoAckLedger, steps: Int, intervalMs: Long, from: Long, firstPts: Long): Long {
+        var now = from
+        for (i in 0 until steps) {
+            now += intervalMs
+            val pts = firstPts + i
+            l.onMessage(now); l.onFed(pts, now); l.onOutput(now, pts)
+        }
+        return now
+    }
+
+    @Test fun aSlowDecoderConvergesToTheLatencyBudget() {
+        val l = ledger()
+        run(l, 60, 50, 0, 1)
+        // 250 ms budget at 50 ms per frame: 5 frames in flight, 11 of the 16 acks held back.
+        assertEquals(60 - 11, acks)
+        val line = l.summary(10_000)!!
+        assertTrue(line, "eff-window-min=5 " in line)
+        assertTrue(line, "standing-latency-ms=250" in line)
+    }
+
+    @Test fun aVerySlowDecoderKeepsTheFloor() {
+        val l = ledger()
+        run(l, 40, 120, 0, 1) // 250/120 = 2 frames, but never below 3
+        assertEquals("floor of 3 in flight: 13 held, the valve may free some", 40 - 13, acks)
+    }
+
+    @Test fun aFastDecoderKeepsTheFullWindow() {
+        val l = ledger()
+        run(l, 100, 10, 0, 1)
+        assertEquals(100, acks)
+        assertTrue("eff-window-min=16 " in l.summary(10_000)!!)
+    }
+
+    @Test fun theWindowGrowsBackSlowlyWhenTheDecoderSpeedsUp() {
+        val l = ledger()
+        var now = run(l, 60, 50, 0, 1)
+        val held = 11
+        now = run(l, 5, 10, now, 1000)
+        assertTrue("still holding after a few fast frames", 65 - acks >= 5)
+        run(l, 300, 10, now, 2000)
+        assertEquals("all paid once the average caught up", 365, acks)
+    }
+
+    @Test fun aStalledDecoderIsFreedByTheValve() {
+        val l = ledger()
+        val now = run(l, 60, 50, 0, 1)
+        assertEquals(60 - 11, acks)
+        l.expire(now + 1000)
+        assertEquals("held acks never outlive the valve time", 60, acks)
         assertEquals(0, l.outstanding)
     }
 }
