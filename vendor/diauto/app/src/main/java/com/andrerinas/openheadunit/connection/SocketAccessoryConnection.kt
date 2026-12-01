@@ -247,7 +247,12 @@ class SocketAccessoryConnection(private val ip: String, private val port: Int, p
 
         // Keep TCP queues bounded for projection. Large default buffers can hide Wi-Fi
         // jitter but also allow old video data to accumulate before the decoder.
-        try { transport.receiveBufferSize = LOW_LATENCY_SOCKET_BUFFER_BYTES } catch (_: Exception) {}
+        // CarLink (experiment aa-socket-buffer-64k): BYD's receiver uses 64 KB. At 5 ms of Wi-Fi
+        // round trip 64 KB carries 100 Mbit/s, several times a projection stream (about 10-25 Mbit/s),
+        // and a smaller queue holds less stale video behind a stall.
+        val smallReceive = com.andrerinas.openheadunit.HostIntegration.EXPERIMENT_SOCKET_BUFFER_64K in
+            com.andrerinas.openheadunit.HostIntegration.experiments
+        try { transport.receiveBufferSize = if (smallReceive) SMALL_RECEIVE_BUFFER_BYTES else LOW_LATENCY_SOCKET_BUFFER_BYTES } catch (_: Exception) {}
         try { transport.sendBufferSize = LOW_LATENCY_SOCKET_BUFFER_BYTES } catch (_: Exception) {}
 
         if (!beforeConnect) {
@@ -257,11 +262,13 @@ class SocketAccessoryConnection(private val ip: String, private val port: Int, p
                 transport.receiveBufferSize,
                 transport.sendBufferSize
             )
+            AppLog.i("PERF net socket-buffer recv=%d requested=%s", transport.receiveBufferSize, if (smallReceive) "64k" else "256k")
         }
     }
 
     companion object {
         private const val DEF_BUFFER_LENGTH = 131080
         private const val LOW_LATENCY_SOCKET_BUFFER_BYTES = 256 * 1024
+        private const val SMALL_RECEIVE_BUFFER_BYTES = 64 * 1024 // CarLink: aa-socket-buffer-64k
     }
 }

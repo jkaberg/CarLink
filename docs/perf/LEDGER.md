@@ -70,6 +70,13 @@ Written by `AapTransport` through `AppLog.i("PERF …")`; the analyser sums the 
         would-timeout counts 3 s of silence after the first answer, fired counts actual teardowns)
     PERF ping failfast fired gap=3050ms last-rtt=12ms sent=40 answered=39 timeout=3000ms
 
+Network experiments log one decision line each per session (`net` stream, no rolling summary: the
+setting is constant for the session):
+
+    PERF net socket-buffer recv=<bytes the kernel granted> requested=64k|256k     (aa-socket-buffer-64k)
+    PERF net reader-priority nice=-19                                             (aa-reader-urgent-audio)
+    PERF net wifi-lock mode=LOW_LATENCY|HIGH_PERF                                 (aa-wifi-low-latency)
+
 `aa-ping-failfast`: after the first ping answer, 3 s without one ends the session as a lost link
 (`EngineEvent.PING_TIMEOUT`, then the ordinary `SESSION_ENDED` recovery on the same path, shown as
 "no ping answer for 3 s"). Interval and timeout are `LinkPing.DEFAULT_TIMING`.
