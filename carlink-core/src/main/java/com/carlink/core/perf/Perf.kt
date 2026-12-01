@@ -15,6 +15,7 @@ import com.carlink.core.diagnostics.EventLog
 object Perf {
     /** Android Auto experiments (DiAuto reads them from `HostIntegration.experiments` per session). */
     const val AA_ACK_AFTER_DECODE = "aa-ack-after-decode"
+    const val AA_PING_FAILFAST = "aa-ping-failfast"
     const val AA_SOCKET_BUFFER_64K = "aa-socket-buffer-64k"
     const val AA_READER_URGENT_AUDIO = "aa-reader-urgent-audio"
     const val AA_WIFI_LOW_LATENCY = "aa-wifi-low-latency"
@@ -24,6 +25,7 @@ object Perf {
         PerfExperiment(AA_ACK_AFTER_DECODE,
             "Android Auto: ack each video frame when the decoder releases it (window 16), show every decoded frame, no keyframe request on a drop",
             killThreshold = 3),
+        PerfExperiment(AA_PING_FAILFAST, "Android Auto: end the session when the phone answers no head unit ping for 3 s (BYD's teardown)"),
         PerfExperiment(AA_SOCKET_BUFFER_64K, "Android Auto: 64 KB socket receive buffer (BYD's) instead of 256 KB"),
         PerfExperiment(AA_READER_URGENT_AUDIO, "Android Auto: socket reader thread at URGENT_AUDIO (-19) instead of -16"),
         PerfExperiment(AA_WIFI_LOW_LATENCY, "Android Auto: Wi-Fi lock WIFI_MODE_FULL_LOW_LATENCY while projecting",

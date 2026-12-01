@@ -25,7 +25,7 @@ START = re.compile(r"^start (CARPLAY|ANDROID_AUTO) (\S+)")
 WARMUP = re.compile(r"Bluetooth warm-up finished in (\d+) ms")
 TIMING = re.compile(r"(WIRED_TIMING|WIRELESS_TIMING) (\S+) (?:plug|start)\+(\d+)ms")
 PERF = re.compile(r"PERF (\S+) (.*)")
-KV = re.compile(r"(\w[\w.]*)=(\S+)")
+KV = re.compile(r"(\w[\w.-]*)=(\S+)")
 
 
 def parse(path):
@@ -92,6 +92,14 @@ def summarise_perf(rows):
     maxes = [int(r["max"]) for r in rows if r.get("max", "").lstrip("-").isdigit()]
     if maxes:
         out["max"] = max(maxes)
+    # Counters of the flow (ack after decode) and ping summaries: summed over the session, and the
+    # "...-max" gauges (outstanding-max, gap-max) take their worst value.
+    keys = {k for r in rows for k in r} - {"p50", "p95", "p99", "max", "n", "s"}
+    for key in sorted(keys):
+        values = [int(r[key]) for r in rows if r.get(key, "").isdigit()]
+        if not values:
+            continue
+        out[key] = max(values) if key.endswith("-max") else sum(values)
     out["periods"] = len(rows)
     return out
 

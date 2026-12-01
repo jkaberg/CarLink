@@ -38,6 +38,7 @@ beats A/B and the kill switch, never the capability gate.
 | Name | Gate | Status | DiLink 3 | DiLink 5 | low-end | modern |
 |---|---|---|---|---|---|---|
 | `aa-ack-after-decode` | none | built, untested on a car | no data | no data | no data | no data |
+| `aa-ping-failfast` | none | built, untested on a car | no data | no data | no data | no data |
 | `aa-socket-buffer-64k` | none | built, untested on a car | no data | no data | no data | no data |
 | `aa-reader-urgent-audio` | none | built, untested on a car | no data | no data | no data | no data |
 | `aa-wifi-low-latency` | API 29+ | built, untested on a car | no data | no data | no data | no data |
@@ -51,6 +52,27 @@ settings → in `:aa`, `AaCommandReceiver` on every start command calls
 `AaEngineHooks.refreshExperiments`, which sets `HostIntegration.experiments` and logs one line:
 
     PERF exp session=<n> exp=<key>=<on|off>(<why>),…      (or  exp=none)
+
+### Android Auto flow and ping lines (`:aa`, `PERF` prefix)
+
+Written by `AapTransport` through `AppLog.i("PERF …")`; the analyser sums the counters per session.
+
+    PERF flow ack-after-decode on window=16 valve=1000ms queue>=24 shown=every-frame keyframe-on-drop=off
+        (once per session, only with aa-ack-after-decode on)
+    PERF flow window 5.0s outstanding-max=14 credits=300 released=290 acks output=288 never=2 valve=0 extra-out=0 would-drop=3
+        (every 5 s with activity: credits opened, acks paid by output / never-output / safety valve,
+        extra-out = outputs with no credit open, would-drop = frames the old pacer would have skipped;
+        the catch-up pass cannot be shadowed, so would-drop undercounts the old path's drops)
+    PERF flow valve acked=N oldest=Xms still-open=N since-last-release=Yms        (valve fired)
+    PERF ping on interval=1000ms timeout=3000ms failfast=off|on                   (once per session)
+    PERF ping window 5.0s sent=5 answered=5 unanswered=0 rtt p50=12 p95=80 max=95 ms gap-max=1010 ms would-timeout=0 fired=0
+        (always on: the head unit pings the phone every 1 s and matches the echoed timestamp;
+        would-timeout counts 3 s of silence after the first answer, fired counts actual teardowns)
+    PERF ping failfast fired gap=3050ms last-rtt=12ms sent=40 answered=39 timeout=3000ms
+
+`aa-ping-failfast`: after the first ping answer, 3 s without one ends the session as a lost link
+(`EngineEvent.PING_TIMEOUT`, then the ordinary `SESSION_ENDED` recovery on the same path, shown as
+"no ping answer for 3 s"). Interval and timeout are `LinkPing.DEFAULT_TIMING`.
 
 The engine reads `HostIntegration.experiments` once per session and caches it. The kill switch
 cannot see symptoms counted in `:aa` yet (the registry lives in the main process): the symptom

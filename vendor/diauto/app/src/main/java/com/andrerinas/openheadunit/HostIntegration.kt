@@ -144,6 +144,8 @@ object HostIntegration {
         STARVATION_ADVICE,
         /** A Wi-Fi AAP session received nothing for the read timeout. Detail: `millis=`. */
         LINK_READ_TIMEOUT,
+        /** CarLink: experiment aa-ping-failfast: the phone answered no ping for the timeout. Detail: `millis=`. */
+        PING_TIMEOUT,
         /** Wireless bring-up refused by the boot-loop guard. */
         BOOT_LOOP_PAUSE,
         /** An external Bluetooth module makes the native route impossible. Detail: `evidence=`. */
@@ -298,4 +300,11 @@ object HostIntegration {
     @Volatile
     @JvmStatic
     var experiments: Set<String> = emptySet()
+
+    /** CarLink: experiment keys the engine reads from [experiments] (the same strings as carlink-core's Perf). */
+    const val EXPERIMENT_ACK_AFTER_DECODE = "aa-ack-after-decode"
+    const val EXPERIMENT_PING_FAILFAST = "aa-ping-failfast"
+    const val EXPERIMENT_SOCKET_BUFFER_64K = "aa-socket-buffer-64k"
+    const val EXPERIMENT_READER_URGENT_AUDIO = "aa-reader-urgent-audio"
+    const val EXPERIMENT_WIFI_LOW_LATENCY = "aa-wifi-low-latency"
 }

@@ -102,6 +102,104 @@ class AapTransport(
     private var clusterFocusPending = false
     private var mainVideoStreaming = false
     private val releaseClusterFocusRunnable = Runnable { releaseClusterFocus() }
+
+    /**
+     * CarLink (experiment `aa-ack-after-decode`): the books of main-screen video acks, or null for
+     * upstream's ack on receipt. Created per session in [startHandshake] from
+     * `HostIntegration.experiments`, closed in [quit]. The valve below runs on the send thread so a
+     * decoder that died, which is when nothing else would pay, still gets its credits paid.
+     */
+    @Volatile internal var videoAcks: VideoAckLedger? = null
+    private val videoAckTick = object : Runnable {
+        override fun run() {
+            val ledger = videoAcks ?: return
+            val now = SystemClock.elapsedRealtime()
+            ledger.expire(now)
+            ledger.summary(now)?.let { AppLog.i("PERF $it") }
+            sendHandler?.postDelayed(this, VIDEO_ACK_TICK_MS)
+        }
+    }
+
+    /**
+     * CarLink: the head unit's own ping (BYD: interval 1000 ms, timeout 3000 ms), always on as a
+     * measurement; with experiment `aa-ping-failfast` a 3 s silence after the first answer ends the
+     * session as a lost link ([com.andrerinas.openheadunit.HostIntegration.EngineEvent.PING_TIMEOUT]).
+     * Started by the control channel when the phone's service discovery arrives, driven by a 250 ms
+     * timer on the send thread.
+     */
+    @Volatile private var linkPing: LinkPing? = null
+    private var pingSeq = 0L
+    private val linkPingTick = object : Runnable {
+        override fun run() {
+            val ping = linkPing ?: return
+            val now = SystemClock.elapsedRealtime()
+            when (ping.tick(now)) {
+                LinkPing.Action.SEND -> {
+                    val ts = ++pingSeq
+                    ping.onSent(ts, now)
+                    send(AapMessage(Channel.ID_CTR, Control.ControlMsgType.MESSAGE_PING_REQUEST_VALUE,
+                        Control.PingRequest.newBuilder().setTimestamp(ts).build()))
+                }
+                LinkPing.Action.TIMEOUT -> {
+                    AppLog.i("PERF ${ping.fireLine(now)}")
+                    ping.summary(Long.MAX_VALUE)?.let { AppLog.i("PERF $it") }
+                    linkPing = null
+                    com.andrerinas.openheadunit.HostIntegration.engineEvent(context,
+                        com.andrerinas.openheadunit.HostIntegration.EngineEvent.PING_TIMEOUT,
+                        "millis=${LinkPing.DEFAULT_TIMING.timeoutMs}")
+                    quit(false, true)
+                    return
+                }
+                LinkPing.Action.NONE -> Unit
+            }
+            ping.summary(now)?.let { AppLog.i("PERF $it") }
+            sendHandler?.postDelayed(this, LINK_PING_TICK_MS)
+        }
+    }
+
+    /** The control channel is up: begin pinging (once per session). */
+    internal fun startLinkPing() {
+        if (linkPing != null) return
+        val failFast = com.andrerinas.openheadunit.HostIntegration.EXPERIMENT_PING_FAILFAST in
+            com.andrerinas.openheadunit.HostIntegration.experiments
+        linkPing = LinkPing(failFast)
+        AppLog.i("PERF ping on interval=${LinkPing.DEFAULT_TIMING.intervalMs}ms timeout=${LinkPing.DEFAULT_TIMING.timeoutMs}ms failfast=${if (failFast) "on" else "off"}")
+        sendHandler?.postDelayed(linkPingTick, LINK_PING_TICK_MS)
+    }
+
+    internal fun onPingResponse(timestamp: Long) {
+        linkPing?.onResponse(timestamp, SystemClock.elapsedRealtime())
+    }
+
+    private fun closeLinkPing() {
+        sendHandler?.removeCallbacks(linkPingTick)
+        val ping = linkPing ?: return
+        linkPing = null
+        ping.summary(Long.MAX_VALUE)?.let { AppLog.i("PERF $it") }
+    }
+
+    private fun openVideoAcks() {
+        videoAcks = null
+        videoDecoder.ackLedger = null
+        if (com.andrerinas.openheadunit.HostIntegration.EXPERIMENT_ACK_AFTER_DECODE !in com.andrerinas.openheadunit.HostIntegration.experiments) return
+        val ledger = VideoAckLedger(
+            send = { sendMediaAck(Channel.ID_VID) },
+            log = { AppLog.i("PERF $it") },
+        )
+        videoAcks = ledger
+        videoDecoder.ackLedger = ledger
+        AppLog.i("PERF flow ack-after-decode on window=16 valve=%dms queue>=24 shown=every-frame keyframe-on-drop=off", VideoAckLedger.DEFAULT_TIMEOUT_MS)
+        sendHandler?.postDelayed(videoAckTick, VIDEO_ACK_TICK_MS)
+    }
+
+    private fun closeVideoAcks() {
+        sendHandler?.removeCallbacks(videoAckTick)
+        val ledger = videoAcks ?: return
+        videoAcks = null
+        videoDecoder.ackLedger = null
+        ledger.summary(Long.MAX_VALUE)?.let { AppLog.i("PERF $it") }
+        ledger.close()
+    }
     private var sendThread: HandlerThread? = null
     private var pollThread: HandlerThread? = null
     private val micRecorder: MicRecorder = MicRecorder(settings.micSampleRate, context)
@@ -516,6 +614,8 @@ class AapTransport(
         sendHandler?.removeCallbacks(focusCycleGainRunnable)
         sendHandler?.removeCallbacks(unrepairedCheckRunnable)
         sendHandler?.removeCallbacks(releaseClusterFocusRunnable)
+        closeVideoAcks() // CarLink
+        closeLinkPing() // CarLink
         pollThread?.quit()
         sendThread?.quit()
         aapAudio.releaseAllFocus()
@@ -581,6 +681,7 @@ class AapTransport(
         sendThread!!.start()
         sendHandler = Handler(sendThread!!.looper, sendHandlerCallback)
         sendHandler?.post { LegacyOptimizer.setHighPriority() }
+        openVideoAcks() // CarLink
 
         pollThread = HandlerThread("AapTransport:Handler::Poll", Process.THREAD_PRIORITY_AUDIO)
         pollThread!!.start()
@@ -951,5 +1052,9 @@ class AapTransport(
         private const val SENSOR_DROP_LOG_INTERVAL_MS = 30_000L
         // How long main-screen video must have been arriving before the dashboard is given focus.
         private const val CLUSTER_FOCUS_DELAY_MS = 1_500L
+        /** CarLink: how often the ack safety valve and the PERF summary are checked. */
+        private const val VIDEO_ACK_TICK_MS = 250L
+        /** CarLink: resolution of the head unit's ping timer. */
+        private const val LINK_PING_TICK_MS = 250L
     }
 }

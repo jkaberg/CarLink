@@ -165,6 +165,8 @@ internal class AapControlMedia(
             // congested links where the backlog it would be trying to bound shows up. The backlog
             // is bounded where it costs nothing instead: the decoder discards decoded frames it is
             // behind on rather than having the phone send fewer.
+            // CarLink (aa-ack-after-decode): acks follow the decoder, as in BYD's receiver, so 16 on wireless too.
+            if (aapTransport.videoAcks != null) return 16
             return if (aapTransport.isWireless) 12 else 16
         }
 
@@ -294,7 +296,12 @@ internal class AapControlService(
         when (message.type) {
             Control.ControlMsgType.MESSAGE_SERVICE_DISCOVERY_REQUEST_VALUE -> {
                 val request = message.parse(Control.ServiceDiscoveryRequest.newBuilder()).build()
+                aapTransport.startLinkPing() // CarLink: the control channel is up
                 return serviceDiscoveryRequest(request)
+            }
+            Control.ControlMsgType.MESSAGE_PING_RESPONSE_VALUE -> { // CarLink: answer to the head unit's own ping
+                aapTransport.onPingResponse(message.parse(Control.PingResponse.newBuilder()).build().timestamp)
+                return 0
             }
             Control.ControlMsgType.MESSAGE_PING_REQUEST_VALUE -> {
                 val pingRequest = message.parse(Control.PingRequest.newBuilder()).build()

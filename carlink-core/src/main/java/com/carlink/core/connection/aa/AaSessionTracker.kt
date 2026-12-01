@@ -74,6 +74,7 @@ internal class AaSessionTracker(
     private var pendingEndSince: Long? = null
     private var phoneJoined = false
     private var readTimeout = false
+    private var pingTimeout = false
     private var refusals = 0
     private var settleTimeouts = 0
     private var bssidUnresolved = 0
@@ -187,6 +188,9 @@ internal class AaSessionTracker(
             EngineEvent.STARVATION_ADVICE.name ->
                 fail(FailureReason.LINK_TOO_WEAK, "${d["sessions"] ?: "several"} sessions in a row carried no video")
             EngineEvent.LINK_READ_TIMEOUT.name -> { readTimeout = true; emptyList() }
+            // Experiment aa-ping-failfast: the engine ends the session itself; the SESSION_ENDED that
+            // follows takes the ordinary lost-link recovery on the same path, with this detail.
+            EngineEvent.PING_TIMEOUT.name -> { pingTimeout = true; emptyList() }
             EngineEvent.BOOT_LOOP_PAUSE.name -> fail(FailureReason.ENGINE, "wireless is paused by the engine's boot-loop guard")
             EngineEvent.USB_PERMISSION_DENIED.name -> fail(FailureReason.USB, "USB access was not allowed")
             EngineEvent.FIRST_VIDEO_FRAME.name -> if (sessionLive) connect(now) else emptyList()
@@ -295,12 +299,14 @@ internal class AaSessionTracker(
         if (!sessionLive && pendingEndSince == null) return emptyList()
         val hadVideo = connected
         val timedOut = readTimeout
+        val pingDead = pingTimeout
         val wasStable = connectedAt?.let { now - it >= limits.stableProjectionMillis } == true
         sessionLive = false
         connected = false
         connectedAt = null
         pendingEndSince = null
         readTimeout = false
+        pingTimeout = false
         phoneJoined = false
         return when {
             userExit -> ended(byUser = true)
@@ -325,6 +331,7 @@ internal class AaSessionTracker(
                 val reason = if (wireless) FailureReason.LINK_TOO_WEAK else FailureReason.USB
                 val detail = when {
                     !wireless -> null
+                    pingDead -> "no ping answer for ${PING_TIMEOUT_SECONDS} s"
                     timedOut -> "the Android Auto stream timed out"
                     !hadVideo -> "Android Auto stopped before the first picture"
                     else -> null
@@ -377,6 +384,8 @@ internal class AaSessionTracker(
 
     private companion object {
         const val CONNECT_STATUS = 6
+        /** Mirrors the engine's LinkPing timeout (3000 ms), for the recovery's detail text. */
+        const val PING_TIMEOUT_SECONDS = 3
         const val STALE_REPLUG = "unplug the phone and plug it in again (it did not start a new Android Auto session over USB)"
         val WIRELESS_ONLY = setOf(
             EngineEvent.WIFI_OFF.name, EngineEvent.P2P_OWNED_BY_OTHER.name, EngineEvent.WIFI_DIRECT_GROUP_FAILED.name,
@@ -385,7 +394,7 @@ internal class AaSessionTracker(
             EngineEvent.EXTERNAL_BLUETOOTH.name, EngineEvent.EXTERNAL_MODULE_UNAVAILABLE.name, EngineEvent.BT_CHANNEL_ACCEPTED.name,
             EngineEvent.CREDENTIALS_SENT.name, EngineEvent.POKE_ANSWERED_NO_ACCEPT.name, EngineEvent.QUICK_RECONNECT.name,
             EngineEvent.HANDSHAKE_BACKOFF.name, EngineEvent.PHONE_WIFI_STATUS.name,
-            EngineEvent.SETTLE_TIMEOUT.name, EngineEvent.LINK_READ_TIMEOUT.name,
+            EngineEvent.SETTLE_TIMEOUT.name, EngineEvent.LINK_READ_TIMEOUT.name, EngineEvent.PING_TIMEOUT.name,
             EngineEvent.BOOT_LOOP_PAUSE.name,
         )
     }
