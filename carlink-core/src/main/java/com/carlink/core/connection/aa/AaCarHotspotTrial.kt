@@ -40,6 +40,12 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
         private set
     private var startedAt = 0L
 
+    private val adbProbe by lazy { AaWifiAdbProbe(app) }
+    private val probing = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** The AP band `dumpsys wifi` last showed this process (only while the AP runs); UNKNOWN until then. */
+    @Volatile private var adbBand = ApBandKnown.UNKNOWN
+
     /** This trial switched the AP on (it was off before): the only AP it may switch off again. */
     @Volatile private var switchedOn = false
     private var wifiWasOn = false
@@ -60,7 +66,12 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
             active = false
             return false
         }
-        val band = readBand()
+        val apConfigBand = readBand()
+        // An app cannot read the band on Android 10; the shell can, once the driver approved local ADB.
+        // The probe is off the main thread, so the first start of a process sees UNKNOWN (today's behaviour).
+        val band = if (apConfigBand != ApBandKnown.UNKNOWN) apConfigBand else adbBand
+        val bandSrc = when { apConfigBand != ApBandKnown.UNKNOWN -> "apconfig"; band != ApBandKnown.UNKNOWN -> "adb"; else -> "unreadable" }
+        probe("decision")
         val radio5 = runCatching { app.getSystemService(WifiManager::class.java)?.is5GHzBandSupported() }.getOrNull()
         val canStart = autoStart && runCatching { CarHotspotTethering.permitted(app) && CarHotspotTethering.appStartSupported() }.getOrDefault(false)
         val decision = AaCarHotspotPolicy.decide(AaCarHotspotPolicy.Inputs(
@@ -75,7 +86,7 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
         if (wifi.carHotspotOn != true) switchedOn = false
         run {
             sink("PERF aahotspot decision first=${decision.first} why=${decision.why} band=${band.token} " +
-                "bandSrc=${if (band == ApBandKnown.UNKNOWN) "unreadable" else "apconfig"} radio5=${radio5 ?: "unknown"} " +
+                "bandSrc=$bandSrc radio5=${radio5 ?: "unknown"} " +
                 "apOn=${wifi.carHotspotOn ?: "unknown"} canStart=$canStart station=${station().token()} $expToken")
         }
         return decision.first
@@ -94,12 +105,14 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
             val up = result == CarHotspotTethering.Result.READY
             val now = SystemClock.elapsedRealtime()
             if (up) apUpAt = now
+            probe("ap-up")
             if (up && !wasOn) switchedOn = true
             val after = station()
             sink("PERF aahotspot ap result=${result ?: "ERROR"} upMs=${now - began} sinceStartMs=${now - startedAt} " +
                 "stationBefore=${before.token()} stationAfter=${after.token()} band=${readBand().token}")
             // The station can drop a moment after the AP is up: look again once it has settled.
             if (up) main.postDelayed({
+                probe("ap+3s")
                 sink("PERF aahotspot ap-settled stationAfter3s=${station().token()} apOn=${CarHotspotStatus.isEnabled(app) ?: "unknown"}")
             }, 3_000)
             done(up)
@@ -155,6 +168,7 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
         val now = SystemClock.elapsedRealtime()
         sink("PERF aahotspot joined path=CAR_HOTSPOT sinceStartMs=${now - startedAt} " +
             "sinceApUpMs=${if (apUpAt > 0) now - apUpAt else -1} station=${station().token()} band=${readBand().token}")
+        probe("joined")
     }
 
     fun stopWatch() {
@@ -162,6 +176,7 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
         watching = false
         main.removeCallbacks(sampler)
         if (!window.isEmpty) sink("PERF aahotspot link ${window.drain()} final=true")
+        probe("end")
     }
 
     private fun startWatch() {
@@ -177,6 +192,26 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
             window.add(runCatching { CarHotspotStatus.isEnabled(app) }.getOrNull(), station())
             if (++sampleCount % SAMPLES_PER_LINE == 0) sink("PERF aahotspot link ${window.drain()}")
             main.postDelayed(this, SAMPLE_MILLIS)
+        }
+    }
+
+    /**
+     * Reads `dumpsys wifi` through the already approved local ADB shell and logs the real AP
+     * frequency and the station state (`PERF aahotspot adbwifi at=...`). Off the main thread, one
+     * at a time, read only; without ADB access it logs the access result and changes nothing.
+     * Not in the 5 s link summary: each read is a fresh ADB connection, which is not cheap.
+     */
+    private fun probe(at: String) {
+        if (!probing.compareAndSet(false, true)) return
+        kotlin.concurrent.thread(name = "carlink-aa-wifidump-$at") {
+            try {
+                val r = adbProbe.read()
+                val dump = r.dump
+                if (dump != null && dump.apBand != ApBandKnown.UNKNOWN) adbBand = dump.apBand
+                sink("PERF aahotspot adbwifi at=$at access=${r.access ?: "error"} " + (dump?.token() ?: "unavailable"))
+            } finally {
+                probing.set(false)
+            }
         }
     }
 

@@ -53,6 +53,7 @@ where a normal app can read it (`5ghz`, `2.4ghz`, `any`, `unknown`).
 | `PERF aahotspot ap-settled` | 3 s after the AP came up | `stationAfter3s`, `apOn` |
 | `PERF aahotspot fallback` | hotspot given up, Wi-Fi Direct next (pre-flight CAR_HOTSPOT_OFF/DETAILS, or `runtime-<reason>`); counts as a kill-switch symptom | `from`, `to`, `why`, `ownAp` (this trial switched the AP on), `sinceStartMs` |
 | `PERF aahotspot released` | after a fall-back with `ownAp=true`: the AP is switched off and Wi-Fi given up to 8 s to return | `apOff`, `offMs`, `wifiBack`, `waitedMs`, `station` |
+| `PERF aahotspot adbwifi` | read only `dumpsys wifi` through the already approved local ADB (never prompts; off the main thread, 6 s bound), at `decision`, `ap-up`, `ap+3s`, `joined`, `end`; not in the 5 s link line (each read is a new ADB connection). Format from the AOSP Q sources, not yet checked against a real BYD. The band it finds (only while the AP runs) feeds the next decision as `bandSrc=adb` | `at`, `access`, `apBand`, `apMhz` (real AP frequency), `apBw`, `apClients`, `apIfaceUp`, `stationState`, `stationMhz` |
 | `PERF aahotspot link` | every 5 s on the hotspot path, and `final=true` at the end | `n` samples, `apDown`, `stationUp` (samples with client Wi-Fi), `stationChanges`, `stationMhz` |
 | `PERF aahotspot joined` | the session reached its picture on the hotspot | `sinceStartMs`, `sinceApUpMs`, `station`, `band` |
 
