@@ -106,3 +106,17 @@ class PerfExperimentsTest {
 
     @Test(expected = IllegalArgumentException::class) fun rejectsBadKeys() { PerfExperiment("Bad Key", "") }
 }
+
+class PerfRegistryTest {
+    @Test fun shippedExperimentsAreValidAndUnique() {
+        val keys = Perf.EXPERIMENTS.map { it.key }
+        assertEquals(keys.toSet().size, keys.size)
+        assertTrue(Perf.AA_ACK_AFTER_DECODE in keys)
+    }
+
+    @Test fun lowLatencyWifiLockIsGatedBelowApi29() {
+        val e = Perf.EXPERIMENTS.first { it.key == Perf.AA_WIFI_LOW_LATENCY }
+        assertEquals("API 28 < 29", e.gate(PerfDeviceFacts(sdk = 28)))
+        assertNull(e.gate(PerfDeviceFacts(sdk = 29)))
+    }
+}

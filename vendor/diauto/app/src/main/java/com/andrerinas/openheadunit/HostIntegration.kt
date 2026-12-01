@@ -289,4 +289,13 @@ object HostIntegration {
     @Volatile
     @JvmStatic
     var onPhonePlaying: ((Boolean) -> Unit)? = null
+
+    /**
+     * CarLink: the performance experiments switched on for this session (keys such as
+     * `aa-ack-after-decode`, docs/perf/LEDGER.md). Set by the host before a session starts; the
+     * engine reads it once per session and keeps standalone behaviour for every key it is not given.
+     */
+    @Volatile
+    @JvmStatic
+    var experiments: Set<String> = emptySet()
 }

@@ -55,6 +55,9 @@ object PerfProbe {
         }
     }
 
+    /** One `PERF` line from outside this object, into the same sink (":aa" journal or the main EventLog). */
+    fun emit(line: String) { if (installed) out(line) }
+
     fun install(app: Application, engineProcess: Boolean, keepLogcat: Boolean) {
         if (installed) return
         installed = true

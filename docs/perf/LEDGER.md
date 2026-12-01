@@ -37,7 +37,24 @@ beats A/B and the kill switch, never the capability gate.
 
 | Name | Gate | Status | DiLink 3 | DiLink 5 | low-end | modern |
 |---|---|---|---|---|---|---|
-| (none yet) | | | | | | |
+| `aa-ack-after-decode` | none | built, untested on a car | no data | no data | no data | no data |
+| `aa-socket-buffer-64k` | none | built, untested on a car | no data | no data | no data | no data |
+| `aa-reader-urgent-audio` | none | built, untested on a car | no data | no data | no data | no data |
+| `aa-wifi-low-latency` | API 29+ | built, untested on a car | no data | no data | no data | no data |
+
+### How an experiment reaches Android Auto
+
+`SessionManager` start → `Connection.writeSession` calls `Perf.experiments.startSession` (one
+decision per start, both engines) → `AaSessionSettings.values(perf = …)` writes `carlink-perf-on`
+(the keys that are on) and `carlink-perf-token` into DiAuto's preferences with the other session
+settings → in `:aa`, `AaCommandReceiver` on every start command calls
+`AaEngineHooks.refreshExperiments`, which sets `HostIntegration.experiments` and logs one line:
+
+    PERF exp session=<n> exp=<key>=<on|off>(<why>),…      (or  exp=none)
+
+The engine reads `HostIntegration.experiments` once per session and caches it. The kill switch
+cannot see symptoms counted in `:aa` yet (the registry lives in the main process): the symptom
+counters are in the PERF summaries and the analyser reads them from the log.
 
 ## Backlog
 

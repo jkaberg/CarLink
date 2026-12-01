@@ -17,6 +17,7 @@ import com.carlink.core.settings.WifiEnvironment
 import com.carlink.core.settings.WirelessPath
 import com.carlink.core.settings.isValid
 import com.carlink.core.connection.aa.AaSessionSettings
+import com.carlink.core.perf.Perf
 import java.util.concurrent.Executors
 
 /**
@@ -257,6 +258,9 @@ object Connection {
         val profile = vehicleProfile(app)
         // Every start, so the HEVC fallback knows whether this attempt sends HEVC (presets: never).
         val picture = CarPlayHevcMemory(app).apply(automaticPicture(app, settings))
+        // The session's performance experiments (docs/perf/): decided once per start, here in the main
+        // process, then handed to the engine with its other settings.
+        val perf = runCatching { Perf.experiments?.startSession(Perf.facts(app)) }.getOrNull()
         when (plan.engine) {
             Engine.CARPLAY -> {
                 // CarLink: wireless CarPlay's iAP2 link through the stereo's module (opt-in).
@@ -288,7 +292,8 @@ object Connection {
                     carName = CarLinkCore.config.accessoryName, panelDensityDpi = app.resources.displayMetrics.densityDpi, wifi = wifi,
                     picture = picture, moduleRoute = moduleRoute,
                     bydHeadUnit = VehicleProfile.detect(app) == VehicleProfile.BYD_DILINK,
-                    stereoLights = HeadUnitSignals.lightsNight(app) != null, audioStreams = QzdHeadUnit.audioStreams(app))
+                    stereoLights = HeadUnitSignals.lightsNight(app) != null, audioStreams = QzdHeadUnit.audioStreams(app),
+                    perf = perf)
                 values.problem?.let { Log.w(TAG, "Android Auto settings: $it") }
                 AaSessionSettings.apply(app, values)
             }
