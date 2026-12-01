@@ -128,6 +128,7 @@ class DeviceEnvironment(
         // Cached device facts when the export already read them (it scans the codec list, so never
         // here, on the main thread); the experiments that exist so far gate on the SDK only.
         runCatching { Perf.experiments?.startSession(Perf.factsOrBasic()) }
+            .onFailure { EventLog.add(Perf.TAG, "could not decide the perf experiments: ${it.javaClass.simpleName}") }
     }
 
     override fun carHotspotIsTrial(request: SessionRequest) = request.engine == Engine.ANDROID_AUTO && hotspotTrial.active
@@ -138,6 +139,8 @@ class DeviceEnvironment(
         if (!preferences.autoCarHotspot) return false
         return hotspotTrial.start(done)
     }
+
+    override fun abandonTrialHotspot() = hotspotTrial.abandon()
 
     override fun pathStarting(request: SessionRequest, path: WirelessPath?) {
         if (request.engine == Engine.ANDROID_AUTO) hotspotTrial.sessionOn(path) else hotspotTrial.stopWatch()

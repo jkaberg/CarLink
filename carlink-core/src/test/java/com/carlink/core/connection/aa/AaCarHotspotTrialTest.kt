@@ -48,6 +48,46 @@ class AaCarHotspotTrialTest {
         assertFalse(trial.active)
     }
 
+    private fun await(what: String, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + 10_000
+        while (!condition()) {
+            if (System.currentTimeMillis() > end) throw AssertionError("timed out: $what")
+            Thread.sleep(20)
+        }
+    }
+
+    @Test fun aStartWhileTheTrialsApIsGoingDownDoesNotBuildOnIt() {
+        decide()
+        trial.switchedOn = true
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        assertTrue(trial.leave("runtime-LINK_TOO_WEAK", com.carlink.core.settings.WirelessPath.WIFI_DIRECT) { finished.set(true) })
+        // The AP still reads as on in this window: it is not a first choice, and not a trial.
+        val during = trial.releasing
+        val first = decide(hotspot = true)
+        if (during) {
+            assertFalse(first)
+            assertFalse(trial.active)
+            assertTrue(lines.last(), lines.last().contains("why=releasing-previous-ap"))
+        }
+        await("release") { finished.get() }
+        assertFalse(trial.releasing)
+        assertFalse(trial.switchedOn)
+        assertTrue(lines.any { it.startsWith("PERF aahotspot released") })
+    }
+
+    @Test fun anAbandonedTrialApIsSwitchedOffWithoutASymptom() {
+        decide()
+        trial.switchedOn = true
+        trial.abandon()
+        await("release") { lines.any { it.startsWith("PERF aahotspot released") } }
+        assertTrue(lines.any { it.startsWith("PERF aahotspot abandoned") })
+        assertFalse(lines.any { it.startsWith("PERF aahotspot fallback") })
+        // An AP that is not ours is left alone.
+        lines.clear()
+        trial.abandon()
+        assertTrue(lines.isEmpty())
+    }
+
     @Test fun leavingWithNothingSwitchedOnByTheTrialUndoesNothing() {
         decide()
         lines.clear()

@@ -66,6 +66,8 @@ sealed interface SessionState {
         val problems: List<Problem>,
         /** CarLink is switching the car hotspot on itself; the driver only needs its settings if that fails. */
         val turningOnHotspot: Boolean = false,
+        /** The experiment's hotspot is given up and CarLink is switching it off again before the next path. */
+        val leavingHotspot: Boolean = false,
     ) : SessionState
 
     data class Active(
@@ -252,6 +254,9 @@ class SessionManager(
          * [done] itself once that is finished (any thread); false when there was nothing to undo.
          */
         fun leaveTrialHotspot(why: String, next: WirelessPath?, done: () -> Unit): Boolean = false
+
+        /** The attempt that switched the experiment's hotspot on ended before using it: undo that. */
+        fun abandonTrialHotspot() {}
 
         /** An attempt starts on [path] (after the pre-flight passed). */
         fun pathStarting(request: SessionRequest, path: WirelessPath?) {}
@@ -813,7 +818,10 @@ class SessionManager(
                 _state.value = SessionState.Blocked(request, problems, turningOnHotspot = true)
                 val trying = environment.turnOnCarHotspotForTrial { on ->
                     main.post {
-                        if (sessionToken != token || _state.value !is SessionState.Blocked) return@post
+                        if (sessionToken != token || _state.value !is SessionState.Blocked) {
+                            if (on) environment.abandonTrialHotspot() // nothing will use the AP we switched on
+                            return@post
+                        }
                         if (on) {
                             note("car hotspot is on; starting again")
                             begin(request, paths, index, sessionToken, phase, notice, warm)
@@ -1158,6 +1166,10 @@ class SessionManager(
     private fun leaveTrialHotspot(sessionToken: Int, why: String, next: WirelessPath?, then: () -> Unit) {
         val async = environment.leaveTrialHotspot(why, next) { main.post { if (sessionToken == token) then() } }
         if (!async) then()
+        else (_state.value as? SessionState.Blocked)?.let {
+            // Not "Turning on the car hotspot…" while it is being switched off.
+            _state.value = it.copy(turningOnHotspot = false, leavingHotspot = true)
+        }
     }
 
     private fun failSession(a: Attempt, reason: FailureReason, detail: String?) {

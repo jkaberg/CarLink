@@ -7,6 +7,8 @@ import android.os.Looper
 import com.carlink.core.core.Engine
 import com.carlink.core.core.LinkStage
 import com.carlink.core.core.LinkProblem
+import com.carlink.core.core.LinkNoticeKind
+import com.carlink.core.core.LinkRecovery
 import com.carlink.core.core.PhoneKind
 import com.carlink.core.core.Transport
 import com.carlink.core.settings.WirelessPath
@@ -129,6 +131,8 @@ class SessionManagerTest {
         var leaveDone: (() -> Unit)? = null
         var onLeaveFinished: () -> Unit = {}
         var perfSessions = 0
+        var abandoned = 0
+        override fun abandonTrialHotspot() { abandoned++ }
         override fun startPerfSession() { perfSessions++ }
         override fun carHotspotIsTrial(request: SessionRequest) = trial
         override fun leaveTrialHotspot(why: String, next: WirelessPath?, done: () -> Unit): Boolean {
@@ -461,6 +465,36 @@ class SessionManagerTest {
         env.trialDone!!(true); idle()
         assertTrue(starts.single().endsWith("CAR_HOTSPOT"))
         assertTrue(env.trialFellBack.isEmpty())
+    }
+
+    @Test fun aHotspotSwitchedOnForAnEndedAttemptIsSwitchedOffAgain() {
+        paths = listOf(WirelessPath.CAR_HOTSPOT, WirelessPath.WIFI_DIRECT)
+        problems = { _, path -> if (path == WirelessPath.CAR_HOTSPOT) listOf(Problem.CAR_HOTSPOT_OFF) else emptyList() }
+        env.trial = true
+        env.hotspotAvailable = true
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        m.disconnect(); idle() // the driver stopped while the AP was coming on
+        env.trialDone!!(true); idle()
+        assertEquals(1, env.abandoned)
+        assertTrue(starts.isEmpty())
+    }
+
+    @Test fun whileTheTrialApIsSwitchedOffHomeDoesNotSayTurningOn() {
+        paths = listOf(WirelessPath.CAR_HOTSPOT, WirelessPath.WIFI_DIRECT)
+        problems = { _, path -> if (path == WirelessPath.CAR_HOTSPOT) listOf(Problem.CAR_HOTSPOT_OFF) else emptyList() }
+        env.trial = true
+        env.hotspotAvailable = true
+        env.leaveAsync = true
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertEquals(LinkNoticeKind.TURNING_ON_HOTSPOT, m.state.value.toLinkState().notice?.kind)
+        env.trialDone!!(false); idle() // it did not come on: given up, the AP is switched off
+        val notice = m.state.value.toLinkState().notice
+        assertEquals(LinkNoticeKind.RECOVERING, notice?.kind)
+        assertEquals(LinkRecovery.TRY_WIFI_DIRECT, notice?.recovery)
+        env.leaveDone!!(); idle()
+        assertTrue(starts.last().endsWith("WIFI_DIRECT"))
     }
 
     @Test fun aTrialHotspotThatDoesNotComeOnFallsBackToWifiDirect() {

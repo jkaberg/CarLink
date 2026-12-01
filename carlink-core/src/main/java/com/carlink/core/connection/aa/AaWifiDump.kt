@@ -74,20 +74,24 @@ class AaWifiAdbProbe(context: Context) {
     class Result(val access: LocalAdb.Access?, val dump: WifiDump?)
 
     fun read(): Result {
-        var result = Result(null, null)
-        val adb = runCatching { LocalAdb(AdbKeys.load(app)) }.getOrNull() ?: return result
+        val result = java.util.concurrent.atomic.AtomicReference(Result(null, null))
+        val adb = java.util.concurrent.atomic.AtomicReference<LocalAdb?>(null)
+        // Everything, the key pair's first generation and save included, runs inside the bound.
         val worker = thread(name = "carlink-aa-wifidump") {
-            result = runCatching {
-                adb.use {
+            result.set(runCatching {
+                LocalAdb(AdbKeys.load(app)).also { adb.set(it) }.use {
                     val access = it.connect(mayAsk = false)
                     val text = if (access == LocalAdb.Access.READY) it.shell(WifiDump.SHELL, 4_000) else null
                     Result(access, text?.let(WifiDump::parse))
                 }
-            }.getOrDefault(Result(null, null))
+            }.getOrDefault(Result(null, null)))
         }
         worker.join(TIMEOUT_MILLIS)
-        if (worker.isAlive) adb.cancelPendingOperations()
-        return result
+        if (worker.isAlive) {
+            adb.get()?.cancelPendingOperations()
+            return Result(null, null)
+        }
+        return result.get()
     }
 
     companion object {

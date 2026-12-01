@@ -24,9 +24,14 @@ import com.shilapi.xcertplay.network.CarHotspotTethering
  *
  * Main process only. It decides once per start ([decide]), starts the hotspot through the same
  * code CarPlay uses ([CarHotspotTethering.enable], only with the driver's "Switch the car hotspot
- * on"), and writes `PERF aahotspot` lines (docs/perf/LEDGER.md). It never switches the hotspot off
- * and never touches the station Wi-Fi: DiAuto runs with `auto-enable-hotspot` false on this path,
- * so the access point also stays up across a dropped session.
+ * on"), and writes `PERF aahotspot` lines (docs/perf/LEDGER.md).
+ *
+ * It switches the hotspot off in one case only: when it switched the AP on itself and then gives
+ * the hotspot up ([leave] on a fall-back, [abandon] when the attempt ended before the AP came up).
+ * An AP that was already on, or that served a session, is never switched off (DiAuto runs with
+ * `auto-enable-hotspot` false on this path, so the AP also stays up across a dropped session). It
+ * never touches the station Wi-Fi except by waiting, up to [RELEASE_WAIT_MILLIS] in all, for it to
+ * return after the AP went down.
  */
 class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = { EventLog.add(Perf.TAG, it) }) {
     private val app = context.applicationContext
@@ -47,7 +52,11 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
     @Volatile private var adbBand = ApBandKnown.UNKNOWN
 
     /** This trial switched the AP on (it was off before): the only AP it may switch off again. */
-    @Volatile private var switchedOn = false
+    @Volatile internal var switchedOn = false
+
+    /** The AP this trial switched on is being switched off: a new start sees "AP off, no trial" until it is done. */
+    @Volatile var releasing = false
+        private set
     private var wifiWasOn = false
     private var apUpAt = 0L
 
@@ -64,6 +73,12 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
         // Only where the experiment can apply; every other start does no work at all (no reflection).
         if (!(experimentOn && byd && engine == Engine.ANDROID_AUTO && method == ConnectionMethod.AUTOMATIC)) {
             active = false
+            return false
+        }
+        if (releasing) {
+            // Our own AP is still going down (and the station Wi-Fi coming back): not a hotspot to build on.
+            active = false
+            sink("PERF aahotspot decision first=false why=releasing-previous-ap $expToken")
             return false
         }
         val apConfigBand = readBand()
@@ -134,22 +149,42 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
         // The kill switch: a car whose hotspot cannot be used stops trying it from the next session.
         Perf.experiments?.reportSymptom("aa-car-hotspot", "hotspot unusable $why")
         if (!owned) return false
+        return release(done)
+    }
+
+    /**
+     * The attempt ended (the driver stopped, another start) before the switched-on AP was used: undo
+     * our own switch-on so the car is not left changed. Not a symptom, the hotspot did nothing wrong.
+     */
+    fun abandon() {
+        if (!switchedOn) return
+        sink("PERF aahotspot abandoned ownAp=true sinceStartMs=${SystemClock.elapsedRealtime() - startedAt}")
+        release(null)
+    }
+
+    /** Switches our AP off, then waits for Wi-Fi, within one shared [RELEASE_WAIT_MILLIS] deadline. */
+    private fun release(done: (() -> Unit)?): Boolean {
         switchedOn = false
+        releasing = true
         stopWatch()
         kotlin.concurrent.thread(name = "carlink-aa-hotspot-off") {
-            val began = SystemClock.elapsedRealtime()
-            runCatching { HotspotManager.setHotspotEnabled(app, false) }
-            val apOff = waitFor { runCatching { CarHotspotStatus.isEnabled(app) }.getOrNull() != true }
-            val offMs = SystemClock.elapsedRealtime() - began
-            val wifiBack = !wifiWasOn || waitFor { runCatching { app.getSystemService(WifiManager::class.java)?.isWifiEnabled }.getOrNull() == true }
-            sink("PERF aahotspot released apOff=$apOff offMs=$offMs wifiBack=$wifiBack waitedMs=${SystemClock.elapsedRealtime() - began} station=${station().token()}")
-            done()
+            try {
+                val began = SystemClock.elapsedRealtime()
+                val deadline = began + RELEASE_WAIT_MILLIS
+                runCatching { HotspotManager.setHotspotEnabled(app, false) }
+                val apOff = waitFor(deadline) { runCatching { CarHotspotStatus.isEnabled(app) }.getOrNull() != true }
+                val offMs = SystemClock.elapsedRealtime() - began
+                val wifiBack = !wifiWasOn || waitFor(deadline) { runCatching { app.getSystemService(WifiManager::class.java)?.isWifiEnabled }.getOrNull() == true }
+                sink("PERF aahotspot released apOff=$apOff offMs=$offMs wifiBack=$wifiBack waitedMs=${SystemClock.elapsedRealtime() - began} station=${station().token()}")
+            } finally {
+                releasing = false
+            }
+            done?.invoke()
         }
         return true
     }
 
-    private fun waitFor(condition: () -> Boolean): Boolean {
-        val end = SystemClock.elapsedRealtime() + RELEASE_WAIT_MILLIS
+    private fun waitFor(end: Long, condition: () -> Boolean): Boolean {
         while (!condition()) {
             if (SystemClock.elapsedRealtime() >= end) return false
             try { Thread.sleep(250) } catch (_: InterruptedException) { return false }
