@@ -39,6 +39,8 @@ beats A/B and the kill switch, never the capability gate.
 |---|---|---|---|---|---|---|
 | `aa-ack-after-decode` | none | built, untested on a car | no data | no data | no data | no data |
 | `aa-ping-failfast` | none | built, untested on a car | no data | no data | no data | no data |
+| `aa-aac-media-audio` | none (wireless only, in the engine) | built, untested on a car | no data | no data | no data | no data |
+| `aa-video-config-byd` | none | built, untested on a car | no data | no data | no data | no data |
 | `aa-socket-buffer-64k` | none | built, untested on a car | no data | no data | no data | no data |
 | `aa-reader-urgent-audio` | none | built, untested on a car | no data | no data | no data | no data |
 | `aa-wifi-low-latency` | API 29+ | built, untested on a car | no data | no data | no data | no data |
@@ -76,6 +78,7 @@ setting is constant for the session):
     PERF net socket-buffer recv=<bytes the kernel granted> requested=64k|256k     (aa-socket-buffer-64k)
     PERF net reader-priority nice=-19                                             (aa-reader-urgent-audio)
     PERF net wifi-lock mode=LOW_LATENCY|HIGH_PERF                                 (aa-wifi-low-latency)
+    PERF cfg offer media-audio=aac|pcm video-extras=on|off      (every service discovery: aa-aac-media-audio, aa-video-config-byd)
 
 `aa-ping-failfast`: after the first ping answer, 3 s without one ends the session as a lost link
 (`EngineEvent.PING_TIMEOUT`, then the ordinary `SESSION_ENDED` recovery on the same path, shown as
