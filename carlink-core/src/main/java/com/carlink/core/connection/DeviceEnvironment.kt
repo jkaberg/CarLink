@@ -16,7 +16,10 @@ import com.carlink.core.detect.KnownPhones
 import com.carlink.core.detect.PhoneClassifier
 import com.carlink.core.diagnostics.EventLog
 import com.carlink.core.entry.UsbRouterActivity
+import com.carlink.core.connection.aa.AaCarHotspotTrial
+import com.carlink.core.perf.Perf
 import com.carlink.core.settings.CarLinkPreferences
+import com.carlink.core.settings.isValid
 import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.WifiEnvironmentReader
 import com.carlink.core.settings.UnifiedSettingsStore
@@ -90,14 +93,54 @@ class DeviceEnvironment(
 
     override fun wirelessPaths(request: SessionRequest): List<WirelessPath> {
         val settings = unified.load()
+        val wifi = WifiEnvironmentReader.read(app, settings)
         return WirelessPolicy.candidates(WirelessPolicy.Inputs(
             engine = request.engine,
             settings = settings,
-            wifi = WifiEnvironmentReader.read(app, settings),
+            wifi = wifi,
             headUnit = HeadUnitDetector.looksLikeCarDisplay(app),
             lastWorking = request.phoneAddress?.let { paths.lastWorking(request.engine, it) },
             wifiDirect = WifiDirectSupport.supported(app),
+            carHotspotFirst = carHotspotFirst(request, settings, wifi),
         ))
+    }
+
+    // Experiment aa-car-hotspot (docs/perf/OFFICIAL_AA_RECEIVER.md finding 1): decided once per
+    // start, on a BYD only. Everything else keeps today's order.
+    private val hotspotTrial by lazy { AaCarHotspotTrial(app) }
+
+    private fun carHotspotFirst(request: SessionRequest, settings: com.carlink.core.settings.UnifiedSettings,
+                                wifi: com.carlink.core.settings.WifiEnvironment): Boolean {
+        val byd = request.engine == Engine.ANDROID_AUTO &&
+            Connection.vehicleProfile(app) == com.carlink.core.settings.VehicleProfile.BYD_DILINK
+        val session = Perf.experiments?.current
+        val on = byd && session?.isOn(AA_CAR_HOTSPOT) == true
+        return hotspotTrial.decide(
+            experimentOn = on, byd = byd, engine = request.engine, method = settings.connectionMethod,
+            credentialsKnown = (settings.carHotspot.isValid() && settings.carHotspot.password.isNotEmpty()) ||
+                (wifi.systemHotspot != null && wifi.carHotspotOn == true),
+            wifi = wifi, autoStart = preferences.autoCarHotspot,
+            expToken = session?.token() ?: "exp=none",
+        )
+    }
+
+    override fun startPerfSession() {
+        // Cached device facts when the export already read them (it scans the codec list, so never
+        // here, on the main thread); the experiments that exist so far gate on the SDK only.
+        runCatching { Perf.experiments?.startSession(Perf.factsOrBasic()) }
+    }
+
+    override fun carHotspotIsTrial(request: SessionRequest) = request.engine == Engine.ANDROID_AUTO && hotspotTrial.active
+
+    override fun carHotspotTrialFellBack(problems: List<Problem>, next: WirelessPath?) = hotspotTrial.fellBack(problems, next)
+
+    override fun turnOnCarHotspotForTrial(done: (Boolean) -> Unit): Boolean {
+        if (!preferences.autoCarHotspot) return false
+        return hotspotTrial.start(done)
+    }
+
+    override fun pathStarting(request: SessionRequest, path: WirelessPath?) {
+        if (request.engine == Engine.ANDROID_AUTO) hotspotTrial.sessionOn(path) else hotspotTrial.stopWatch()
     }
 
     override fun carPlayPictureNeverCame() {
@@ -111,6 +154,7 @@ class DeviceEnvironment(
     override fun rememberWorkingPath(engine: Engine, phoneAddress: String, path: WirelessPath) {
         paths.remember(engine, phoneAddress, path)
         if (path == WirelessPath.WIFI_DIRECT) WifiDirectSupport.connected(app)
+        if (engine == Engine.ANDROID_AUTO) hotspotTrial.connected(path)
         // It connected wirelessly, so its pairing works again.
         com.carlink.core.detect.PairingLoss.clear(app, phoneAddress)
     }
@@ -157,6 +201,7 @@ class DeviceEnvironment(
      */
     override fun onEngaged(engine: Engine?) {
         callMicrophone.setWatching(engine != null)
+        if (engine != Engine.ANDROID_AUTO) hotspotTrial.stopWatch()
         fyt?.engaged(engine)
         qzd?.engaged(engine != null)
         if (preferences.rootMode) kotlin.concurrent.thread(name = "carlink-root") { com.carlink.core.settings.RootMode.projecting(engine != null) }
@@ -207,6 +252,8 @@ class DeviceEnvironment(
 
     companion object {
         private const val TAG = "CarLink-Session"
+        /** The experiment's key (`Perf.EXPERIMENTS`). */
+        const val AA_CAR_HOTSPOT = "aa-car-hotspot"
         private const val KEY_LAST_PHONE = "address"
         /**
          * Android-Bluetooth problems that do not apply when the stereo's module carries Bluetooth.

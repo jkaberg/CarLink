@@ -13,8 +13,15 @@ import com.carlink.core.diagnostics.EventLog
  * Add an experiment to [EXPERIMENTS] with a row in docs/perf/LEDGER.md.
  */
 object Perf {
-    /** Every experiment CarLink knows; empty until the first one ships (docs/perf/LEDGER.md). */
-    val EXPERIMENTS: List<PerfExperiment> = emptyList()
+    /** Every experiment CarLink knows (docs/perf/LEDGER.md has a row for each). */
+    val EXPERIMENTS: List<PerfExperiment> = listOf(
+        // Gated to a BYD, Android Auto and automatic wireless by `AaCarHotspotPolicy` (it needs the
+        // driver's chosen vehicle, which the device facts do not carry); here it only needs a Wi-Fi AP.
+        PerfExperiment(
+            key = "aa-car-hotspot",
+            summary = "Android Auto tries the car's own hotspot before Wi-Fi Direct (BYD)",
+        ),
+    )
 
     private const val PREFS = "carlink_perf"
     const val TAG = "PERF"
@@ -35,6 +42,9 @@ object Perf {
     }
 
     val experiments: PerfExperiments? get() = registry
+
+    /** The cached facts, else just the SDK level: safe on the main thread (no codec scan). */
+    fun factsOrBasic(): PerfDeviceFacts = facts ?: PerfDeviceFacts(sdk = android.os.Build.VERSION.SDK_INT)
 
     /** The device facts, read once per process. Scans the codec list: call off the main thread. */
     fun facts(context: Context): PerfDeviceFacts = facts ?: PerfDeviceFacts.read(context).also { facts = it }

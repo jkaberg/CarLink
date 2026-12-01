@@ -32,6 +32,21 @@ class WirelessPolicyTest {
         assertEquals(listOf(WIFI_DIRECT, CAR_HOTSPOT), paths(Engine.CARPLAY, s, headUnit = false))
     }
 
+    @Test fun theAndroidAutoHotspotExperimentPutsTheCarHotspotFirstEvenAfterWifiDirectWorked() {
+        val s = UnifiedSettings(carHotspot = hotspot)
+        fun aa(first: Boolean, engine: Engine = Engine.ANDROID_AUTO, direct: Boolean = true) = WirelessPolicy.candidates(
+            WirelessPolicy.Inputs(engine, s, onHome, headUnit = true, lastWorking = WIFI_DIRECT, wifiDirect = direct, carHotspotFirst = first))
+        assertEquals(listOf(CAR_HOTSPOT, WIFI_DIRECT), aa(true))
+        assertEquals(listOf(CAR_HOTSPOT), aa(true, direct = false))
+        assertEquals(listOf(WIFI_DIRECT, CAR_HOTSPOT), aa(false)) // today's order, last-working first
+        // The flag is Android Auto's; CarPlay keeps its own order.
+        assertEquals(listOf(WIFI_DIRECT, CAR_HOTSPOT), aa(true, Engine.CARPLAY))
+        // A driver's explicit choice is never reordered by it.
+        val direct = WirelessPolicy.candidates(WirelessPolicy.Inputs(Engine.ANDROID_AUTO,
+            s.copy(connectionMethod = ConnectionMethod.WIFI_DIRECT), onHome, true, carHotspotFirst = true))
+        assertEquals(listOf(WIFI_DIRECT), direct)
+    }
+
     @Test fun hotspotNeedsKnownDetailsAndNotOff() {
         assertEquals(listOf(WIFI_DIRECT), paths(Engine.CARPLAY, UnifiedSettings(carHotspot = hotspot), onHome.copy(carHotspotOn = false), headUnit = true))
         assertEquals(listOf(WIFI_DIRECT), paths(Engine.CARPLAY, UnifiedSettings(carHotspot = WifiDetails("Open", "")), headUnit = true))

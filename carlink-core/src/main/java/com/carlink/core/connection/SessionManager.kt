@@ -232,6 +232,24 @@ class SessionManager(
          * false when it cannot try.
          */
         fun turnOnCarHotspot(done: (Boolean) -> Unit): Boolean = false
+
+        /** A new start begins: decide the performance experiments for it (docs/perf/LEDGER.md B2). */
+        fun startPerfSession() {}
+
+        /**
+         * The car hotspot is [request]'s first path only because of an experiment (Android Auto,
+         * `aa-car-hotspot`): any problem with it moves on to the next path instead of blocking.
+         */
+        fun carHotspotIsTrial(request: SessionRequest): Boolean = false
+
+        /** The experiment's hotspot could not be used ([problems]); [next] is tried instead. */
+        fun carHotspotTrialFellBack(problems: List<Problem>, next: WirelessPath?) {}
+
+        /** An attempt starts on [path] (after the pre-flight passed). */
+        fun pathStarting(request: SessionRequest, path: WirelessPath?) {}
+
+        /** [turnOnCarHotspot] for the experiment: the driver's opt-in decides whether it may try. */
+        fun turnOnCarHotspotForTrial(done: (Boolean) -> Unit): Boolean = false
     }
 
     private val _state = MutableStateFlow<SessionState>(SessionState.Idle)
@@ -702,6 +720,7 @@ class SessionManager(
         _pendingChoice.value = null // a phone is starting: an open "Which phone?" is answered
         sessionId++
         note("start ${request.engine} ${request.transport} known=${request.phoneAddress != null}")
+        environment.startPerfSession()
         stop()
         recoveries.clear()
         everConnected = false
@@ -751,6 +770,32 @@ class SessionManager(
     ) {
         val path = paths[index]
         val problems = if (request.selfMode) emptyList() else environment.preflight(request, path)
+        if (problems.isNotEmpty() && path == WirelessPath.CAR_HOTSPOT && index + 1 < paths.size &&
+            environment.carHotspotIsTrial(request)) {
+            // The experiment's hotspot is a bonus, never a block: switch it on once when that is the
+            // only thing missing, and on any failure go on to Wi-Fi Direct as before.
+            val next = paths[index + 1]
+            val fallBack = {
+                note("${request.engine} car hotspot (experiment) not usable: $problems; trying $next")
+                environment.carHotspotTrialFellBack(problems, next)
+                begin(request, paths, index + 1, sessionToken, phase, notice, warm)
+            }
+            if (problems == listOf(Problem.CAR_HOTSPOT_OFF) && hotspotTriedFor !== request) {
+                hotspotTriedFor = request
+                _state.value = SessionState.Blocked(request, problems, turningOnHotspot = true)
+                val trying = environment.turnOnCarHotspotForTrial { on ->
+                    main.post {
+                        if (sessionToken != token || _state.value !is SessionState.Blocked) return@post
+                        if (on) {
+                            note("car hotspot is on; starting again")
+                            begin(request, paths, index, sessionToken, phase, notice, warm)
+                        } else fallBack()
+                    }
+                }
+                if (trying) note("switching the car hotspot on (experiment)") else fallBack()
+            } else fallBack()
+            return
+        }
         if (problems.isNotEmpty()) {
             note("${request.engine} blocked on ${where(path, request.selfMode)}: $problems")
             _state.value = SessionState.Blocked(request, problems)
@@ -777,6 +822,7 @@ class SessionManager(
         val plan = SessionPlan(request.engine, request.transport, path, request.phoneAddress, request.phoneName,
             request.usbAttach, attempt = index + 1, selfMode = request.selfMode)
         _state.value = SessionState.Active(request, path, index + 1, phase, notice)
+        environment.pathStarting(request, path)
         running = request.engine
         environment.onEngaged(request.engine)
         main.removeCallbacks(usbGoneCheck)
