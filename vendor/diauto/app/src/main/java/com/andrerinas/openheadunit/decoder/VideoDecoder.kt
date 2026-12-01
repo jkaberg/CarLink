@@ -312,6 +312,9 @@ class VideoDecoder(
      */
     @Volatile internal var ackLedger: VideoAckLedger? = null
 
+    /** The feed queue's depth, for the session's PERF decision line. */
+    internal val feedQueueCapacity: Int get() = frameQueueCapacity
+
     /** Set by [enqueueForFeed] when the frame being decoded reached the feed queue (output may follow). */
     private var queuedForOutput = false
 
@@ -988,8 +991,10 @@ class VideoDecoder(
     private fun notifyFrameDropped() {
         framesDropped++
         val now = SystemClock.elapsedRealtime()
-        // CarLink: with acks after decode (BYD's receiver) a dropped frame asks for no keyframe.
-        if (ackLedger == null && VideoRecoveryPolicy.shouldRequestOnDroppedFrame(lastFrameRenderedMs != 0L, now, lastDropKeyframeRequestMs)) {
+        // CarLink: kept for every real drop (queue overflow, no input buffer, too large) even with acks
+        // after decode: those leave the picture corrupt until the phone's own IDR. What that mode
+        // removes is the request that pacing and catch-up used to make, and they no longer drop.
+        if (VideoRecoveryPolicy.shouldRequestOnDroppedFrame(lastFrameRenderedMs != 0L, now, lastDropKeyframeRequestMs)) {
             lastDropKeyframeRequestMs = now
             AppLog.w("VideoDecoder: dropped a reference frame, requesting keyframe")
             onFrameDropped?.invoke()
@@ -1688,6 +1693,7 @@ class VideoDecoder(
      */
     private fun feedInputBuffer(buffer: ByteBuffer, arrivalNanos: Long): FeedResult {
         val currentCodec = codec ?: return FeedResult.NO_INPUT_BUFFER
+        var registeredFedPts = Long.MIN_VALUE // CarLink: the time registered with the ack ledger, until the codec has the frame
         try {
             var inputIndex = -1
             // ~300ms of patience. Anything much shorter gives up while the codec is merely busy:
@@ -1781,7 +1787,11 @@ class VideoDecoder(
 
             val pts = ((if (arrivalNanos > 0L) arrivalNanos else System.nanoTime()) - startTime) / 1000
 
+            if (flags != MediaCodec.BUFFER_FLAG_CODEC_CONFIG) {
+                ackLedger?.let { it.onFed(pts, SystemClock.elapsedRealtime()); registeredFedPts = pts } // CarLink: before the codec can output it
+            }
             currentCodec.queueInputBuffer(inputIndex, 0, inputBuffer.limit(), pts, flags)
+            registeredFedPts = Long.MIN_VALUE
             com.andrerinas.openheadunit.HostIntegration.videoTrace?.onQueued(arrivalNanos, pts) // CarLink: frame trace
             if (isKeyframe) {
                 // Fed, not yet repaired. The picture counts as repaired at the output side, where
@@ -1791,6 +1801,7 @@ class VideoDecoder(
             }
             return if (flags == MediaCodec.BUFFER_FLAG_CODEC_CONFIG) FeedResult.FED_CONFIG else FeedResult.FED // CarLink
         } catch (e: Exception) {
+            if (registeredFedPts != Long.MIN_VALUE) ackLedger?.onFedFailed(registeredFedPts) // CarLink
             AppLog.e("Error feeding input buffer", e)
             return FeedResult.NO_INPUT_BUFFER
         }
@@ -1972,7 +1983,7 @@ class VideoDecoder(
                     val renderIndex = readyIndices[readyCount - 1]
 
                     if (!releaseFrame(currentCodec, renderIndex)) continue
-                    ledger?.onOutput(SystemClock.elapsedRealtime()) // CarLink: one ack per released frame
+                    ledger?.onOutput(SystemClock.elapsedRealtime(), bufferInfo.presentationTimeUs) // CarLink: pays this frame and the ones the codec swallowed before it
                     lastFrameRenderedMs = SystemClock.elapsedRealtime()
                     renderedThisSession = true
                     lastOutputMs = lastFrameRenderedMs

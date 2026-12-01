@@ -123,7 +123,10 @@ class ServiceDiscoveryResponse(private val context: Context, wireless: Boolean =
                         setMarginHeight(phoneHeightMargin)
                         setVideoCodecType(effectiveCodec)
                         if (videoExtras) { // CarLink (aa-video-config-byd): what BYD's receiver also sends
-                            setRealDensity(HeadUnitScreenConfig.getDensityDpi())
+                            // The panel's own DPI as the OS measures it, not the interface density the
+                            // user may have scaled (BYD sends the panel's).
+                            val dm = context.resources.displayMetrics
+                            setRealDensity(dm.xdpi.toInt().takeIf { it in 80..800 } ?: dm.densityDpi)
                             setDecoderAdditionalDepth(1)
                         }
                     }.build())

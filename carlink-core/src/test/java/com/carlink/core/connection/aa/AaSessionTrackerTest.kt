@@ -144,6 +144,14 @@ class AaSessionTrackerTest {
         assertEquals(null, again.detail)
     }
 
+    @Test fun aLatePingTimeoutDoesNotLabelTheNextLoss() {
+        val t = wireless()
+        t.event(EngineEvent.PING_TIMEOUT, "millis=3000") // no session is live yet
+        t.state(P.CONNECTION_TRANSPORT_STARTED, firstFrame = true)
+        val r = t.event(EngineEvent.SESSION_ENDED, "userExit=false;clean=false").single() as AdapterEvent.Retrying
+        assertEquals(null, r.detail)
+    }
+
     @Test fun aSessionWithoutVideoThatDropsIsAWeakLink() {
         val t = wireless()
         t.state(P.CONNECTION_HANDSHAKE_COMPLETE)

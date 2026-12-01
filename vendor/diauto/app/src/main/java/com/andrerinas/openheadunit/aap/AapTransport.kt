@@ -142,7 +142,7 @@ class AapTransport(
                 }
                 LinkPing.Action.TIMEOUT -> {
                     AppLog.i("PERF ${ping.fireLine(now)}")
-                    ping.summary(Long.MAX_VALUE)?.let { AppLog.i("PERF $it") }
+                    ping.summary(now, force = true)?.let { AppLog.i("PERF $it") }
                     linkPing = null
                     com.andrerinas.openheadunit.HostIntegration.engineEvent(context,
                         com.andrerinas.openheadunit.HostIntegration.EngineEvent.PING_TIMEOUT,
@@ -160,7 +160,9 @@ class AapTransport(
     /** The control channel is up: begin pinging (once per session). */
     internal fun startLinkPing() {
         if (linkPing != null) return
-        val failFast = com.andrerinas.openheadunit.HostIntegration.EXPERIMENT_PING_FAILFAST in
+        // Wireless only: a USB link does not go quiet the way a Wi-Fi one does, and a silent phone on a
+        // cable is a different failure with its own handling.
+        val failFast = isWireless && com.andrerinas.openheadunit.HostIntegration.EXPERIMENT_PING_FAILFAST in
             com.andrerinas.openheadunit.HostIntegration.experiments
         linkPing = LinkPing(failFast)
         AppLog.i("PERF ping on interval=${LinkPing.DEFAULT_TIMING.intervalMs}ms timeout=${LinkPing.DEFAULT_TIMING.timeoutMs}ms failfast=${if (failFast) "on" else "off"}")
@@ -175,7 +177,14 @@ class AapTransport(
         sendHandler?.removeCallbacks(linkPingTick)
         val ping = linkPing ?: return
         linkPing = null
-        ping.summary(Long.MAX_VALUE)?.let { AppLog.i("PERF $it") }
+        ping.summary(SystemClock.elapsedRealtime(), force = true)?.let { AppLog.i("PERF $it") }
+    }
+
+    /** The video config went out with [window] unacked messages: the session's actual ack mode, once. */
+    internal fun logAckMode(window: Int) {
+        if (videoAcks == null) return
+        AppLog.i("PERF flow ack-after-decode on window=%d valve=%dms queue=%d shown=every-frame keyframe-on-drop=kept",
+            window, VideoAckLedger.DEFAULT_TIMEOUT_MS, videoDecoder.feedQueueCapacity)
     }
 
     private fun openVideoAcks() {
@@ -188,7 +197,6 @@ class AapTransport(
         )
         videoAcks = ledger
         videoDecoder.ackLedger = ledger
-        AppLog.i("PERF flow ack-after-decode on window=16 valve=%dms queue>=24 shown=every-frame keyframe-on-drop=off", VideoAckLedger.DEFAULT_TIMEOUT_MS)
         sendHandler?.postDelayed(videoAckTick, VIDEO_ACK_TICK_MS)
     }
 
@@ -197,13 +205,16 @@ class AapTransport(
         val ledger = videoAcks ?: return
         videoAcks = null
         videoDecoder.ackLedger = null
-        ledger.summary(Long.MAX_VALUE)?.let { AppLog.i("PERF $it") }
+        ledger.summary(SystemClock.elapsedRealtime(), force = true)?.let { AppLog.i("PERF $it") }
         ledger.close()
     }
     private var sendThread: HandlerThread? = null
     private var pollThread: HandlerThread? = null
     private val micRecorder: MicRecorder = MicRecorder(settings.micSampleRate, context)
     private val sessionIds = SparseIntArray(4)
+    // CarLink: the video acks are sent from the decoder's threads while the reader may still be
+    // inserting session ids; a SparseIntArray is not safe for that, so video's id has its own cell.
+    @Volatile private var videoSessionId = 0
     private val startedSensors = HashSet<Int>(4)
     private val droppedSensorEvents = HashMap<Int, Int>(4)
     private var lastSensorDropLogMs = 0L
@@ -1002,11 +1013,12 @@ class AapTransport(
     }
 
     internal fun sendMediaAck(channel: Int) {
-        send(MediaAck(channel, sessionIds.get(channel)))
+        send(MediaAck(channel, if (channel == Channel.ID_VID) videoSessionId else sessionIds.get(channel)))
     }
 
     internal fun setSessionId(channel: Int, sessionId: Int) {
         sessionIds.put(channel, sessionId)
+        if (channel == Channel.ID_VID) videoSessionId = sessionId // CarLink
     }
 
     /** Whether the phone has started a media session on [channel] in this connection. */

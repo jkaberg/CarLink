@@ -115,7 +115,7 @@ class VideoAckLedgerTest {
         l.onWouldDrop(); l.onWouldDrop()
         assertNull("window not over", l.summary(4000))
         val line = l.summary(5100)!!
-        assertEquals("flow window 5.0s outstanding-max=3 credits=3 released=2 acks output=2 never=1 valve=0 extra-out=0 would-drop=2", line)
+        assertEquals("flow window 5.0s outstanding-max=3 credits=3 released=2 acks output=2 never=1 valve=0 extra-out=0 would-drop=2 leak=0 unmatched=0", line)
         assertNull("counters restarted", l.summary(10_200))
     }
 
@@ -157,5 +157,39 @@ class VideoAckLedgerTest {
         assertEquals(2, acks)
         l.expire(1066)
         assertEquals(3, acks)
+    }
+
+    /** A frame the codec swallows without an event must not leave a credit open while video flows. */
+    @Test fun leaksUnderContinuousFlowAreRecoveredByIdentity() {
+        val l = ledger()
+        var now = 0L
+        var out = 0
+        for (i in 1..600) { // 10 s at 60 fps, one frame in 60 swallowed, a window of 16 in flight
+            now += 16
+            l.onMessage(now)
+            l.onFed(i * 1000L, now)
+            if (i % 60 != 0) { l.onOutput(now, i * 1000L); out++ }
+            assertTrue("window must not shrink (i=$i, outstanding=${l.outstanding})", l.outstanding <= 2)
+            l.expire(now)
+        }
+        assertEquals("every message paid, none by the valve", 600, acks)
+        assertEquals(0, l.outstanding)
+        assertTrue(l.summary(now + 5000)!!.contains("leak=10"))
+    }
+
+    @Test fun anOutputWithoutAUsableTimeStillPaysOne() {
+        val l = ledger()
+        l.onMessage(0); l.onFed(500, 0)
+        l.onOutput(10, -1) // time below everything registered: the codec did not carry it through
+        assertEquals(1, acks)
+        assertTrue(l.summary(6000)!!.contains("unmatched=1"))
+    }
+
+    @Test fun aFailedQueueCallIsNotRegistered() {
+        val l = ledger()
+        l.onMessage(0); l.onFed(100, 0); l.onFedFailed(100); l.onNeverOutput()
+        l.onMessage(1); l.onFed(200, 1); l.onOutput(2, 200)
+        assertEquals(2, acks)
+        assertEquals(0, l.outstanding)
     }
 }

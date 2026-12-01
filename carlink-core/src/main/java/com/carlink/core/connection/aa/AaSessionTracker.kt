@@ -190,7 +190,8 @@ internal class AaSessionTracker(
             EngineEvent.LINK_READ_TIMEOUT.name -> { readTimeout = true; emptyList() }
             // Experiment aa-ping-failfast: the engine ends the session itself; the SESSION_ENDED that
             // follows takes the ordinary lost-link recovery on the same path, with this detail.
-            EngineEvent.PING_TIMEOUT.name -> { pingTimeout = true; emptyList() }
+            // A late one (after the session already ended) must not label the next loss.
+            EngineEvent.PING_TIMEOUT.name -> { if (sessionLive) pingTimeout = true; emptyList() }
             EngineEvent.BOOT_LOOP_PAUSE.name -> fail(FailureReason.ENGINE, "wireless is paused by the engine's boot-loop guard")
             EngineEvent.USB_PERMISSION_DENIED.name -> fail(FailureReason.USB, "USB access was not allowed")
             EngineEvent.FIRST_VIDEO_FRAME.name -> if (sessionLive) connect(now) else emptyList()

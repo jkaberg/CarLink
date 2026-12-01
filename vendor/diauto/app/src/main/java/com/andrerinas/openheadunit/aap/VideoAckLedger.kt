@@ -25,6 +25,18 @@ package com.andrerinas.openheadunit.aap
  * a close with nothing open is ignored and an output can never ack more than was received; the
  * worst a mismatch costs is an ack a little early.
  *
+ * Identity of what the codec swallows. A frame fed to the codec that never comes out (P-frames fed
+ * before the first IDR after a rebuild, a corrupt frame the codec drops, a unit with no picture in
+ * it) raises no event. Paying "the oldest credit" per output would leave the newest credit of the
+ * burst open for good, and while video flows the oldest credit is always young, so the valve never
+ * sees it: one leak per 60 frames at 60 fps shrinks the window to nothing. So every frame
+ * handed to the codec is registered with the presentation time the decoder gave it ([onFed], in feed
+ * order, no B-frames in Android Auto) and an output with time P ([onOutput]) pays every registered
+ * frame with time <= P: the frame itself and whatever the codec skipped before it. Where a codec
+ * does not carry the time through (output time below everything registered) the output pays one
+ * credit as before, and the valve below is the only backstop, so a leak there is only bounded by it.
+ * The valve covers the case where video stops flowing, not a leak under flow.
+ *
  * Thread-safe: the read thread opens credits, the feed and output threads and the decoder's stop
  * close them, a timer runs the valve. One short monitor per event, no allocation; [send] runs
  * outside it.
@@ -43,6 +55,12 @@ internal class VideoAckLedger(
     private var closed = false
     private var lastOutputMs = -1L
 
+    // Frames handed to the codec and not yet seen coming out: presentation time and feed time, a ring.
+    private val fedPts = LongArray(capacity)
+    private val fedAt = LongArray(capacity)
+    private var fedHead = 0
+    private var fedSize = 0
+
     // Counters since the last summary line.
     private var credits = 0
     private var released = 0
@@ -51,6 +69,8 @@ internal class VideoAckLedger(
     private var fromValve = 0
     private var extraOutputs = 0
     private var wouldDrop = 0
+    private var leaked = 0
+    private var unmatched = 0
     private var maxOutstanding = 0
     private var windowStartMs = -1L
 
@@ -75,6 +95,53 @@ internal class VideoAckLedger(
             if (size > maxOutstanding) maxOutstanding = size
         }
         if (overflow) send()
+    }
+
+    /** A frame with presentation time [ptsUs] is about to be queued into the codec, at [nowMs]. */
+    fun onFed(ptsUs: Long, nowMs: Long) {
+        synchronized(lock) {
+            if (closed) return
+            if (fedSize == fedPts.size) { fedHead = (fedHead + 1) % fedPts.size; fedSize-- }
+            val i = (fedHead + fedSize) % fedPts.size
+            fedPts[i] = ptsUs
+            fedAt[i] = nowMs
+            fedSize++
+        }
+    }
+
+    /** The queue call for the frame registered with [ptsUs] failed: it never reached the codec. */
+    fun onFedFailed(ptsUs: Long) {
+        synchronized(lock) {
+            if (fedSize > 0 && fedPts[(fedHead + fedSize - 1) % fedPts.size] == ptsUs) fedSize--
+        }
+    }
+
+    /**
+     * The decoder released the frame with presentation time [ptsUs] at [nowMs]: pays it and every
+     * earlier frame the codec swallowed (see the class comment).
+     */
+    fun onOutput(nowMs: Long, ptsUs: Long) {
+        var pay = 0
+        synchronized(lock) {
+            if (closed) return
+            released++
+            lastOutputMs = nowMs
+            var matched = 0
+            while (fedSize > 0 && fedPts[fedHead] <= ptsUs) {
+                fedHead = (fedHead + 1) % fedPts.size; fedSize--; matched++
+            }
+            val owed = when {
+                matched > 0 -> matched
+                fedSize > 0 -> { unmatched++; 1 } // the codec did not carry the time through
+                else -> 0
+            }
+            while (pay < owed && size > 0) { pop(); pay++ }
+            if (pay == 0) extraOutputs++ else {
+                fromOutput++
+                if (pay > 1) { fromNever += pay - 1; leaked += pay - 1 }
+            }
+        }
+        repeat(pay) { send() }
     }
 
     /** The decoder released one decoded frame (shown or not) at [nowMs]. */
@@ -108,6 +175,8 @@ internal class VideoAckLedger(
             fromNever += n
             head = 0
             size = 0
+            fedHead = 0
+            fedSize = 0
         }
         repeat(n) { send() }
     }
@@ -129,6 +198,9 @@ internal class VideoAckLedger(
         var sinceOutput = 0L
         synchronized(lock) {
             if (closed) return 0
+            // Registered frames this old are not coming out (or their time is not usable): forget them
+            // so they cannot hold back the identity match; their credits expire with the same age below.
+            while (fedSize > 0 && nowMs - fedAt[fedHead] >= timeoutMs) { fedHead = (fedHead + 1) % fedPts.size; fedSize-- }
             while (size > 0 && nowMs - opened[head] >= timeoutMs) {
                 if (n == 0) oldestAge = nowMs - opened[head]
                 pop(); n++
@@ -146,27 +218,29 @@ internal class VideoAckLedger(
     /**
      * The rolling summary, at most every [WINDOW_MS], and only when something happened:
      * `flow window 5.0s outstanding-max=9 credits=150 released=148 acks output=146 never=4 valve=0
-     * extra-out=0 would-drop=7`. The counters restart with each line.
+     * extra-out=0 would-drop=7 leak=0 unmatched=0`. The counters restart with each line. `leak` is
+     * credits paid for frames the codec swallowed (also counted in `never`), `unmatched` outputs whose
+     * time matched nothing registered.
      */
-    fun summary(nowMs: Long): String? {
+    fun summary(nowMs: Long, force: Boolean = false): String? {
         val line: String
         synchronized(lock) {
-            if (closed || windowStartMs < 0 || nowMs - windowStartMs < WINDOW_MS) return null
+            if (closed || windowStartMs < 0 || (!force && nowMs - windowStartMs < WINDOW_MS)) return null
             val span = (nowMs - windowStartMs) / 1000.0
-            val any = credits or released or fromNever or fromValve or extraOutputs or wouldDrop
+            val any = credits or released or fromNever or fromValve or extraOutputs or wouldDrop or leaked or unmatched
             line = if (any == 0) "" else String.format(java.util.Locale.ROOT,
-                "flow window %.1fs outstanding-max=%d credits=%d released=%d acks output=%d never=%d valve=%d extra-out=%d would-drop=%d",
-                span, maxOutstanding, credits, released, fromOutput, fromNever, fromValve, extraOutputs, wouldDrop)
+                "flow window %.1fs outstanding-max=%d credits=%d released=%d acks output=%d never=%d valve=%d extra-out=%d would-drop=%d leak=%d unmatched=%d",
+                span, maxOutstanding, credits, released, fromOutput, fromNever, fromValve, extraOutputs, wouldDrop, leaked, unmatched)
             windowStartMs = nowMs
             credits = 0; released = 0; fromOutput = 0; fromNever = 0; fromValve = 0
-            extraOutputs = 0; wouldDrop = 0; maxOutstanding = size
+            extraOutputs = 0; wouldDrop = 0; leaked = 0; unmatched = 0; maxOutstanding = size
         }
         return line.ifEmpty { null }
     }
 
     /** The session ended: no more acks (the link is gone), no more counting. */
     fun close() {
-        synchronized(lock) { closed = true; size = 0; head = 0 }
+        synchronized(lock) { closed = true; size = 0; head = 0; fedSize = 0; fedHead = 0 }
     }
 
     private fun pop() {

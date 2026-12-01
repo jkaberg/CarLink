@@ -223,6 +223,7 @@ object Connection {
             worker = Executors.newSingleThreadExecutor { Thread(it, "carlink-session") },
             main = Handler(Looper.getMainLooper()),
             profiles = ConnectionProfiles.sharedPreferences(app),
+            startPerfSession = { Perf.experiments?.startSession(Perf.facts(app)) },
         )
     }
 
@@ -235,6 +236,11 @@ object Connection {
         val started = android.os.SystemClock.uptimeMillis()
         try {
             writeSession(app, plan)
+        } catch (e: Exception) {
+            // The engine keeps whatever the last successful write gave it, which may be another arm.
+            com.carlink.core.diagnostics.EventLog.add(Perf.TAG,
+                "exp settings write failed (${e.javaClass.simpleName}); :aa runs with the previous experiment set")
+            throw e
         } finally {
             com.carlink.core.diagnostics.EventLog.add("CarLink",
                 "${plan.engine} settings written in ${android.os.SystemClock.uptimeMillis() - started} ms")
@@ -260,7 +266,8 @@ object Connection {
         val picture = CarPlayHevcMemory(app).apply(automaticPicture(app, settings))
         // The session's performance experiments (docs/perf/): decided once per start, here in the main
         // process, then handed to the engine with its other settings.
-        val perf = runCatching { Perf.experiments?.startSession(Perf.facts(app)) }.getOrNull()
+        // Decided once per connection request in SessionManager.start; every attempt of it reuses the set.
+        val perf = Perf.experiments?.current
         when (plan.engine) {
             Engine.CARPLAY -> {
                 // CarLink: wireless CarPlay's iAP2 link through the stereo's module (opt-in).

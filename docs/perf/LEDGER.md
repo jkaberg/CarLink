@@ -55,22 +55,37 @@ settings → in `:aa`, `AaCommandReceiver` on every start command calls
 
     PERF exp session=<n> exp=<key>=<on|off>(<why>),…      (or  exp=none)
 
+### Socket buffer experiment, what to compare
+
+`aa-socket-buffer-64k` sets SO_RCVBUF, which turns off the kernel's receive autotuning for that
+socket. On a 20-100 ms Wi-Fi round trip a fixed 64 KB window caps the link at about 5-26 Mbit/s
+(window / RTT), and a 150-300 KB keyframe then takes 3-5 round trips. The kernel reports the doubled
+size (131072) in `PERF net socket-buffer`. It can therefore make things worse on a slow link, which
+is the reason to run it as an experiment: the A/B must compare keyframe-to-display time and the ping
+RTT (`PERF ping window`) per arm, not only the frame rate. (The first commit message said 64 KB
+carries 100 Mbit/s at 5 ms; that holds only at 5 ms.)
+
 ### Android Auto flow and ping lines (`:aa`, `PERF` prefix)
 
 Written by `AapTransport` through `AppLog.i("PERF …")`; the analyser sums the counters per session.
 
-    PERF flow ack-after-decode on window=16 valve=1000ms queue>=24 shown=every-frame keyframe-on-drop=off
-        (once per session, only with aa-ack-after-decode on)
-    PERF flow window 5.0s outstanding-max=14 credits=300 released=290 acks output=288 never=2 valve=0 extra-out=0 would-drop=3
+    PERF flow ack-after-decode on window=<n> valve=1000ms queue=<n> shown=every-frame keyframe-on-drop=kept
+        (once per session with aa-ack-after-decode on, with the values actually used: 16 and queue 24
+        for hardware decode, 6 or 8 for software HEVC; real drops still ask for a keyframe, only the
+        pacing and catch-up requests are gone because those no longer drop)
+    PERF flow window 5.0s outstanding-max=14 credits=300 released=290 acks output=288 never=2 valve=0 extra-out=0 would-drop=3 leak=0 unmatched=0
         (every 5 s with activity: credits opened, acks paid by output / never-output / safety valve,
-        extra-out = outputs with no credit open, would-drop = frames the old pacer would have skipped;
+        extra-out = outputs with no credit open, would-drop = frames the old pacer would have skipped,
+        leak = credits paid for frames the codec swallowed without an event (found by presentation
+        time, see VideoAckLedger; also counted in never), unmatched = outputs whose time matched no
+        fed frame (a codec that does not carry the time through: only the 1 s valve backs those up);
         the catch-up pass cannot be shadowed, so would-drop undercounts the old path's drops)
     PERF flow valve acked=N oldest=Xms still-open=N since-last-release=Yms        (valve fired)
     PERF ping on interval=1000ms timeout=3000ms failfast=off|on                   (once per session)
     PERF ping window 5.0s sent=5 answered=5 unanswered=0 rtt p50=12 p95=80 max=95 ms gap-max=1010 ms would-timeout=0 fired=0
         (always on: the head unit pings the phone every 1 s and matches the echoed timestamp;
         would-timeout counts 3 s of silence after the first answer, fired counts actual teardowns)
-    PERF ping failfast fired gap=3050ms last-rtt=12ms sent=40 answered=39 timeout=3000ms
+    PERF ping failfast fired gap=3900ms last-rtt=12ms sent=40 answered=39 timeout=3000ms
 
 Network experiments log one decision line each per session (`net` stream, no rolling summary: the
 setting is constant for the session):
@@ -80,9 +95,20 @@ setting is constant for the session):
     PERF net wifi-lock mode=LOW_LATENCY|HIGH_PERF                                 (aa-wifi-low-latency)
     PERF cfg offer media-audio=aac|pcm video-extras=on|off      (every service discovery: aa-aac-media-audio, aa-video-config-byd)
 
-`aa-ping-failfast`: after the first ping answer, 3 s without one ends the session as a lost link
+The measuring pings are always on, in every build of this branch. A log from before it has no ping
+lines and a run with it is not a clean baseline for ping-free behaviour: compare arms within this
+branch's runs, not against older logs.
+
+`aa-ping-failfast` (wireless only): after the first ping answer, 3 s without one ends the session as a lost link
 (`EngineEvent.PING_TIMEOUT`, then the ordinary `SESSION_ENDED` recovery on the same path, shown as
-"no ping answer for 3 s"). Interval and timeout are `LinkPing.DEFAULT_TIMING`.
+"no ping answer for 3 s"). Interval and timeout are `LinkPing.DEFAULT_TIMING`. The 3 s count from the
+oldest unanswered ping, which went out up to one interval after the last answer, so the real silence
+before the teardown is about 3.0 to 4.25 s (`gap=` in the fired line); BYD's behaviour, kept.
+
+The set is decided once per connection request (`SessionManager.start` → `decidePerfExperiments`),
+not per engine attempt, so a retry, recovery or path fall-back keeps the arm and the session number
+steps once per request (the 2k/2k+1 pairing holds). If writing the settings to `:aa` fails, a
+`PERF exp settings write failed` line says `:aa` runs with the previous set.
 
 The engine reads `HostIntegration.experiments` once per session and caches it. The kill switch
 cannot see symptoms counted in `:aa` yet (the registry lives in the main process): the symptom

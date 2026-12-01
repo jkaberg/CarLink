@@ -108,6 +108,7 @@ internal class AapControlMedia(
         AppLog.i("Media Sink Setup Request: %d on channel %s", request.type, Channel.name(channel))
 
         val maxUnacked = maxUnackedFor(channel)
+        if (channel == Channel.ID_VID) aapTransport.logAckMode(maxUnacked) // CarLink
         val configResponse = Media.Config.newBuilder().apply {
             status = Media.Config.ConfigStatus.HEADUNIT
             this.maxUnacked = maxUnacked

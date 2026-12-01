@@ -115,7 +115,12 @@ internal class LinkPing(
         totalSent = 0; totalAnswered = 0
     }
 
-    /** The line for the moment the teardown fires: gap, last round trip, pings sent and answered. */
+    /**
+     * The line for the moment the teardown fires: gap, last round trip, pings sent and answered.
+     * `gap` is the silence since the last answer. The timeout counts from the oldest unanswered
+     * ping, which went out up to one interval after that answer, so the gap at the moment of the
+     * teardown is about 3.0 to 4.25 s (3 s timeout, 1 s interval, 250 ms timer), not 3.0.
+     */
     fun fireLine(nowMs: Long): String = synchronized(lock) {
         val gap = if (lastAnswerMs >= 0) nowMs - lastAnswerMs else -1L
         "ping failfast fired gap=${gap}ms last-rtt=${lastRttMs}ms sent=$totalSent answered=$totalAnswered timeout=${timing.timeoutMs}ms"
@@ -125,8 +130,8 @@ internal class LinkPing(
      * The rolling summary every [WINDOW_MS], when a ping went out in it:
      * `ping window 5.0s sent=5 answered=5 unanswered=0 rtt p50=12 p95=80 max=95 ms gap-max=1010 ms would-timeout=0 fired=0`.
      */
-    fun summary(nowMs: Long): String? = synchronized(lock) {
-        if (windowStartMs < 0 || nowMs - windowStartMs < WINDOW_MS) return null
+    fun summary(nowMs: Long, force: Boolean = false): String? = synchronized(lock) {
+        if (windowStartMs < 0 || (!force && nowMs - windowStartMs < WINDOW_MS)) return null
         val span = (nowMs - windowStartMs) / 1000.0
         val line = if (sent == 0) null else {
             java.util.Arrays.sort(rtts, 0, rttCount)
