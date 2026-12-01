@@ -132,7 +132,7 @@ class DeviceEnvironment(
 
     override fun carHotspotIsTrial(request: SessionRequest) = request.engine == Engine.ANDROID_AUTO && hotspotTrial.active
 
-    override fun carHotspotTrialFellBack(problems: List<Problem>, next: WirelessPath?) = hotspotTrial.fellBack(problems, next)
+    override fun leaveTrialHotspot(why: String, next: WirelessPath?, done: () -> Unit) = hotspotTrial.leave(why, next, done)
 
     override fun turnOnCarHotspotForTrial(done: (Boolean) -> Unit): Boolean {
         if (!preferences.autoCarHotspot) return false
@@ -152,7 +152,11 @@ class DeviceEnvironment(
     }
 
     override fun rememberWorkingPath(engine: Engine, phoneAddress: String, path: WirelessPath) {
-        paths.remember(engine, phoneAddress, path)
+        // The experiment's hotspot success is not "what worked last time": remembering it would put the
+        // hotspot first, without the trial's fall-back, in control, killed and normal-build sessions.
+        if (com.carlink.core.connection.aa.AaCarHotspotPolicy.remembersPath(engine, path, hotspotTrial.active)) {
+            paths.remember(engine, phoneAddress, path)
+        }
         if (path == WirelessPath.WIFI_DIRECT) WifiDirectSupport.connected(app)
         if (engine == Engine.ANDROID_AUTO) hotspotTrial.connected(path)
         // It connected wirelessly, so its pairing works again.

@@ -13,6 +13,7 @@ import com.carlink.core.perf.Perf
 import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.WifiEnvironment
 import com.carlink.core.settings.WirelessPath
+import com.andrerinas.openheadunit.utils.HotspotManager
 import com.shilapi.xcertplay.network.CarHotspotStatus
 import com.shilapi.xcertplay.network.CarHotspotTethering
 
@@ -38,6 +39,10 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
     @Volatile var active = false
         private set
     private var startedAt = 0L
+
+    /** This trial switched the AP on (it was off before): the only AP it may switch off again. */
+    @Volatile private var switchedOn = false
+    private var wifiWasOn = false
     private var apUpAt = 0L
 
     fun decide(
@@ -50,6 +55,11 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
         autoStart: Boolean,
         expToken: String,
     ): Boolean {
+        // Only where the experiment can apply; every other start does no work at all (no reflection).
+        if (!(experimentOn && byd && engine == Engine.ANDROID_AUTO && method == ConnectionMethod.AUTOMATIC)) {
+            active = false
+            return false
+        }
         val band = readBand()
         val radio5 = runCatching { app.getSystemService(WifiManager::class.java)?.is5GHzBandSupported() }.getOrNull()
         val canStart = autoStart && runCatching { CarHotspotTethering.permitted(app) && CarHotspotTethering.appStartSupported() }.getOrDefault(false)
@@ -61,8 +71,9 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
         active = decision.first
         startedAt = SystemClock.elapsedRealtime()
         apUpAt = if (wifi.carHotspotOn == true) startedAt else 0L
-        // Only where the experiment could apply: every other start stays silent.
-        if (experimentOn && byd && engine == Engine.ANDROID_AUTO && method == ConnectionMethod.AUTOMATIC) {
+        // An AP that is no longer on is no longer ours to switch off.
+        if (wifi.carHotspotOn != true) switchedOn = false
+        run {
             sink("PERF aahotspot decision first=${decision.first} why=${decision.why} band=${band.token} " +
                 "bandSrc=${if (band == ApBandKnown.UNKNOWN) "unreadable" else "apconfig"} radio5=${radio5 ?: "unknown"} " +
                 "apOn=${wifi.carHotspotOn ?: "unknown"} canStart=$canStart station=${station().token()} $expToken")
@@ -74,6 +85,8 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
     fun start(done: (Boolean) -> Unit): Boolean {
         val before = station()
         val began = SystemClock.elapsedRealtime()
+        val wasOn = runCatching { CarHotspotStatus.isEnabled(app) }.getOrNull() == true
+        wifiWasOn = runCatching { app.getSystemService(WifiManager::class.java)?.isWifiEnabled }.getOrNull() == true
         kotlin.concurrent.thread(name = "carlink-aa-hotspot") {
             val result = runCatching {
                 CarHotspotTethering.enable(app, isCancelled = { false }, log = { EventLog.add("CarLink", it) })
@@ -81,6 +94,7 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
             val up = result == CarHotspotTethering.Result.READY
             val now = SystemClock.elapsedRealtime()
             if (up) apUpAt = now
+            if (up && !wasOn) switchedOn = true
             val after = station()
             sink("PERF aahotspot ap result=${result ?: "ERROR"} upMs=${now - began} sinceStartMs=${now - startedAt} " +
                 "stationBefore=${before.token()} stationAfter=${after.token()} band=${readBand().token}")
@@ -93,11 +107,41 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
         return true
     }
 
-    fun fellBack(problems: List<Any>, to: WirelessPath?) {
-        sink("PERF aahotspot fallback from=CAR_HOTSPOT to=${to ?: "none"} why=${problems.joinToString("+")} " +
+    /**
+     * The trial hotspot is given up ([why]: pre-flight problems or the runtime failure): count the
+     * kill-switch symptom, and switch the AP off again only if this trial switched it on, then wait
+     * (bounded) for the station Wi-Fi to come back, so Wi-Fi Direct is not blocked by WIFI_OFF and
+     * later sessions do not find the AP up. Returns true when [done] will be called after that work
+     * (any thread); false when there was nothing to undo.
+     */
+    fun leave(why: String, next: WirelessPath?, done: () -> Unit): Boolean {
+        val owned = switchedOn
+        sink("PERF aahotspot fallback from=CAR_HOTSPOT to=${next ?: "none"} why=$why ownAp=$owned " +
             "sinceStartMs=${SystemClock.elapsedRealtime() - startedAt}")
         // The kill switch: a car whose hotspot cannot be used stops trying it from the next session.
-        Perf.experiments?.reportSymptom("aa-car-hotspot", "hotspot unusable ${problems.joinToString("+")}")
+        Perf.experiments?.reportSymptom("aa-car-hotspot", "hotspot unusable $why")
+        if (!owned) return false
+        switchedOn = false
+        stopWatch()
+        kotlin.concurrent.thread(name = "carlink-aa-hotspot-off") {
+            val began = SystemClock.elapsedRealtime()
+            runCatching { HotspotManager.setHotspotEnabled(app, false) }
+            val apOff = waitFor { runCatching { CarHotspotStatus.isEnabled(app) }.getOrNull() != true }
+            val offMs = SystemClock.elapsedRealtime() - began
+            val wifiBack = !wifiWasOn || waitFor { runCatching { app.getSystemService(WifiManager::class.java)?.isWifiEnabled }.getOrNull() == true }
+            sink("PERF aahotspot released apOff=$apOff offMs=$offMs wifiBack=$wifiBack waitedMs=${SystemClock.elapsedRealtime() - began} station=${station().token()}")
+            done()
+        }
+        return true
+    }
+
+    private fun waitFor(condition: () -> Boolean): Boolean {
+        val end = SystemClock.elapsedRealtime() + RELEASE_WAIT_MILLIS
+        while (!condition()) {
+            if (SystemClock.elapsedRealtime() >= end) return false
+            try { Thread.sleep(250) } catch (_: InterruptedException) { return false }
+        }
+        return true
     }
 
     /** An Android Auto session starts on [path]: watch the hotspot while it is the car hotspot. */
@@ -167,6 +211,8 @@ class AaCarHotspotTrial(context: Context, private val sink: (String) -> Unit = {
 
     private companion object {
         const val SAMPLE_MILLIS = 1_000L
+        /** How long to wait for the AP to go down, and then for Wi-Fi to come back. */
+        const val RELEASE_WAIT_MILLIS = 8_000L
         const val SAMPLES_PER_LINE = 5
     }
 }

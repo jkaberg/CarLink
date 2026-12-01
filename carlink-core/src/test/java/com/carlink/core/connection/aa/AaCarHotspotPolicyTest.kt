@@ -3,6 +3,7 @@ package com.carlink.core.connection.aa
 import com.carlink.core.connection.aa.AaCarHotspotPolicy.Inputs
 import com.carlink.core.core.Engine
 import com.carlink.core.settings.ConnectionMethod
+import com.carlink.core.settings.WirelessPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,7 +26,9 @@ class AaCarHotspotPolicyTest {
     @Test fun anOffHotspotIsTriedOnlyWhenCarLinkMayStartIt() {
         assertEquals("ap-off-cannot-start", why(base.copy(hotspotOn = false)))
         assertEquals("will-start-band-unknown", why(base.copy(hotspotOn = false, canStart = true)))
-        assertEquals("will-start-band-unknown", why(base.copy(hotspotOn = null, canStart = true)))
+        // Pre-flight starts tethering only for an AP known to be off, so "unknown" is not tried.
+        assertEquals("ap-state-unknown", why(base.copy(hotspotOn = null, canStart = true)))
+        assertEquals("ap-state-unknown", why(base.copy(hotspotOn = null, canStart = false)))
     }
 
     @Test fun aKnown24GhzApIsNeverFirstButFiveGhzAndAnyAre() {
@@ -43,6 +46,13 @@ class AaCarHotspotPolicyTest {
         assertEquals("radio-lacks-5ghz", why(base.copy(radio5Ghz = false)))
         // A radio that cannot say is let through.
         assertTrue(AaCarHotspotPolicy.decide(base.copy(radio5Ghz = null)).first)
+    }
+
+    @Test fun aTrialHotspotSuccessIsNotRememberedAsLastWorking() {
+        assertFalse(AaCarHotspotPolicy.remembersPath(Engine.ANDROID_AUTO, WirelessPath.CAR_HOTSPOT, trialActive = true))
+        assertTrue(AaCarHotspotPolicy.remembersPath(Engine.ANDROID_AUTO, WirelessPath.CAR_HOTSPOT, trialActive = false))
+        assertTrue(AaCarHotspotPolicy.remembersPath(Engine.ANDROID_AUTO, WirelessPath.WIFI_DIRECT, trialActive = true))
+        assertTrue(AaCarHotspotPolicy.remembersPath(Engine.CARPLAY, WirelessPath.CAR_HOTSPOT, trialActive = true))
     }
 
     @Test fun legacyApBandValues() {

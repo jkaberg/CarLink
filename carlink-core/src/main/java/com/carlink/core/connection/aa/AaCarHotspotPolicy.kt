@@ -2,6 +2,7 @@ package com.carlink.core.connection.aa
 
 import com.carlink.core.core.Engine
 import com.carlink.core.settings.ConnectionMethod
+import com.carlink.core.settings.WirelessPath
 
 /** The band the car's saved access point is set to, as far as a normal app can read it. */
 enum class ApBandKnown(val token: String) {
@@ -53,7 +54,7 @@ object AaCarHotspotPolicy {
         val method: ConnectionMethod,
         /** Name and password are known: typed, or read from the system while the AP is up. */
         val credentialsKnown: Boolean,
-        /** The car's hotspot is on now; null when the firmware does not say. */
+        /** The car's hotspot is on now; null when the firmware does not say (then it is not tried). */
         val hotspotOn: Boolean?,
         /** CarLink may and can switch it on itself (driver's "Switch the car hotspot on", WRITE_SETTINGS). */
         val canStart: Boolean,
@@ -63,6 +64,14 @@ object AaCarHotspotPolicy {
     )
 
     data class Decision(val first: Boolean, val why: String)
+
+    /**
+     * Whether a connected [path] becomes the phone's "last working" path. The experiment's hotspot
+     * does not: remembered, it would put the hotspot first in control, killed and normal-build
+     * sessions, without the trial's fall-back, and contaminate the A/B.
+     */
+    fun remembersPath(engine: Engine, path: WirelessPath, trialActive: Boolean): Boolean =
+        !(engine == Engine.ANDROID_AUTO && path == WirelessPath.CAR_HOTSPOT && trialActive)
 
     fun decide(i: Inputs): Decision {
         fun no(why: String) = Decision(false, why)
@@ -75,6 +84,8 @@ object AaCarHotspotPolicy {
             i.radio5Ghz == false -> no("radio-lacks-5ghz")
             i.band == ApBandKnown.GHZ_2_4 -> no("ap-on-2.4ghz")
             i.hotspotOn == true -> Decision(true, "ap-on-band-${i.band.token}")
+            // Pre-flight only starts tethering for an AP known to be off; "unknown" would just run.
+            i.hotspotOn == null -> no("ap-state-unknown")
             i.canStart -> Decision(true, "will-start-band-${i.band.token}")
             else -> no("ap-off-cannot-start")
         }

@@ -51,7 +51,8 @@ where a normal app can read it (`5ghz`, `2.4ghz`, `any`, `unknown`).
 | `PERF aahotspot decision` | once per start | `first` (true = hotspot tried before Wi-Fi Direct), `why`, `band`, `bandSrc` (`apconfig`/`unreadable`), `radio5`, `apOn`, `canStart`, `station`, `exp=...` |
 | `PERF aahotspot ap` | CarLink switched the hotspot on | `result` (`READY`, `TIMED_OUT`, ...), `upMs` (the start call to AP up), `sinceStartMs`, `stationBefore`, `stationAfter` (right after), `band` |
 | `PERF aahotspot ap-settled` | 3 s after the AP came up | `stationAfter3s`, `apOn` |
-| `PERF aahotspot fallback` | hotspot unusable, Wi-Fi Direct next | `from`, `to`, `why` (pre-flight problems), `sinceStartMs` |
+| `PERF aahotspot fallback` | hotspot given up, Wi-Fi Direct next (pre-flight CAR_HOTSPOT_OFF/DETAILS, or `runtime-<reason>`); counts as a kill-switch symptom | `from`, `to`, `why`, `ownAp` (this trial switched the AP on), `sinceStartMs` |
+| `PERF aahotspot released` | after a fall-back with `ownAp=true`: the AP is switched off and Wi-Fi given up to 8 s to return | `apOff`, `offMs`, `wifiBack`, `waitedMs`, `station` |
 | `PERF aahotspot link` | every 5 s on the hotspot path, and `final=true` at the end | `n` samples, `apDown`, `stationUp` (samples with client Wi-Fi), `stationChanges`, `stationMhz` |
 | `PERF aahotspot joined` | the session reached its picture on the hotspot | `sinceStartMs`, `sinceApUpMs`, `station`, `band` |
 
