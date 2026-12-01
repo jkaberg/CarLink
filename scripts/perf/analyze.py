@@ -33,6 +33,7 @@ def parse(path):
     sessions = defaultdict(lambda: {
         "engine": None, "transport": None, "path": None, "connected_ms": None, "stopped_ms": None,
         "retries": [], "stalls": 0, "warmup_ms": None, "timing": {}, "exp": None, "perf": defaultdict(list),
+        "hotspot": [],
     })
     current = 0
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -76,6 +77,9 @@ def parse(path):
                 stream, rest = x.group(1), x.group(2)
                 if stream == "exp" and rest.startswith("session="):
                     s["exp"] = rest.split(" ", 1)[1] if " " in rest else ""
+                elif stream == "aahotspot":
+                    # Not a percentile stream: keep each line whole, in order (docs/perf/LEDGER.md).
+                    s["hotspot"].append(f"{rest}")
                 elif stream not in ("exp", "caps", "build"):
                     metric = rest.split(" ", 1)[0]
                     s["perf"][f"{stream}.{metric}"].append(dict(KV.findall(rest)))
@@ -141,6 +145,8 @@ def main():
             print(f"    {milestone} +{ms} ms")
         for metric, v in s["perf"].items():
             print(f"    PERF {metric} " + " ".join(f"{k}={x}" for k, x in v.items()))
+        for line in s["hotspot"]:
+            print(f"    PERF aahotspot {line}")
     if connected:
         print("\nfirst picture by engine/transport (median ms, n):")
         groups = defaultdict(list)
