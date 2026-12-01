@@ -6,11 +6,16 @@ PERF build field=true
 PERF exp none
 
 2026-11-30 10:00:00.000  CL -  start ANDROID_AUTO WIRELESS known=true #s1
-2026-11-30 10:00:00.500  CL -  PERF exp session=7 exp=none #s1
+2026-11-30 10:00:00.500  CL -  PERF exp session=7 exp=aa-car-hotspot=on(ab) #s1
 2026-11-30 10:00:01.000  CL -  Bluetooth warm-up finished in 420 ms #s1
-2026-11-30 10:00:02.000  AA I  WIRELESS_TIMING group-created start+900ms
-2026-11-30 10:00:05.000  AA I  WIRELESS_TIMING first-frame start+4900ms
-2026-11-30 10:00:05.100  CL -  ANDROID_AUTO connected on Wi-Fi Direct in 5012 ms #s1
+2026-11-30 10:00:01.100  CL -  PERF aahotspot decision first=true why=will-start-band-unknown band=unknown bandSrc=unreadable radio5=true apOn=false canStart=true station=1@2437 exp=aa-car-hotspot=on(ab)
+2026-11-30 10:00:03.400  CL -  PERF aahotspot ap result=READY upMs=2300 sinceStartMs=2310 stationBefore=1@2437 stationAfter=0@- band=unknown
+2026-11-30 10:00:06.500  CL -  PERF aahotspot ap-settled stationAfter3s=0@- apOn=true
+2026-11-30 10:00:09.000  CL -  PERF aahotspot link n=5 apDown=0 stationUp=0 stationChanges=0 stationMhz=0
+2026-11-30 10:00:10.000  CL -  PERF aahotspot joined path=CAR_HOTSPOT sinceStartMs=8900 sinceApUpMs=6600 station=0@- band=unknown
+2026-11-30 10:00:02.000  AA I  WIRELESS_TIMING ap-up start+2300ms
+2026-11-30 10:00:05.000  AA I  WIRELESS_TIMING first-frame start+8800ms
+2026-11-30 10:00:05.100  CL -  ANDROID_AUTO connected on Car hotspot in 8912 ms #s1
 2026-11-30 10:00:06.000  AA I  PERF video interval_ms n=60 p50=16 p95=20 p99=33 max=40 s=1
 2026-11-30 10:00:07.000  AA I  PERF video interval_ms n=60 p50=17 p95=22 p99=35 max=90 s=1
 2026-11-30 10:00:07.100  AA I  PERF flow window 5.0s outstanding-max=14 credits=300 released=290 acks output=288 never=2 valve=0 extra-out=0 would-drop=3 leak=0 unmatched=0 eff-window-min=9 eff-window-avg=11.5 dup-pts=0 held-valve=0 service-ms=21.0 held-max=7 age-p50=40 age-p95=90 age-max=120

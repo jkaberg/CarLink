@@ -31,6 +31,13 @@ object WirelessPolicy {
         val lastWorking: WirelessPath? = null,
         /** False when this screen has no Wi-Fi Direct (WifiDirectSupport). */
         val wifiDirect: Boolean = true,
+        /**
+         * Experiment `aa-car-hotspot` decided to try the car's own hotspot first for Android Auto
+         * ([com.carlink.core.connection.aa.AaCarHotspotPolicy]). It beats the remembered path:
+         * the experiment compares the hotspot with Wi-Fi Direct, so it must not be skipped
+         * because Wi-Fi Direct connected last time.
+         */
+        val carHotspotFirst: Boolean = false,
     )
 
     /** The paths to try in order; never empty. */
@@ -47,6 +54,12 @@ object WirelessPolicy {
     }
 
     private fun automatic(inputs: Inputs): List<WirelessPath> {
+        if (inputs.carHotspotFirst && inputs.engine == Engine.ANDROID_AUTO) {
+            return buildList {
+                add(WirelessPath.CAR_HOTSPOT)
+                if (inputs.wifiDirect) add(WirelessPath.WIFI_DIRECT)
+            }
+        }
         val hotspot = hotspotUsable(inputs.settings, inputs.wifi)
         val order = buildList {
             if (hotspot && inputs.headUnit && inputs.engine == Engine.CARPLAY) add(WirelessPath.CAR_HOTSPOT)

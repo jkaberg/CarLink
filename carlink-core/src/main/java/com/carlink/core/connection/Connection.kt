@@ -223,7 +223,6 @@ object Connection {
             worker = Executors.newSingleThreadExecutor { Thread(it, "carlink-session") },
             main = Handler(Looper.getMainLooper()),
             profiles = ConnectionProfiles.sharedPreferences(app),
-            startPerfSession = { Perf.experiments?.startSession(Perf.facts(app)) },
         )
     }
 
@@ -264,9 +263,8 @@ object Connection {
         val profile = vehicleProfile(app)
         // Every start, so the HEVC fallback knows whether this attempt sends HEVC (presets: never).
         val picture = CarPlayHevcMemory(app).apply(automaticPicture(app, settings))
-        // The session's performance experiments (docs/perf/): decided once per start, here in the main
-        // process, then handed to the engine with its other settings.
-        // Decided once per connection request in SessionManager.start; every attempt of it reuses the set.
+        // The session's performance experiments (docs/perf/): decided once per connection request in
+        // SessionManager.start (main process), then handed to the engine with its other settings.
         val perf = Perf.experiments?.current
         when (plan.engine) {
             Engine.CARPLAY -> {

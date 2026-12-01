@@ -45,6 +45,7 @@ beats A/B and the kill switch, never the capability gate.
 | `aa-socket-buffer-64k` | none | built, untested on a car | no data | no data | no data | no data |
 | `aa-reader-urgent-audio` | none | built, untested on a car | no data | no data | no data | no data |
 | `aa-wifi-low-latency` | API 29+ | built, untested on a car | no data | no data | no data | no data |
+| `aa-car-hotspot` | Main process, BYD vehicle (driver's brand or detection), Android Auto, Connection method Automatic, hotspot name and password known, radio not known to lack 5 GHz, saved AP not known to be 2.4 GHz. Kill: 1 fall-back in a treatment session. | built, untested (needs the car) | to test | not tested | n/a | n/a |
 
 ### How an experiment reaches Android Auto
 
@@ -136,6 +137,31 @@ The engine reads `HostIntegration.experiments` once per session and caches it. T
 cannot see symptoms counted in `:aa` yet (the registry lives in the main process): the symptom
 counters are in the PERF summaries and the analyser reads them from the log.
 
+### `aa-car-hotspot` lines (main process, `PERF aahotspot <metric> key=value ...`)
+
+Written by `connection/aa/AaCarHotspotTrial`, only on a BYD with Android Auto on Automatic.
+`analyze.py` prints them under the session. Tokens: `station=N@MHz` is the number of client Wi-Fi
+networks and the first one's frequency (`0@-` = no client Wi-Fi); `band` is the saved AP band
+where a normal app can read it (`5ghz`, `2.4ghz`, `any`, `unknown`).
+
+| Line | When | Keys |
+|---|---|---|
+| `PERF aahotspot decision` | once per start | `first` (true = hotspot tried before Wi-Fi Direct), `why`, `band`, `bandSrc` (`apconfig`/`unreadable`), `radio5`, `apOn`, `canStart`, `station`, `exp=...` |
+| `PERF aahotspot ap` | CarLink switched the hotspot on | `result` (`READY`, `TIMED_OUT`, ...), `upMs` (the start call to AP up), `sinceStartMs`, `stationBefore`, `stationAfter` (right after), `band` |
+| `PERF aahotspot ap-settled` | 3 s after the AP came up | `stationAfter3s`, `apOn` |
+| `PERF aahotspot fallback` | hotspot given up, Wi-Fi Direct next (pre-flight CAR_HOTSPOT_OFF/DETAILS, or `runtime-<reason>`); counts as a kill-switch symptom | `from`, `to`, `why`, `ownAp` (this trial switched the AP on), `sinceStartMs` |
+| `PERF aahotspot released` | after a fall-back with `ownAp=true`: the AP is switched off and Wi-Fi given up to 8 s to return | `apOff`, `offMs`, `wifiBack`, `waitedMs`, `station` |
+| `PERF aahotspot abandoned` | the attempt ended before the AP this trial switched on was used; the AP is switched off (then a `released` line), no symptom | `ownAp`, `sinceStartMs` |
+| `PERF aahotspot adbwifi` | read only `dumpsys wifi` through the already approved local ADB (never prompts; off the main thread, 6 s bound), at `decision`, `ap-up`, `ap+3s`, `joined`, `end`; not in the 5 s link line (each read is a new ADB connection). Format from the AOSP Q sources, not yet checked against a real BYD. The band it finds (only while the AP runs) feeds the next decision as `bandSrc=adb` | `at`, `access`, `apBand`, `apMhz` (real AP frequency), `apBw`, `apClients`, `apIfaceUp`, `stationState`, `stationMhz` |
+| `PERF aahotspot link` | every 5 s on the hotspot path, and `final=true` at the end | `n` samples, `apDown`, `stationUp` (samples with client Wi-Fi), `stationChanges`, `stationMhz` |
+| `PERF aahotspot joined` | the session reached its picture on the hotspot | `sinceStartMs`, `sinceApUpMs`, `station`, `band` |
+
+Reading it: `station` before/after confirms or refutes "client Wi-Fi drops when tethering
+starts" (`stationBefore=1@2437 stationAfter=0@-` confirms). `link` with `stationUp=0` all along
+means the radio serves only the AP. If `stationMhz` stays above 5000 the station is on 5 GHz too.
+An unreadable `band` is expected on Android 10 (see the commit body); the AP's frequency then
+comes from the phone's side (`WIRELESS_TIMING` and DiAuto's journal) and `dumpsys wifi` on the car.
+
 ## Backlog
 
 Score = (driver impact × reach × DiLink weight) / (risk × effort). Re-verified facts are marked ✓
@@ -144,7 +170,7 @@ with the file; the rest are seeds from the loop prompt, not yet checked.
 | # | Item | Area | Score | Status |
 |---|---|---|---|---|
 | B1 | `PERF video` / `audio` / `net` / `main` / `hw` / `bt` lines through hooks in DiPlay `AndroidMediaSink`, `AudioStream`; DiAuto `VideoDecoder`, `AudioTrackWrapper`, `AudioMixer`, connection classes. `:aa` lines must reach DiAuto's journal (it is in the export). | infra | 5×5×1.5/(1×3) = 12.5 | next |
-| B2 | Wire `Perf.experiments.startSession` into `SessionManager.start` and hand decisions to both engines (`CarPlaySettingsPolicy`, `AaSessionSettings`); advanced-settings override UI (with the first experiment, so the screen is never empty) | infra | 4×5×1.5/(1×2) = 15 | with first experiment |
+| B2 | Wire `Perf.experiments.startSession` into `SessionManager.start` and hand decisions to both engines (`CarPlaySettingsPolicy`, `AaSessionSettings`); advanced-settings override UI (with the first experiment, so the screen is never empty) | infra | 4×5×1.5/(1×2) = 15 | partly: `SessionManager.start` calls `Environment.startPerfSession` (`aa-car-hotspot`, branch perf/aa-car-hotspot); no engine hand-off and no override UI yet |
 | B3 | Audio: nothing reads `AudioTrack.getUnderrunCount()` or sets `PERFORMANCE_MODE_*` / `setBufferSizeInFrames` (✓ grep over `vendor/`, `carlink-core/`, `app/`, 2026-11-30). Measure underruns first (part of B1). | audio | 5×5×1.5/(1×2) = 18.75 (measure) | after B1 |
 | B4 | One Wi-Fi lock helper: DiAuto takes `WIFI_MODE_FULL_HIGH_PERF` (✓ `vendor/diauto/.../aap/AapService.kt:1790`), deprecated and often a no-op from API 29; CarLink's CarPlay path uses `WIFI_MODE_FULL_LOW_LATENCY` on 29+ (✓ `CarPlayAdapter.kt:406`). Experiment `aa-wifi-low-latency`. | connect | 4×4×1.5/(1×1) = 24 | ready; needs B2 |
 | B5 | (Android Auto on SM6125 done in iteration 1, `StereoQuirks` qcom-sm6125; the general default is still open.) Renderer: DiAuto `ProjectionRendererPolicy` picks SurfaceView only for model `"DiLink5.1"` (✓ `vendor/diauto/.../view/ProjectionRendererPolicy.kt:7`), TextureView for everyone else; DiPlay `carPlayVideoSurfaceMode` picks TEXTURE with hardware acceleration. Capability decision + experiment `surface-view-default` with black-screen kill. | projection | 4×5×1.5/(2×2) = 7.5 | needs B1, B2 |

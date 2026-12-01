@@ -26,7 +26,7 @@ object Perf {
     /** Every experiment CarLink knows (docs/perf/LEDGER.md has a row for each). */
     val EXPERIMENTS: List<PerfExperiment> = listOf(
         PerfExperiment(AA_ACK_AFTER_DECODE,
-            "Android Auto: ack each video frame when the decoder releases it (window 16), show every decoded frame, no keyframe request on a drop",
+            "Android Auto: ack each video frame when the decoder releases it (window 16), show every decoded frame; a keyframe only after a real drop",
             killThreshold = 3),
         PerfExperiment(AA_PING_FAILFAST, "Android Auto: end the session when the phone answers no head unit ping for 3 s (BYD's teardown)"),
         PerfExperiment(AA_ACK_BUDGET, "Android Auto: hold back acks so frames in flight x decode time stay near 250 ms (only has an effect with aa-ack-after-decode on)"),
@@ -36,6 +36,12 @@ object Perf {
         PerfExperiment(AA_READER_URGENT_AUDIO, "Android Auto: socket reader thread at URGENT_AUDIO (-19) instead of -16"),
         PerfExperiment(AA_WIFI_LOW_LATENCY, "Android Auto: Wi-Fi lock WIFI_MODE_FULL_LOW_LATENCY while projecting",
             gate = { if (it.sdk < 29) "API ${it.sdk} < 29" else null }),
+        // Gated to a BYD, Android Auto and automatic wireless by `AaCarHotspotPolicy` (it needs the
+        // driver's chosen vehicle, which the device facts do not carry); here it only needs a Wi-Fi AP.
+        PerfExperiment(
+            key = "aa-car-hotspot",
+            summary = "Android Auto tries the car's own hotspot before Wi-Fi Direct (BYD)",
+        ),
     )
 
     private const val PREFS = "carlink_perf"
@@ -57,6 +63,9 @@ object Perf {
     }
 
     val experiments: PerfExperiments? get() = registry
+
+    /** The cached facts, else just the SDK level: safe on the main thread (no codec scan). */
+    fun factsOrBasic(): PerfDeviceFacts = facts ?: PerfDeviceFacts(sdk = android.os.Build.VERSION.SDK_INT)
 
     /** The device facts, read once per process. Scans the codec list: call off the main thread. */
     fun facts(context: Context): PerfDeviceFacts = facts ?: PerfDeviceFacts.read(context).also { facts = it }
