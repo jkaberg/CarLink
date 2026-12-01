@@ -687,6 +687,19 @@ class AapTransport(
         pollThread!!.start()
         pollHandler = Handler(pollThread!!.looper, pollHandlerCallback)
         pollHandler?.post { LegacyOptimizer.setHighPriority() }
+        // CarLink (experiment aa-reader-urgent-audio): the reader thread at URGENT_AUDIO (-19), the
+        // priority of the platform's own audio and display threads, instead of AUDIO (-16).
+        if (com.andrerinas.openheadunit.HostIntegration.EXPERIMENT_READER_URGENT_AUDIO in
+            com.andrerinas.openheadunit.HostIntegration.experiments) {
+            pollHandler?.post {
+                try {
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+                    AppLog.i("PERF net reader-priority nice=%d", Process.getThreadPriority(Process.myTid()))
+                } catch (e: Exception) {
+                    AppLog.i("PERF net reader-priority failed=%s", e.javaClass.simpleName)
+                }
+            }
+        }
 
         // No sleep needed here: Handler(thread.looper, ...) already blocks internally until the
         // HandlerThread's Looper is ready (via HandlerThread.getLooper() → wait/notifyAll).
