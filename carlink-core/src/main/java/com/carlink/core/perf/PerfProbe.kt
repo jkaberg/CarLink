@@ -43,6 +43,18 @@ object PerfProbe {
     private val frames = HashMap<String, Frames>()
 
     /** @param keepLogcat debug and field builds: this process's logcat into files/perf/ (rolling, ~8 MB). */
+    /** Android Auto's frames from phone to screen (FrameTrace), through DiAuto's videoTrace hook. */
+    private fun installFrameTrace() {
+        val trace = FrameTrace { line -> out(line) }
+        com.andrerinas.openheadunit.HostIntegration.videoTrace = object : com.andrerinas.openheadunit.HostIntegration.VideoTrace {
+            override fun onMessage(nowNs: Long, flags: Int, bytes: Int, phoneUs: Long) { trace.onMessage(nowNs, flags, bytes, phoneUs) }
+            override fun onFrameComplete(arrivalNs: Long) { trace.onFrameComplete(arrivalNs) }
+            override fun onQueued(arrivalNs: Long, ptsUs: Long) { trace.onQueued(arrivalNs, ptsUs) }
+            override fun onSkipped(count: Int) { trace.onSkipped(count) }
+            override fun onRendered(ptsUs: Long, systemNs: Long) { trace.onRendered(ptsUs, systemNs) }
+        }
+    }
+
     fun install(app: Application, engineProcess: Boolean, keepLogcat: Boolean) {
         if (installed) return
         installed = true
@@ -52,6 +64,7 @@ object PerfProbe {
         worker = Handler(HandlerThread("carlink-perf", Process.THREAD_PRIORITY_BACKGROUND).apply { start() }.looper)
         app.registerActivityLifecycleCallbacks(Lifecycle)
         if (engineProcess) Net.install(app)
+        if (engineProcess) installFrameTrace()
         worker.postDelayed(::tick, TICK_MS)
         Thread(::watchMain, "carlink-perf-stall").apply { isDaemon = true; start() }
     }

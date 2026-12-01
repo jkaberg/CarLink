@@ -251,6 +251,27 @@ object HostIntegration {
     @JvmStatic
     var automaticDensityDpi: ((deviceDpi: Int, visibleWidthPx: Int, visibleHeightPx: Int) -> Int)? = null
 
+    /**
+     * CarLink: follows each video frame from the phone to the screen (PERF frame lines). Called on
+     * the read, feed and render threads; null = off.
+     */
+    interface VideoTrace {
+        /** A video message arrived; [phoneUs] is the phone's frame time when it carries one, else -1. */
+        fun onMessage(nowNs: Long, flags: Int, bytes: Int, phoneUs: Long)
+        /** A whole frame went to the decoder's input queue, stamped [arrivalNs]. */
+        fun onFrameComplete(arrivalNs: Long)
+        /** The frame stamped [arrivalNs] entered the codec as [ptsUs]. */
+        fun onQueued(arrivalNs: Long, ptsUs: Long)
+        /** [count] decoded frames were released without being shown. */
+        fun onSkipped(count: Int)
+        /** The codec reports the frame [ptsUs] on screen at [systemNs]. */
+        fun onRendered(ptsUs: Long, systemNs: Long)
+    }
+
+    @Volatile
+    @JvmStatic
+    var videoTrace: VideoTrace? = null
+
     /** CarLink: scales each microphone read (16-bit PCM, in place) before it is sent to the phone. */
     @Volatile
     @JvmStatic
