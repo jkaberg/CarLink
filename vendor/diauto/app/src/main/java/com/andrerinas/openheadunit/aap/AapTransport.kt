@@ -110,6 +110,7 @@ class AapTransport(
      * decoder that died, which is when nothing else would pay, still gets its credits paid.
      */
     @Volatile internal var videoAcks: VideoAckLedger? = null
+    private var ackBudget = false
     private val videoAckTick = object : Runnable {
         override fun run() {
             val ledger = videoAcks ?: return
@@ -183,18 +184,22 @@ class AapTransport(
     /** The video config went out with [window] unacked messages: the session's actual ack mode, once. */
     internal fun logAckMode(window: Int) {
         if (videoAcks == null) return
-        AppLog.i("PERF flow ack-after-decode on window=%d valve=%dms queue=%d shown=every-frame keyframe-on-drop=kept",
-            window, VideoAckLedger.DEFAULT_TIMEOUT_MS, videoDecoder.feedQueueCapacity)
+        AppLog.i("PERF flow ack-after-decode on window=%d valve=%dms queue=%d shown=every-frame keyframe-on-drop=kept budget=%s",
+            window, VideoAckLedger.DEFAULT_TIMEOUT_MS, videoDecoder.feedQueueCapacity, if (ackBudget) "on" else "off")
     }
 
     private fun openVideoAcks() {
         videoAcks = null
         videoDecoder.ackLedger = null
         if (com.andrerinas.openheadunit.HostIntegration.EXPERIMENT_ACK_AFTER_DECODE !in com.andrerinas.openheadunit.HostIntegration.experiments) return
+        val budget = com.andrerinas.openheadunit.HostIntegration.EXPERIMENT_ACK_BUDGET in
+            com.andrerinas.openheadunit.HostIntegration.experiments
         val ledger = VideoAckLedger(
             send = { sendMediaAck(Channel.ID_VID) },
             log = { AppLog.i("PERF $it") },
+            budgetEnabled = budget, // experiment aa-ack-budget, only meaningful with the ledger
         )
+        ackBudget = budget
         videoAcks = ledger
         videoDecoder.ackLedger = ledger
         sendHandler?.postDelayed(videoAckTick, VIDEO_ACK_TICK_MS)

@@ -115,7 +115,7 @@ class VideoAckLedgerTest {
         l.onWouldDrop(); l.onWouldDrop()
         assertNull("window not over", l.summary(4000))
         val line = l.summary(5100)!!
-        assertEquals("flow window 5.0s outstanding-max=3 credits=3 released=2 acks output=2 never=1 valve=0 extra-out=0 would-drop=2 leak=0 unmatched=0 eff-window-min=16 eff-window-avg=16.0 decode-interval-ms=0.0 held-max=0 standing-latency-ms=0", line)
+        assertEquals("flow window 5.0s outstanding-max=3 credits=3 released=2 acks output=2 never=1 valve=0 extra-out=0 would-drop=2 leak=0 unmatched=0 dup-pts=0 eff-window-min=16 eff-window-avg=16.0 service-ms=0.0 held-max=0 held-valve=0 age-p50=0 age-p95=0 age-max=0", line)
         assertNull("counters restarted", l.summary(10_200))
     }
 
@@ -194,13 +194,16 @@ class VideoAckLedgerTest {
         assertEquals(0, l.outstanding)
     }
 
-    /** One decoded frame per [intervalMs]: a message, its feed registration and its release. */
-    private fun run(l: VideoAckLedger, steps: Int, intervalMs: Long, from: Long, firstPts: Long): Long {
+    /**
+     * One decoded frame per [intervalMs] that the decoder spent [serviceMs] on: the message and the
+     * feed were [serviceMs] before the release, as for a decoder with that much work per frame.
+     */
+    private fun run(l: VideoAckLedger, steps: Int, intervalMs: Long, from: Long, firstPts: Long, serviceMs: Long = intervalMs): Long {
         var now = from
         for (i in 0 until steps) {
             now += intervalMs
             val pts = firstPts + i
-            l.onMessage(now); l.onFed(pts, now); l.onOutput(now, pts)
+            l.onMessage(now - serviceMs); l.onFed(pts, now - serviceMs); l.onOutput(now, pts)
         }
         return now
     }
@@ -212,13 +215,13 @@ class VideoAckLedgerTest {
         assertEquals(60 - 11, acks)
         val line = l.summary(10_000)!!
         assertTrue(line, "eff-window-min=5 " in line)
-        assertTrue(line, "standing-latency-ms=250" in line)
+        assertTrue("the real age of the paid credit is logged: $line", "age-p50=50 age-p95=50 age-max=50" in line)
     }
 
     @Test fun aVerySlowDecoderKeepsTheFloor() {
         val l = ledger()
         run(l, 40, 120, 0, 1) // 250/120 = 2 frames, but never below 3
-        assertEquals("floor of 3 in flight: 13 held, the valve may free some", 40 - 13, acks)
+        assertEquals("floor of 3 in flight: 13 held", 40 - 13, acks)
     }
 
     @Test fun aFastDecoderKeepsTheFullWindow() {
@@ -228,10 +231,18 @@ class VideoAckLedgerTest {
         assertTrue("eff-window-min=16 " in l.summary(10_000)!!)
     }
 
+    @Test fun aSlowPhoneAndAWifiStallDoNotLookLikeASlowDecoder() {
+        val l = ledger()
+        var now = run(l, 100, 33, 0, 1, serviceMs = 5) // 30 fps phone, decoder takes 5 ms
+        now = run(l, 1, 400, now, 1000, serviceMs = 5) // one 400 ms hiccup on the link
+        run(l, 30, 33, now, 2000, serviceMs = 5)
+        assertEquals("nothing was ever held", 131, acks)
+        assertTrue("eff-window-min=16 " in l.summary(10_000)!!)
+    }
+
     @Test fun theWindowGrowsBackSlowlyWhenTheDecoderSpeedsUp() {
         val l = ledger()
         var now = run(l, 60, 50, 0, 1)
-        val held = 11
         now = run(l, 5, 10, now, 1000)
         assertTrue("still holding after a few fast frames", 65 - acks >= 5)
         run(l, 300, 10, now, 2000)
@@ -245,5 +256,28 @@ class VideoAckLedgerTest {
         l.expire(now + 1000)
         assertEquals("held acks never outlive the valve time", 60, acks)
         assertEquals(0, l.outstanding)
+        assertTrue("held-valve=" , "held-valve=" in l.summary(now + 6000)!!)
+    }
+
+    @Test fun aFullHoldRingPaysAtOnceInsteadOfLosingAcks() {
+        val l = ledger(capacity = 4)
+        run(l, 60, 50, 0, 1)
+        assertEquals("only 4 can be held", 60 - 4, acks)
+    }
+
+    @Test fun aRepeatedPresentationTimeOwesNothingTwice() {
+        val l = ledger()
+        l.onMessage(0); l.onMessage(1); l.onFed(10, 1)
+        l.onOutput(5, 10)
+        l.onOutput(6, 10) // the same time again
+        l.onOutput(7, 5)  // an earlier one
+        assertEquals(1, acks)
+        assertTrue("dup-pts=2" in l.summary(6000)!!)
+    }
+
+    @Test fun withoutTheBudgetNothingIsHeld() {
+        val l = VideoAckLedger(send = { acks++ }, budgetEnabled = false)
+        run(l, 60, 50, 0, 1)
+        assertEquals(60, acks)
     }
 }

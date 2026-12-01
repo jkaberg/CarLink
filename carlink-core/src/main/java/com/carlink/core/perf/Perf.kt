@@ -15,6 +15,7 @@ import com.carlink.core.diagnostics.EventLog
 object Perf {
     /** Android Auto experiments (DiAuto reads them from `HostIntegration.experiments` per session). */
     const val AA_ACK_AFTER_DECODE = "aa-ack-after-decode"
+    const val AA_ACK_BUDGET = "aa-ack-budget"
     const val AA_AAC_MEDIA_AUDIO = "aa-aac-media-audio"
     const val AA_VIDEO_CONFIG_BYD = "aa-video-config-byd"
     const val AA_PING_FAILFAST = "aa-ping-failfast"
@@ -28,6 +29,7 @@ object Perf {
             "Android Auto: ack each video frame when the decoder releases it (window 16), show every decoded frame, no keyframe request on a drop",
             killThreshold = 3),
         PerfExperiment(AA_PING_FAILFAST, "Android Auto: end the session when the phone answers no head unit ping for 3 s (BYD's teardown)"),
+        PerfExperiment(AA_ACK_BUDGET, "Android Auto: hold back acks so frames in flight x decode time stay near 250 ms (only has an effect with aa-ack-after-decode on)"),
         PerfExperiment(AA_AAC_MEDIA_AUDIO, "Android Auto, wireless: media audio as AAC-LC 48 kHz stereo instead of PCM (BYD's offer)"),
         PerfExperiment(AA_VIDEO_CONFIG_BYD, "Android Auto: video configuration with real_density and decoder_additional_depth = 1 (BYD's offer)"),
         PerfExperiment(AA_SOCKET_BUFFER_64K, "Android Auto: 64 KB socket receive buffer (BYD's) instead of 256 KB"),

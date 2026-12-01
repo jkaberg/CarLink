@@ -104,7 +104,7 @@ def summarise_perf(rows):
             out[key] = max(values)
         elif key.endswith("-min"):
             out[key] = min(values)
-        elif key.endswith("-avg") or key.endswith("-ms"):
+        elif key.endswith("-avg") or key.endswith("-ms") or key in ("age-p50", "age-p95"):
             out[key] = round(statistics.mean(values), 1)
         else:
             out[key] = int(sum(values))

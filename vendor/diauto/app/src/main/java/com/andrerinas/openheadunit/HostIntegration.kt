@@ -303,6 +303,7 @@ object HostIntegration {
 
     /** CarLink: experiment keys the engine reads from [experiments] (the same strings as carlink-core's Perf). */
     const val EXPERIMENT_ACK_AFTER_DECODE = "aa-ack-after-decode"
+    const val EXPERIMENT_ACK_BUDGET = "aa-ack-budget"
     const val EXPERIMENT_AAC_MEDIA_AUDIO = "aa-aac-media-audio"
     const val EXPERIMENT_VIDEO_CONFIG_BYD = "aa-video-config-byd"
     const val EXPERIMENT_PING_FAILFAST = "aa-ping-failfast"

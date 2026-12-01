@@ -38,6 +38,7 @@ beats A/B and the kill switch, never the capability gate.
 | Name | Gate | Status | DiLink 3 | DiLink 5 | low-end | modern |
 |---|---|---|---|---|---|---|
 | `aa-ack-after-decode` | none | built, untested on a car | no data | no data | no data | no data |
+| `aa-ack-budget` | needs `aa-ack-after-decode` on | built, untested on a car | no data | no data | no data | no data |
 | `aa-ping-failfast` | none | built, untested on a car | no data | no data | no data | no data |
 | `aa-aac-media-audio` | none (wireless only, in the engine) | built, untested on a car | no data | no data | no data | no data |
 | `aa-video-config-byd` | none | built, untested on a car | no data | no data | no data | no data |
@@ -59,9 +60,9 @@ settings → in `:aa`, `AaCommandReceiver` on every start command calls
 
 Every `PERF` line of a session sits between that session's `PERF exp session=<n> exp=...` line and
 the next one, so `scripts/perf/analyze.py` groups `video` (FrameTrace), `flow` and `ping` lines under
-the session token, and the arms compare with `flow` `eff-window-*` and `standing-latency-ms` next to
+the session token, and the arms compare with `flow` `eff-window-*` and `age-p50`, `age-p95` and `age-max` next to
 FrameTrace's phone-to-screen percentiles. A slow head unit with the budget on should show a
-standing latency near 250 ms where the control arm's FrameTrace latency grows with its backlog.
+`age-*` near the 250 ms budget where the control arm's ages and FrameTrace latency grow with its backlog.
 
 ### Socket buffer experiment, what to compare
 
@@ -77,19 +78,22 @@ carries 100 Mbit/s at 5 ms; that holds only at 5 ms.)
 
 Written by `AapTransport` through `AppLog.i("PERF …")`; the analyser sums the counters per session.
 
-    PERF flow ack-after-decode on window=<n> valve=1000ms queue=<n> shown=every-frame keyframe-on-drop=kept
+    PERF flow ack-after-decode on window=<n> valve=1000ms queue=<n> shown=every-frame keyframe-on-drop=kept budget=on|off
         (once per session with aa-ack-after-decode on, with the values actually used: 16 and queue 24
         for hardware decode, 6 or 8 for software HEVC; real drops still ask for a keyframe, only the
         pacing and catch-up requests are gone because those no longer drop)
-    PERF flow window 5.0s outstanding-max=14 credits=300 released=290 acks output=288 never=2 valve=0 extra-out=0 would-drop=3 leak=0 unmatched=0 eff-window-min=9 eff-window-avg=11.5 decode-interval-ms=21.0 held-max=7 standing-latency-ms=240
+    PERF flow window 5.0s outstanding-max=14 credits=300 released=290 acks output=288 never=2 valve=0 extra-out=0 would-drop=3 leak=0 unmatched=0 eff-window-min=9 eff-window-avg=11.5 dup-pts=0 service-ms=21.0 held-max=7 held-valve=0 age-p50=40 age-p95=90 age-max=120
         (every 5 s with activity: credits opened, acks paid by output / never-output / safety valve,
         extra-out = outputs with no credit open, would-drop = frames the old pacer would have skipped,
         leak = credits paid for frames the codec swallowed without an event (found by presentation
-        time, see VideoAckLedger; also counted in never), eff-window-* = frames the phone may have in
+        time, see VideoAckLedger; also counted in never), dup-pts = outputs repeating or reordering a
+        time already paid (they owe nothing), held-valve = held acks released by age, age-p50/p95/max
+        = age in ms of the credit paid at each output (receipt to release, the share of
+        phone-to-screen latency the car controls), eff-window-* = frames the phone may have in
         flight after the latency budget (16 minus the held-back acks; the budget is 250 ms of
         in-flight frames x the decode interval, floor 3 frames, a held ack is released at the latest
-        after 1 s), decode-interval-ms = the output interval average, standing-latency-ms = effective
-        window x interval (an estimate; FrameTrace's phone-to-screen lines measure the real one), unmatched = outputs whose time matched no
+        after 1 s), service-ms = the decoder's per-frame service time, averaged (from the later of feed and
+        previous release, so a slow phone or a Wi-Fi stall does not count), unmatched = outputs whose time matched no
         fed frame (a codec that does not carry the time through: only the 1 s valve backs those up);
         the catch-up pass cannot be shadowed, so would-drop undercounts the old path's drops)
     PERF flow valve acked=N oldest=Xms still-open=N since-last-release=Yms        (valve fired)
@@ -110,6 +114,12 @@ setting is constant for the session):
 The measuring pings are always on, in every build of this branch. A log from before it has no ping
 lines and a run with it is not a clean baseline for ping-free behaviour: compare arms within this
 branch's runs, not against older logs.
+
+`aa-ack-budget` is its own experiment because the hold changes what `aa-ack-after-decode` means:
+it only has an effect when that one is on (the engine builds the ledger only then), so compare
+the sessions that have both on against those with only the first. The budget cannot be met below
+about 13 fps: 13 held acks take longer than the 1 s release to turn over, so the floor and the
+release win there.
 
 `aa-ping-failfast` (wireless only): after the first ping answer, 3 s without one ends the session as a lost link
 (`EngineEvent.PING_TIMEOUT`, then the ordinary `SESSION_ENDED` recovery on the same path, shown as

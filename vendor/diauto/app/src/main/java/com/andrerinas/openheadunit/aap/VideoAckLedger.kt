@@ -44,7 +44,11 @@ package com.andrerinas.openheadunit.aap
  * effective window of [LATENCY_BUDGET_MS] / interval frames (never below [FLOOR_WINDOW], never
  * above [maxWindow]) and keeps the rest of the configured window unpaid. A held ack is released
  * when the budget allows it, when a drain or a stop comes, and in any case after [timeoutMs], so a
- * stalled decoder cannot deadlock the phone.
+ * stalled decoder cannot deadlock the phone. The interval is the decoder's service time, measured
+ * for each frame from the later of its feed and the previous release, so a slow phone, a static
+ * screen or a Wi-Fi stall does not read as a slow decoder. Because of the one-second release the
+ * budget cannot be met below about 13 frames per second (13 held acks take longer than a second to
+ * turn over); the floor and the release win there.
  *
  * Thread-safe: the read thread opens credits, the feed and output threads and the decoder's stop
  * close them, a timer runs the valve. One short monitor per event, no allocation; [send] runs
@@ -59,6 +63,8 @@ internal class VideoAckLedger(
     /** The window announced to the phone; the effective window never exceeds it. */
     private val maxWindow: Int = DEFAULT_WINDOW,
     private val budgetMs: Double = LATENCY_BUDGET_MS,
+    /** Experiment `aa-ack-budget`: with false no ack is ever held and acks follow the decoder alone. */
+    private val budgetEnabled: Boolean = true,
 ) {
     private val lock = Any()
     private val opened = LongArray(capacity) // arrival times, a ring
@@ -77,8 +83,13 @@ internal class VideoAckLedger(
     private val heldAt = LongArray(capacity)
     private var heldHead = 0
     private var heldSize = 0
-    private var intervalEwmaMs = -1.0
+    private var intervalEwmaMs = -1.0 // the decoder's service time per frame, averaged
     private var intervalSamples = 0
+    private var lastPaidPts = Long.MIN_VALUE
+    private val ages = IntArray(AGE_SAMPLES) // age of the credit paid at each output, this window
+    private var ageCount = 0
+    private var repeatedPts = 0
+    private var heldByValve = 0
 
     // Counters since the last summary line.
     private var effMin = Int.MAX_VALUE
@@ -144,33 +155,39 @@ internal class VideoAckLedger(
      * earlier frame the codec swallowed (see the class comment).
      */
     fun onOutput(nowMs: Long, ptsUs: Long) {
-        var pay = 0
+        var release = 0
         synchronized(lock) {
             if (closed) return
             released++
             val previousOutputMs = lastOutputMs
             lastOutputMs = nowMs
-            if (previousOutputMs >= 0) noteInterval(nowMs - previousOutputMs)
             var matched = 0
-            while (fedSize > 0 && fedPts[fedHead] <= ptsUs) {
-                fedHead = (fedHead + 1) % fedPts.size; fedSize--; matched++
+            var lastFedAt = 0L
+            if (ptsUs > lastPaidPts) {
+                while (fedSize > 0 && fedPts[fedHead] <= ptsUs) {
+                    lastFedAt = fedAt[fedHead]
+                    fedHead = (fedHead + 1) % fedPts.size; fedSize--; matched++
+                }
+            } else {
+                repeatedPts++ // a time already paid (repeated or reordered): it owes nothing
             }
             val owed = when {
-                matched > 0 -> matched
-                fedSize > 0 -> { unmatched++; 1 } // the codec did not carry the time through
+                matched > 0 -> { lastPaidPts = ptsUs; matched }
+                ptsUs > lastPaidPts && fedSize > 0 -> { unmatched++; 1 } // the codec did not carry the time through
                 else -> 0
             }
-            while (pay < owed && size > 0) { pop(); pay++ }
+            // What this frame cost the decoder: from the later of its feed and the previous release,
+            // so a phone that sends slowly or a Wi-Fi stall is not mistaken for a slow decoder.
+            if (matched > 0) noteService(nowMs - maxOf(lastFedAt, previousOutputMs))
+            var pay = 0
+            var age = 0L
+            while (pay < owed && size > 0) { age = nowMs - opened[head]; pop(); pay++ }
             if (pay == 0) extraOutputs++ else {
                 fromOutput++
                 if (pay > 1) { fromNever += pay - 1; leaked += pay - 1 }
+                noteAge(age)
             }
-        }
-        val now = nowMs
-        var release = 0
-        synchronized(lock) {
-            if (closed) return
-            repeat(pay) { hold(now) }
+            repeat(pay) { if (hold(nowMs)) release++ }
             while (heldSize > targetHeld()) { dropHeld(); release++ }
             val effective = maxWindow - heldSize
             if (effective < effMin) effMin = effective
@@ -218,6 +235,7 @@ internal class VideoAckLedger(
             heldSize = 0
             fedHead = 0
             fedSize = 0
+            lastPaidPts = Long.MIN_VALUE // a restarted codec counts its times from zero again
         }
         repeat(n) { send() }
     }
@@ -242,6 +260,7 @@ internal class VideoAckLedger(
             if (closed) return 0
             // Held acks leave when the budget allows, or at the latest after the valve time.
             while (heldSize > 0 && (heldSize > targetHeld() || nowMs - heldAt[heldHead] >= timeoutMs)) {
+                if (heldSize <= targetHeld()) heldByValve++ // released by age, not because the budget allowed it
                 dropHeld(); heldReleased++
             }
             // Registered frames this old are not coming out (or their time is not usable): forget them
@@ -267,27 +286,32 @@ internal class VideoAckLedger(
     /**
      * The rolling summary, at most every [WINDOW_MS], and only when something happened:
      * `flow window 5.0s outstanding-max=9 credits=150 released=148 acks output=146 never=4 valve=0
-     * extra-out=0 would-drop=7 leak=0 unmatched=0`. The counters restart with each line. `leak` is
-     * credits paid for frames the codec swallowed (also counted in `never`), `unmatched` outputs whose
-     * time matched nothing registered.
+     * extra-out=0 would-drop=7 leak=0 unmatched=0 dup-pts=0 eff-window-min=9 ... age-p50=40
+     * age-p95=90 age-max=120`. The counters restart with each line. `leak` is credits paid for frames
+     * the codec swallowed (also counted in `never`), `unmatched` outputs whose time matched nothing
+     * registered, `dup-pts` outputs repeating or reordering a time already paid, `held-valve` held
+     * acks released by age, `age-*` the age in ms of the credit paid at each output (receipt to
+     * release), the phone-to-screen share the car controls.
      */
     fun summary(nowMs: Long, force: Boolean = false): String? {
         val line: String
         synchronized(lock) {
             if (closed || windowStartMs < 0 || (!force && nowMs - windowStartMs < WINDOW_MS)) return null
             val span = (nowMs - windowStartMs) / 1000.0
-            val any = credits or released or fromNever or fromValve or extraOutputs or wouldDrop or leaked or unmatched
+            val any = credits or released or fromNever or fromValve or extraOutputs or wouldDrop or leaked or unmatched or repeatedPts or heldByValve
+            java.util.Arrays.sort(ages, 0, ageCount)
+            fun age(p: Int) = if (ageCount == 0) 0 else ages[((ageCount - 1) * p / 100.0).toInt()]
             line = if (any == 0) "" else String.format(java.util.Locale.ROOT,
-                "flow window %.1fs outstanding-max=%d credits=%d released=%d acks output=%d never=%d valve=%d extra-out=%d would-drop=%d leak=%d unmatched=%d " +
-                    "eff-window-min=%d eff-window-avg=%.1f decode-interval-ms=%.1f held-max=%d standing-latency-ms=%d",
-                span, maxOutstanding, credits, released, fromOutput, fromNever, fromValve, extraOutputs, wouldDrop, leaked, unmatched,
+                "flow window %.1fs outstanding-max=%d credits=%d released=%d acks output=%d never=%d valve=%d extra-out=%d would-drop=%d leak=%d unmatched=%d dup-pts=%d " +
+                    "eff-window-min=%d eff-window-avg=%.1f service-ms=%.1f held-max=%d held-valve=%d age-p50=%d age-p95=%d age-max=%d",
+                span, maxOutstanding, credits, released, fromOutput, fromNever, fromValve, extraOutputs, wouldDrop, leaked, unmatched, repeatedPts,
                 if (effCount == 0) maxWindow - heldSize else effMin,
                 if (effCount == 0) (maxWindow - heldSize).toDouble() else effSum.toDouble() / effCount,
-                maxOf(intervalEwmaMs, 0.0), maxOf(heldMax, heldSize),
-                if (intervalEwmaMs > 0) ((maxWindow - heldSize) * intervalEwmaMs).toLong() else 0L)
+                maxOf(intervalEwmaMs, 0.0), maxOf(heldMax, heldSize), heldByValve,
+                age(50), age(95), age(100))
             windowStartMs = nowMs
             credits = 0; released = 0; fromOutput = 0; fromNever = 0; fromValve = 0
-            extraOutputs = 0; wouldDrop = 0; leaked = 0; unmatched = 0; maxOutstanding = size
+            extraOutputs = 0; wouldDrop = 0; leaked = 0; unmatched = 0; repeatedPts = 0; heldByValve = 0; ageCount = 0; maxOutstanding = size
             effMin = Int.MAX_VALUE; effSum = 0; effCount = 0; heldMax = heldSize
         }
         return line.ifEmpty { null }
@@ -298,10 +322,13 @@ internal class VideoAckLedger(
         synchronized(lock) { closed = true; size = 0; head = 0; fedSize = 0; fedHead = 0; heldSize = 0; heldHead = 0 }
     }
 
-    /** An output-to-output gap of [gapMs]: follows a slowdown at once and a speed-up slowly; idle gaps are not decode time. */
-    private fun noteInterval(gapMs: Long) {
-        if (gapMs > IDLE_GAP_MS) return
-        val sample = gapMs.toDouble()
+    /**
+     * One frame's service time of [ms] (feed or previous release to its release): follows a slowdown
+     * at once and a speed-up slowly. Times past [IDLE_GAP_MS] are a stall of something else.
+     */
+    private fun noteService(ms: Long) {
+        if (ms < 0 || ms > IDLE_GAP_MS) return
+        val sample = ms.toDouble()
         intervalEwmaMs = when {
             intervalEwmaMs < 0 -> sample
             sample > intervalEwmaMs -> intervalEwmaMs + SLOWER_WEIGHT * (sample - intervalEwmaMs)
@@ -310,17 +337,23 @@ internal class VideoAckLedger(
         intervalSamples++
     }
 
+    private fun noteAge(ms: Long) {
+        if (ageCount < ages.size) ages[ageCount++] = ms.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+    }
+
     /** How many acks to keep unpaid right now so that in-flight frames x decode interval stay inside the budget. */
     private fun targetHeld(): Int {
-        if (intervalSamples < MIN_SAMPLES || intervalEwmaMs <= 0) return 0
+        if (!budgetEnabled || intervalSamples < MIN_SAMPLES || intervalEwmaMs <= 0) return 0
         val effective = (budgetMs / intervalEwmaMs).toInt().coerceIn(minOf(FLOOR_WINDOW, maxWindow), maxWindow)
         return maxWindow - effective
     }
 
-    private fun hold(nowMs: Long) {
-        if (heldSize == heldAt.size) { dropHeld() ; return } // no room: pay it now (counted by the caller's release)
+    /** Withholds one ack earned at [nowMs]; true when the ring is full and the ack must be paid at once instead. */
+    private fun hold(nowMs: Long): Boolean {
+        if (heldSize == heldAt.size) return true
         heldAt[(heldHead + heldSize) % heldAt.size] = nowMs
         heldSize++
+        return false
     }
 
     private fun dropHeld() {
@@ -344,6 +377,8 @@ internal class VideoAckLedger(
 
         /** However slow the decoder, at least this many frames stay in flight so the phone keeps sending. */
         const val FLOOR_WINDOW = 3
+
+        private const val AGE_SAMPLES = 512
 
         private const val MIN_SAMPLES = 8
         private const val IDLE_GAP_MS = 500L
