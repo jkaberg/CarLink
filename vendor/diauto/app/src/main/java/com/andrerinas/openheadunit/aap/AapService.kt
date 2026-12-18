@@ -2101,6 +2101,8 @@ class AapService : Service(), UsbReceiver.Listener {
                     nativeAaHandshakeManager?.manualPoke(mac)
                 }
             }
+            ACTION_NATIVE_AA_LINK_UP     -> // CarLink: the awaited phone's Bluetooth just connected
+                intent?.getStringExtra(EXTRA_MAC)?.let { nativeAaHandshakeManager?.onPhoneLinkUp(it) } // CarLink
             ACTION_BT_AUTO_START          -> {
                 // AutoStartReceiver fires this on ACL_CONNECTED from a trusted device. If the
                 // service process was already alive (e.g. survived a prior disconnect/exit in
@@ -3523,6 +3525,7 @@ class AapService : Service(), UsbReceiver.Listener {
         const val ACTION_START_WIRELESS_SCAN       = "com.andrerinas.openheadunit.ACTION_START_WIRELESS_SCAN"
         const val ACTION_STOP_WIRELESS             = "com.andrerinas.openheadunit.ACTION_STOP_WIRELESS"
         const val ACTION_NATIVE_AA_POKE            = "com.andrerinas.openheadunit.ACTION_NATIVE_AA_POKE"
+        const val ACTION_NATIVE_AA_LINK_UP         = "com.andrerinas.openheadunit.ACTION_NATIVE_AA_LINK_UP" // CarLink
         const val ACTION_NEARBY_CONNECT             = "com.andrerinas.openheadunit.ACTION_NEARBY_CONNECT"
         const val ACTION_CHECK_USB                 = "com.andrerinas.openheadunit.ACTION_CHECK_USB"
         const val ACTION_STOP_SERVICE              = "com.andrerinas.openheadunit.aap.action.STOP_SERVICE"

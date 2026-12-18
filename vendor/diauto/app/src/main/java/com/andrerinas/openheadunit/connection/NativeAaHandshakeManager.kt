@@ -225,6 +225,7 @@ class NativeAaHandshakeManager(
             if (value != null) credentialsWake?.trySend(Unit)
         }
     private var pokeJob: Job? = null
+    private var linkWakeJob: Job? = null // CarLink: onPhoneLinkUp
     // Last (ssid, ip, bssid) triggerPoke() restarted for - dedupes redundant restarts when
     // WifiDirectManager redelivers the same credentials, which was starving the poke before it
     // could ever finish.
@@ -1399,6 +1400,46 @@ class NativeAaHandshakeManager(
     }
 
     /**
+     * CarLink: the awaited phone's Bluetooth link came up by itself, and the car drops an idle link after
+     * about 4 s. Wakes the phone over it once, unless our own poke made the link, the phone is already
+     * calling, or the car's hands-free client took the link in the meantime ([PokeLoopPolicy.LINK_SETTLE_MS]
+     * gives it time to): never escalates over that link, as the user did not ask for this one.
+     */
+    fun onPhoneLinkUp(address: String) {
+        if (!isRunning || moduleCarrier != null) return
+        val acceptedBefore = aaAcceptCount
+        linkWakeJob?.cancel()
+        linkWakeJob = scope.launch(Dispatchers.IO + CoroutineName("NativeAa-LinkWake")) {
+            delay(PokeLoopPolicy.LINK_SETTLE_MS)
+            var waitedMs = PokeLoopPolicy.LINK_SETTLE_MS
+            while (true) {
+                val arrived = aaAcceptCount != acceptedBefore || isHandshakeInFlight() || isHandoffSettling() || commManager.isConnected
+                when (PokeLoopPolicy.onLinkUp(arrived, pokeAttemptInFlight, waitedMs)) {
+                    PokeLoopPolicy.LinkWake.SKIP -> {
+                        AppLog.i("NativeAA: Bluetooth link up; no extra wake (phone calling=$arrived, own poke=$pokeAttemptInFlight).")
+                        return@launch
+                    }
+                    PokeLoopPolicy.LinkWake.WAIT -> { delay(PokeLoopPolicy.LINK_POLL_MS); waitedMs += PokeLoopPolicy.LINK_POLL_MS }
+                    PokeLoopPolicy.LinkWake.POKE -> break
+                }
+            }
+            withContext(Dispatchers.Main) {
+                if (!isRunning || pokeAttemptInFlight) return@withContext
+                val device = try { BluetoothHelper.getBluetoothAdapter(context)?.getRemoteDevice(address) } catch (e: Exception) { null }
+                    ?: return@withContext
+                AppLog.i("NativeAA: the phone's Bluetooth link came up; waking it now.")
+                // Takes the sleeping retry loop's place, as manualPoke does.
+                pokeJob?.cancel()
+                lastPokeTriggerCredentials = null
+                pokeJob = scope.launch(Dispatchers.IO + CoroutineName("NativeAa-LinkPoke")) {
+                    val outcome = pokeDevice(device, holdMs = 15000)
+                    AppLog.i("NativeAA: wake over the new link finished ($outcome).")
+                }
+            }
+        }
+    }
+
+    /**
      * Start a manual poke (wakeup) for a specific Bluetooth device.
      */
     fun manualPoke(address: String) {
@@ -2389,6 +2430,8 @@ class NativeAaHandshakeManager(
         credentials = null
         pokeJob?.cancel()
         pokeJob = null
+        linkWakeJob?.cancel() // CarLink
+        linkWakeJob = null // CarLink
         lastPokeTriggerCredentials = null
         // Neither a handshake nor a settle can outlive the manager: leaving these set would keep
         // isAttemptInFlight() true across a restart, blocking the very poke the next start()

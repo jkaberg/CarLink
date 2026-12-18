@@ -70,6 +70,7 @@ class AaCommandReceiver : BroadcastReceiver() {
             AaProtocol.COMMAND_START_USB -> handler.startUsb(usbDevice(intent), address, profile)
             AaProtocol.COMMAND_START_SELF -> handler.startSelf(profile)
             AaProtocol.COMMAND_POKE -> address?.let { handler.poke(it) }
+            AaProtocol.COMMAND_LINK_UP -> address?.let { handler.linkUp(it) }
             AaProtocol.COMMAND_RESWITCH_USB -> handler.reswitchStaleAccessory()
             AaProtocol.COMMAND_STOP -> handler.stop(intent.getLongExtra(AaProtocol.EXTRA_TOKEN, 0L),
                 intent.getBooleanExtra(AaProtocol.EXTRA_KEEP_GROUP, false), intent.getLongExtra(AaProtocol.EXTRA_GRACE_MILLIS, 0L),
@@ -95,7 +96,7 @@ class AaCommandReceiver : BroadcastReceiver() {
 
         /** Commands that start or continue a session; a stop issued after them makes them stale. */
         private val CANCELLABLE = setOf(AaProtocol.COMMAND_START_WIRELESS, AaProtocol.COMMAND_START_USB, AaProtocol.COMMAND_START_SELF,
-            AaProtocol.COMMAND_POKE, AaProtocol.COMMAND_RESWITCH_USB, AaProtocol.COMMAND_USB_PERMISSION)
+            AaProtocol.COMMAND_POKE, AaProtocol.COMMAND_LINK_UP, AaProtocol.COMMAND_RESWITCH_USB, AaProtocol.COMMAND_USB_PERMISSION)
 
         private fun handler(app: Context, epoch: Long? = null): AaCommandHandler = AaCommandHandler(
             engine = DiAutoEngineAccess(app),

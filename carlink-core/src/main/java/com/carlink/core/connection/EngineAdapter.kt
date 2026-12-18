@@ -61,6 +61,12 @@ interface EngineAdapter {
      * [SessionManager] then only shows why it waits, or restarts the attempt itself.
      */
     fun recover(action: RecoveryAction): Boolean = false
+
+    /**
+     * The phone's Bluetooth link came up while the running session waits for it. True when the engine
+     * asks it to connect now (Android Auto); it must not do so over a call that is already under way.
+     */
+    fun phoneLinkUp(): Boolean = false
 }
 
 /**

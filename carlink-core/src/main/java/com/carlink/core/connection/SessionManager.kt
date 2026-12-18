@@ -389,6 +389,8 @@ class SessionManager(
         /** Deadlines passed in the current phase. */
         var expiries = 0
         var hinted = false
+        /** Times the phone's new Bluetooth link was answered with a wake ([wakeOverNewLink]). */
+        var linkWakes = 0
         var totalFired = false
         var phoneSilent = false
         var connectedOnce = false
@@ -603,6 +605,7 @@ class SessionManager(
                     waiting.run()
                     return
                 }
+                if (samePhone && wakeOverNewLink()) return
                 if (!samePhone && _pendingSwitch.value?.phoneAddress?.equals(address, ignoreCase = true) != true &&
                     address !in offeredThisSession) {
                     offeredThisSession += address
@@ -621,6 +624,23 @@ class SessionManager(
                 } else start(SessionRequest(engine, Transport.WIRELESS, address, labelled(address, phoneName)), quiet = quiet)
             }
         }
+    }
+
+    /**
+     * The phone this attempt waits for just connected its Bluetooth. The car drops an idle link after some
+     * 4 s, so it is woken now instead of at the next deadline (Tang, 2026-12-19: 11 s lost), and the wait
+     * starts over. Bounded per attempt: a link that keeps flapping must not hold the give-up off for good.
+     */
+    private fun wakeOverNewLink(): Boolean {
+        val a = attempt ?: return false
+        if (a.plan.transport != Transport.WIRELESS || a.linkWakes >= MAX_LINK_WAKES) return false
+        if (a.stage != ProgressStage.WAITING_FOR_PHONE || (_state.value as? SessionState.Active)?.phase == SessionState.Phase.Connected) return false
+        if (!adapters.getValue(a.plan.engine).phoneLinkUp()) return false
+        a.linkWakes++
+        note("${a.plan.engine}: the phone's Bluetooth connected; waking it now")
+        enterStage(a, a.stage, clock())
+        armWatchdog()
+        return true
     }
 
     /**
@@ -1708,6 +1728,8 @@ class SessionManager(
         const val MAX_QUICK_RETRIES = 2
 
         private const val MAX_WIRELESS_RECOVERIES = 4
+        /** Wakes over a new Bluetooth link per attempt. */
+        private const val MAX_LINK_WAKES = 3
         /** Short first: most drops are over by then (Tang 2026-12-18: 10 s of a 2 min recovery was this pause alone). */
         private val WIRELESS_RECOVERY_DELAYS_MILLIS = longArrayOf(2_000L, 5_000L, 10_000L, 10_000L)
         private val RECOVERABLE_WIRELESS_FAILURES = setOf(

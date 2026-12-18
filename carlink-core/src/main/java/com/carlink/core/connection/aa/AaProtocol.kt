@@ -45,6 +45,8 @@ internal object AaProtocol {
     const val COMMAND_VOICE = "voice"
     /** Wake the chosen phone again on an armed, idle engine (DiAuto's manual poke is a single 20 s hold). */
     const val COMMAND_POKE = "poke"
+    /** The phone's Bluetooth link came up while it is waited for: wake it, unless a wake is already under way. */
+    const val COMMAND_LINK_UP = "link_up"
     /**
      * Send the accessory switch again to a phone stuck in accessory mode from an earlier session, so
      * it re-enumerates and the next handshake reads a clean stream (RELIABILITY_AUDIT K2).

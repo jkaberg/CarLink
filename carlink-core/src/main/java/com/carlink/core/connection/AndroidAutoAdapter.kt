@@ -248,6 +248,14 @@ class AndroidAutoAdapter internal constructor(
         }
     }
 
+    override fun phoneLinkUp(): Boolean {
+        val s = session ?: return false
+        if (s.tracker.terminal || stopToken != null || s.plan.transport != Transport.WIRELESS) return false
+        val address = s.plan.pokeAddress ?: return false
+        send(AaProtocol.COMMAND_LINK_UP) { putExtra(AaProtocol.EXTRA_ADDRESS, address) }
+        return true
+    }
+
     override fun start(plan: SessionPlan, listener: (AdapterEvent) -> Unit) {
         check(!sessionOpen) { "Android Auto start while the previous session has not stopped" }
         check(plan.engine == Engine.ANDROID_AUTO) { "not an Android Auto plan: ${plan.engine}" }

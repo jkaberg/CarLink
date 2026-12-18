@@ -1,5 +1,6 @@
 package com.andrerinas.openheadunit.connection
 
+import org.junit.Assert.assertEquals // CarLink
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,5 +25,14 @@ class PokeLoopPolicyTest {
         assertTrue(PokeLoopPolicy.shouldRestartLoop(true, creds, other))
         // manualPoke clears the key, so the delivery that follows starts the retry loop.
         assertTrue(PokeLoopPolicy.shouldRestartLoop(true, null, creds))
+    }
+
+    @Test // CarLink
+    fun `a new link is answered once our own poke is out of the way`() {
+        fun decide(arrived: Boolean, poking: Boolean, waited: Long) = PokeLoopPolicy.onLinkUp(arrived, poking, waited)
+        assertEquals(PokeLoopPolicy.LinkWake.POKE, decide(false, false, 700))
+        assertEquals(PokeLoopPolicy.LinkWake.WAIT, decide(false, true, 700))
+        assertEquals("a poke still held reached the phone", PokeLoopPolicy.LinkWake.SKIP, decide(false, true, 6_000))
+        assertEquals(PokeLoopPolicy.LinkWake.SKIP, decide(true, false, 700))
     }
 }

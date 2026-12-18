@@ -82,6 +82,8 @@ class SessionManagerTest {
 
         val recovered = mutableListOf<RecoveryAction>()
         var recoverWorks = true
+        var linkUps = 0
+        override fun phoneLinkUp(): Boolean { linkUps++; return engine == Engine.ANDROID_AUTO }
         override fun recover(action: RecoveryAction): Boolean { recovered += action; return recoverWorks }
 
         fun completeStop() { pendingStops.toList().forEach { it() }; pendingStops.clear() }
@@ -1923,6 +1925,38 @@ class SessionManagerTest {
         problems = { _, _ -> emptyList() }
         m.onUsbPhone(PhoneKind.IPHONE, "iPhone", null); idle()
         assertEquals("CARPLAY start USB null", starts.last())
+    }
+
+    @Test fun thePhoneIsWokenWhenItsBluetoothConnectsWhileWaitingForIt() {
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        m.onBluetoothPhone("CC:DD", PhoneKind.ANDROID, "Other"); idle()
+        assertEquals("another phone's link wakes nothing", 0, androidAuto.linkUps)
+        repeat(5) { m.onBluetoothPhone("aa:bb", PhoneKind.ANDROID, "Pixel"); idle() }
+        assertEquals("a flapping link is bounded", 3, androidAuto.linkUps)
+        assertEquals(1, starts.size)
+    }
+
+    @Test fun aNewLinkStartsTheWaitOverInsteadOfGivingUpJustAfterIt() {
+        val m = manager()
+        paths = listOf(WirelessPath.WIFI_DIRECT)
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        advance(29_000) // Two nudges at 10 and 20 s; the third deadline gives up.
+        m.onBluetoothPhone("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        advance(5_000)
+        assertTrue("${m.state.value}", m.state.value is SessionState.Active)
+        advance(6_000)
+        assertEquals("but not for ever", FailureReason.PHONE_DID_NOT_ANSWER, (m.state.value as SessionState.Failed).reason)
+    }
+
+    @Test fun aPhoneThatAlreadyAnsweredIsNotWokenAgain() {
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        androidAuto.emit(AdapterEvent.Progress(2, 4, ProgressStage.HANDSHAKE)); idle()
+        m.onBluetoothPhone("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        androidAuto.emit(AdapterEvent.Connected); idle()
+        m.onBluetoothPhone("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertEquals(0, androidAuto.linkUps)
     }
 
     @Test fun aWirelessLinkThatDiedForGoodIgnoresABluetoothEventAtOnceButNotAfterAQuietMinute() {

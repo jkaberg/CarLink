@@ -446,6 +446,16 @@ class AaCommandHandlerTest {
         assertEquals(listOf(AapService.ACTION_NATIVE_AA_POKE), actions())
     }
 
+    @Test fun aNewLinkWakesOnlyAnIdleRunningEngine() {
+        handler.linkUp(phone)
+        engine.running = true
+        engine.busy = true
+        handler.linkUp(phone)
+        engine.busy = false
+        handler.linkUp(phone)
+        assertEquals(listOf(AapService.ACTION_NATIVE_AA_LINK_UP), actions())
+    }
+
     // ---- RELIABILITY_AUDIT K2 / K10 ----
 
     @Test fun aStaleAccessoryIsResetUnlessASessionIsAlreadyUnderWay() {

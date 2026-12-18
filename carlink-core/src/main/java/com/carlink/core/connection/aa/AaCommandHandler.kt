@@ -140,6 +140,12 @@ internal class AaCommandHandler(
         start(AapService.ACTION_NATIVE_AA_POKE, address)
     }
 
+    /** The phone's Bluetooth link came up: the engine wakes it, unless its own wake made that link. */
+    fun linkUp(address: String) {
+        if (!engine.isServiceRunning() || engine.isBusy()) return
+        start(AapService.ACTION_NATIVE_AA_LINK_UP, address)
+    }
+
     /**
      * USB start (DA§11.4): CarLink performs the Android Open Accessory switch itself, with the
      * engine's own USB auto-switch off (`auto-connect-last-session=false`). AapService is started
