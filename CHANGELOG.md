@@ -1,10 +1,12 @@
 # Changelog
 
 CarLink's releases, newest first. Versions follow `major.minor.patch`; each one is a release on
-[GitHub](https://github.com/F-e-n-y-x/CarLink/releases) with its APK. The text under each version
+[GitHub](https://github.com/jkaberg/CarLink/releases) with its APK. The text under each version
 is what the in-app update popup shows.
 
 ## [Unreleased]
+
+## [1.1.0] - 2026-12-18
 - Picture quality now looks after itself when it is on Automatic. After a session where the car could not keep up (frames lost, the decoder behind), the next one starts one step lower (60 to 30 frames a second, then a smaller picture), remembered for that car, phone and connection. After three clean sessions it goes one step back up, never above what the screen can carry. It never reconnects mid-drive to change quality.
 - Android Auto and CarPlay music now size their audio buffer from how often it ran dry. Android Auto starts with the safe buffer and shortens it after ten clean minutes, lengthening it again if the sound breaks up; CarPlay raises its wireless buffer after a stuttering session. Only while Audio delay is on Normal.
 - Android Auto holds back video acknowledgements while the car's decoder is behind (the phone then sends fewer frames), as BYD's own receiver does.
