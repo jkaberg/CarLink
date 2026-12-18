@@ -78,7 +78,51 @@ class CarPlayAdapter internal constructor(
 
     private val statusListener: (CarPlayStatus?) -> Unit = { status -> main.post { onStatus(status) } }
     private val hostStateListener: (HostState) -> Unit = { state -> main.post { onHostState(state) } }
-    private val milestoneListener: (WirelessStartupTimeline.Phase) -> Unit = { phase -> main.post { onMilestone(phase) } }
+    private val milestoneListener: (WirelessStartupTimeline.Phase) -> Unit = { phase ->
+        stampPhase(phase)
+        main.post { onMilestone(phase) }
+    }
+
+    // The `PERF ttff` stamps of this session: one store per step into an array made once (the
+    // listener runs once per phase on DiPlay's thread, never per frame), written out at the first frame.
+    private val phaseStamps = java.util.concurrent.atomic.AtomicLongArray(WirelessStartupTimeline.Phase.values().size)
+    @Volatile private var ttffOrigin = 0L
+    @Volatile private var ttffWiredStartAt = 0L
+    private val ttffWritten = java.util.concurrent.atomic.AtomicBoolean(true)
+
+    private fun stampPhase(phase: WirelessStartupTimeline.Phase) {
+        if (ttffWritten.get()) return
+        phaseStamps.compareAndSet(phase.ordinal, 0L, SystemClock.elapsedRealtime())
+    }
+
+    /** Once per session, at DiPlay's first frame, off the frame path. */
+    private fun writeTtff(plan: SessionPlan?) {
+        if (plan == null || !ttffWritten.compareAndSet(false, true)) return
+        val now = SystemClock.elapsedRealtime()
+        val t0 = if (plan.triggerAtElapsed > 0L) plan.triggerAtElapsed else ttffOrigin
+        val wireless = plan.transport == Transport.WIRELESS
+        fun at(p: WirelessStartupTimeline.Phase) = phaseStamps.get(p.ordinal)
+        val marks = buildList {
+            add("start" to ttffOrigin)
+            if (wireless) {
+                for (p in listOf(WirelessStartupTimeline.Phase.HOTSPOT_READY, WirelessStartupTimeline.Phase.LISTENER_READY,
+                    WirelessStartupTimeline.Phase.BONJOUR_STARTED, WirelessStartupTimeline.Phase.RFCOMM_CONNECTED,
+                    WirelessStartupTimeline.Phase.IDENTIFIED, WirelessStartupTimeline.Phase.AUTHENTICATED,
+                    WirelessStartupTimeline.Phase.WIFI_CONFIG, WirelessStartupTimeline.Phase.START_SESSION,
+                    WirelessStartupTimeline.Phase.PEER_ASSOCIATED, WirelessStartupTimeline.Phase.TCP_ACCEPTED,
+                    WirelessStartupTimeline.Phase.SESSION_ACTIVE)) add(p.label to at(p))
+            } else {
+                add("start-session" to ttffWiredStartAt)
+            }
+            add("render" to now)
+        }
+        val line = com.carlink.core.perf.TtffLine.format("carplay", listOf(
+            "transport" to plan.transport.name.lowercase(), "path" to (plan.path?.name?.lowercase() ?: ""),
+            "trig" to plan.trigger, "attempt" to plan.attempt.toString(),
+            "pre-ms" to (if (plan.triggerAtElapsed > 0L) (ttffOrigin - plan.triggerAtElapsed).toString() else ""),
+            "total-ms" to (now - t0).toString()), t0, marks)
+        com.carlink.core.diagnostics.EventLog.add("CarLink", line)
+    }
     private val wiredStartListener: () -> Unit = { main.post { onWiredStartSession() } }
 
     /** Wireless CarPlay on Wi-Fi Direct only: stuck starts and a departed iPhone ([CarPlayLinkWatch]). */
@@ -120,6 +164,10 @@ class CarPlayAdapter internal constructor(
         this.tracker = tracker
         this.plan = plan
         this.listener = listener
+        ttffOrigin = SystemClock.elapsedRealtime()
+        ttffWiredStartAt = 0L
+        for (i in 0 until phaseStamps.length()) phaseStamps.set(i, 0L) // a new session never sees the last one's stamps
+        ttffWritten.set(false)
         hooks.addHostStateListener(hostStateListener)
         hooks.addStatusListener(statusListener)
         hooks.setMilestoneListener(milestoneListener)
@@ -236,6 +284,7 @@ class CarPlayAdapter internal constructor(
     }
 
     private fun onWiredStartSession() {
+        if (ttffWiredStartAt == 0L) ttffWiredStartAt = SystemClock.elapsedRealtime()
         val tracker = tracker ?: return
         if (listener == null) return
         deliver(tracker.onWiredStartSession())
@@ -247,7 +296,7 @@ class CarPlayAdapter internal constructor(
         Log.i(TAG, "host state $state")
         when (state) {
             is HostState.Retrying -> linkWatch.reset() // DiPlay brings the link up again
-            HostState.FirstFrame -> { linkWatch.onConnected(); hooks.setStartSessionAgain(null) }
+            HostState.FirstFrame -> { linkWatch.onConnected(); hooks.setStartSessionAgain(null); writeTtff(plan) }
             else -> Unit
         }
         deliver(tracker.onHostState(state))

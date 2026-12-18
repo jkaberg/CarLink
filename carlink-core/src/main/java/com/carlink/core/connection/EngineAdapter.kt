@@ -101,6 +101,10 @@ data class SessionPlan(
     val selfMode: Boolean = false,
     /** Right after a connection-type switch: the join deadline [SwitchJoinPolicy] allows (the phone first leaves its old network); 0 = none. */
     val joinGraceMillis: Long = 0,
+    /** What started this session (`bt`, `home`, `acc`, `usb`, `user`, `retry`), for the `PERF ttff` line. */
+    val trigger: String = "",
+    /** [android.os.SystemClock.elapsedRealtime] when that trigger fired (the origin of every `PERF ttff` value); 0 = unknown. */
+    val triggerAtElapsed: Long = 0L,
 )
 
 /** What an engine reports during a session. */

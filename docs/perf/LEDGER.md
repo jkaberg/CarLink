@@ -112,6 +112,28 @@ Both log the offer in every service discovery:
 
     PERF cfg offer media-audio=aac|pcm video-extras=on|off    (every service discovery: aa-aac-media-audio, aa-video-config-byd)
 
+### `PERF ttff` (once per session, at the first rendered frame)
+
+Where the time to the first picture goes. One line per session, written from stamps taken when each step
+happened (one store into an array made once; nothing per frame or audio buffer), all on
+`SystemClock.elapsedRealtime()` and counted from the trigger (`trig=bt|home|acc|usb|user|retry`). `-` is a
+step that did not happen. Time keys end in `-ms`, so `scripts/perf/analyze.py` reads them as `ttff.aa` and
+`ttff.carplay` and averages them per session.
+
+    PERF ttff aa transport=wireless|usb trig=<t> aa=cold|warm [path=<p>] [group=created|kept|<mode>] [carrier=<c>]
+        [retransmits=<b> phone-first=<b> poked=<n> phone-joined-at-type1=<b> clients=<n>] total-ms=<n>
+        start-cmd-ms svc-ms group-req-ms group-ms creds-ms poke-ms poke-conn-ms rfcomm-ms type1-ms type3-ms
+        joined-ms tcp-ms tls-ms act-ms surface-ms read-ms sd-ms focus-ms codec-up-ms render-ms
+    PERF ttff carplay transport=wireless|wired path=<p> trig=<t> attempt=<n> pre-ms=<trigger to start> total-ms=<n>
+        start-ms hotspot-ready-ms listener-ready-ms bonjour-started-ms rfcomm-connected-ms identified-ms
+        authenticated-ms wifi-config-ms start-session-ms peer-associated-ms tcp-accepted-ms session-active-ms render-ms
+
+`aa=cold` means the `:aa` process started after the trigger. `render` is `onFrameRendered` for Android Auto and
+DiPlay's first-frame state for CarPlay. Not in the line yet: the CarPlay warm-up page, host open and decoder
+stages (they need DiPlay stamps), the Android Auto first SPS/IDR and first decoder input and output, and the
+adbd CPU. Android Auto lines are in the `:aa` log (`diagnostics/current.log`) and logcat, CarPlay lines in
+`carlink.log`. Nothing was measured on a car yet.
+
 ### Android Auto flow lines (`:aa`, `PERF` prefix)
 
 Written by `AapTransport` through `AppLog.i("PERF ...")` when `aa-ack-after-decode` is on; the

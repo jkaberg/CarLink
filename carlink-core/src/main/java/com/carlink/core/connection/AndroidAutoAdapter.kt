@@ -250,7 +250,12 @@ class AndroidAutoAdapter internal constructor(
         val profile = vehicleProfile().name
         val batteryExtras = runCatching { ev?.startExtras() }.onFailure { Log.w(TAG, "EV: $it") }.getOrNull() ?: {}
         val motionExtras = runCatching { motion?.startExtras() }.getOrNull() ?: {}
-        val evExtras: Intent.() -> Unit = { batteryExtras(); motionExtras() }
+        val ttffExtras: Intent.() -> Unit = {
+            putExtra(AaProtocol.EXTRA_TTFF_T0, plan.triggerAtElapsed)
+            putExtra(AaProtocol.EXTRA_TTFF_TRIGGER, plan.trigger)
+            plan.path?.let { putExtra(AaProtocol.EXTRA_TTFF_PATH, it.name.lowercase()) }
+        }
+        val evExtras: Intent.() -> Unit = { batteryExtras(); motionExtras(); ttffExtras() }
         if (plan.selfMode) send(AaProtocol.COMMAND_START_SELF) { putExtra(AaProtocol.EXTRA_VEHICLE_PROFILE, profile); evExtras() }
         else when (plan.transport) {
             Transport.WIRELESS -> send(AaProtocol.COMMAND_START_WIRELESS) {

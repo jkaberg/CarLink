@@ -755,6 +755,7 @@ class AapTransport(
      * frame is ever decoded before a render target exists.
      */
     internal fun startReading() {
+        TtffMarks.mark(TtffMarks.Step.READ) // CarLink: PERF ttff
         AppLog.i("Start Aap transport read loop")
         aapRead = AapRead.Factory.create(
             connection!!,

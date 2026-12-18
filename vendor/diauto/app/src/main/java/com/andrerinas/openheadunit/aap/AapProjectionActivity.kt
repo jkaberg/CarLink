@@ -775,6 +775,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        TtffMarks.mark(TtffMarks.Step.ACT) // CarLink: PERF ttff
         super.onCreate(savedInstanceState)
         com.andrerinas.openheadunit.HostIntegration.relayoutTurningScreen = relayoutHook // CarLink
         // [FIX] applyOrientationSettings() must be called AFTER super.onCreate() so that the
@@ -1609,6 +1610,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     override fun onSurfaceChanged(surface: android.view.Surface, width: Int, height: Int) {
         AppLog.i("[UI_DEBUG] [AapProjectionActivity] onSurfaceChanged. Actual surface dimensions: width=$width, height=$height")
         isSurfaceSet = true
+        TtffMarks.mark(TtffMarks.Step.SURFACE) // CarLink: PERF ttff
         postOrientationCheck() // CarLink: a rotation that rebuilt the activity (CarLink #31)
 
         videoDecoder.setSurface(surface)

@@ -1522,6 +1522,7 @@ class VideoDecoder(
                     try { codec?.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT) } catch (e: Exception) {}
                     codec?.start()
                     started = true
+                    com.andrerinas.openheadunit.aap.TtffMarks.mark(com.andrerinas.openheadunit.aap.TtffMarks.Step.CODEC_UP) // CarLink: PERF ttff
                     if (attempt > 0) {
                         AppLog.w("Decoder accepted the format only with optionalKeys=${tier.label}")
                     }
