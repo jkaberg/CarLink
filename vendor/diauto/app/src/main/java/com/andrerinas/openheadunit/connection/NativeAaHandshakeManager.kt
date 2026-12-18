@@ -1306,6 +1306,7 @@ class NativeAaHandshakeManager(
                     adapter.bondedDevices.toList()
                 }
 
+                pokedCount = devicesToPoke.size // CarLink: PERF ttff fact
                 if (devicesToPoke.isEmpty()) {
                     AppLog.w("NativeAA: No paired Bluetooth devices found to poke.")
                     return@launch
@@ -1731,6 +1732,7 @@ class NativeAaHandshakeManager(
                         AppLog.i("NativeAA: [TX] Sending WifiStartRequest (Type 1)")
                         sendWifiStartRequest(output, credIp, 5288)
                         com.andrerinas.openheadunit.aap.WirelessTiming.mark(com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.WIFI_START_REQUEST) // CarLink
+                        logHandshakeFacts(socket) // CarLink: PERF ttff facts, log only
                         lastOpenerSentAt = SystemClock.elapsedRealtime() // CarLink
                         spokeToPhone = true
                     }
@@ -2218,6 +2220,30 @@ class NativeAaHandshakeManager(
             AppLog.d("NativeAA: Type ${msg.type} payload did not parse for logging: ${e.message}")
         }
     }
+
+    /**
+     * CarLink (TTFF review a-3, log only, once per handshake at Type 1): the carrier, whether it
+     * repeats an unanswered opener, whether the phone's RFCOMM arrived before our poke went out
+     * (S15), how many bonded phones the poke reached, and whether a phone was already joined.
+     * Nothing acts on these; they go into the `PERF ttff` line and the log.
+     */
+    private fun logHandshakeFacts(socket: HandshakeLink) {
+        val carrier = socket.javaClass.simpleName.ifEmpty { "unknown" }
+        val pokeBefore = com.andrerinas.openheadunit.aap.TtffMarks.stamped(com.andrerinas.openheadunit.aap.TtffMarks.Step.POKE)
+        val rfcommBefore = com.andrerinas.openheadunit.aap.TtffMarks.stamped(com.andrerinas.openheadunit.aap.TtffMarks.Step.RFCOMM)
+        val phoneFirst = rfcommBefore && !pokeBefore
+        val note = com.andrerinas.openheadunit.aap.TtffMarks::note
+        note("carrier", carrier)
+        note("retransmits", socket.retransmitsWhileSilent.toString())
+        note("phone-first", phoneFirst.toString())
+        note("poked", pokedCount.toString())
+        val joined = com.andrerinas.openheadunit.aap.TtffMarks.noteOf("clients") ?: "0"
+        note("phone-joined-at-type1", (joined != "0").toString())
+        AppLog.i("NativeAA: [FACTS] carrier=$carrier retransmitsWhileSilent=${socket.retransmitsWhileSilent} " +
+            "phoneRfcommBeforePoke=$phoneFirst bondedPhonesPoked=$pokedCount phoneStillJoinedAtType1=${joined != "0"}")
+    }
+
+    @Volatile private var pokedCount = 0 // CarLink: bonded phones the last poke round reached
 
     private fun sendWifiStartRequest(output: OutputStream, ip: String, port: Int) {
         val request = Wireless.WifiStartRequest.newBuilder()
