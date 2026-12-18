@@ -1031,6 +1031,9 @@ class AapTransport(
     /** Whether the main projection surface is up, so the phone may be told to project now. */
     internal fun hasVideoSurface(): Boolean = videoDecoder.hasValidSurface()
 
+    /** CarLink (S3): the gain owed to a phone whose video channel was set up before the surface existed. */
+    internal val deferredVideoFocus = DeferredVideoFocus()
+
     internal fun gainVideoFocus() {
         context.sendBroadcast(ProjectionActivityRequest())
     }

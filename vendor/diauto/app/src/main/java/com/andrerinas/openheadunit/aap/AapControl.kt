@@ -124,7 +124,10 @@ internal class AapControlMedia(
             // CarLink: grant focus with the config, as openauto's VideoService does; the phone waited
             // for the first-frame watchdog otherwise (~900 ms on every start). A surface made later
             // still asks again with an unsolicited gain.
-            aapTransport.send(com.andrerinas.openheadunit.aap.protocol.messages.VideoFocusEvent(gain = true, unsolicited = false))
+            // CarLink (S3): with no surface yet the gain is owed and sent from onSurfaceChanged.
+            if (aapTransport.deferredVideoFocus.onSetup(aapTransport::hasVideoSurface)) {
+                aapTransport.send(com.andrerinas.openheadunit.aap.protocol.messages.VideoFocusEvent(gain = true, unsolicited = false))
+            }
             TtffMarks.mark(TtffMarks.Step.FOCUS) // CarLink: PERF ttff
         }
         if (channel == Channel.ID_CLUSTER_VID) {

@@ -798,6 +798,15 @@ class CommManager(
      * refused - the caller must not then spend its own budget or schedule a regain, because no
      * release went out for it to complete.
      */
+    /** CarLink (S3): the surface is up; sends the video focus gain a phone set up earlier is still owed. */
+    fun sendOwedVideoFocus() {
+        val transport = _transport ?: return
+        if (transport.deferredVideoFocus.onSurface()) {
+            AppLog.i("CommManager: surface up, sending the video focus gain owed since the channel setup")
+            transport.send(com.andrerinas.openheadunit.aap.protocol.messages.VideoFocusEvent(gain = true, unsolicited = false))
+        }
+    }
+
     fun releaseVideoFocusForKeyframe(): Boolean {
         if (_connectionState.value !is ConnectionState.TransportStarted) return false
         val transport = _transport ?: return false
