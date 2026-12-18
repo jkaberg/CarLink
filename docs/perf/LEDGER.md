@@ -39,22 +39,22 @@ override beats A/B and the kill switch, never the capability gate.
 
 | Name | Gate | Status | DiLink 3 | DiLink 5 | low-end | modern |
 |---|---|---|---|---|---|---|
-| `aa-aac-media-audio` | none (wireless only, in the engine) | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
-| `aa-ack-after-decode` | none | ships as an experiment, default off | Tang, S24, Wi-Fi Direct, 60 s map pan: shown 54.0 to 57.6 fps, skipped 2 % to 0 %, credit age p50 about 20 ms, no leak, no valve; render latency p50 62 to 74 ms, p95 82 to 90 ms | no data | no data | no data |
+| `aa-aac-media-audio` | none (wireless only, in the engine) | on by default since 2026-12-18 (BYD's own receiver does it); not run on a car yet | no data | no data | no data | no data |
+| `aa-ack-after-decode` | none | on by default since 2026-12-18 (BYD's own receiver does it) | Tang, S24, Wi-Fi Direct, 60 s map pan: shown 54.0 to 57.6 fps, skipped 2 % to 0 %, credit age p50 about 20 ms, no leak, no valve; render latency p50 62 to 74 ms, p95 82 to 90 ms | no data | no data | no data |
 | `aa-ack-budget` | needs `aa-ack-after-decode` on | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
 | `aa-car-hotspot` | Main process, BYD vehicle (driver's brand or detection), Android Auto, Connection method Automatic, hotspot name and password known, radio not known to lack 5 GHz, saved AP not known to be 2.4 GHz. Kill: 1 fall-back in a treatment session. | built, untested (needs the car) | to test | not tested | n/a | n/a |
-| `aa-ping-failfast` | wireless only (checked in the engine); the ping itself is sent only when this is on or in a debug or field build | ships as an experiment, default off; default-on needs field logs from units other than the Tang with `would-timeout=0` over at least 10 driving hours in total, or the timeout re-tuned (`LinkPing.DEFAULT_TIMING`) | Tang, S24, Wi-Fi Direct: with the phone's Wi-Fi off it fired at gap=4011 ms, picture back about 11 s after the drop (7.1 s after restart); 0 false teardowns in 60 s healthy runs; `would-timeout` is the check before default-on | no data | no data | no data |
-| `aa-reader-urgent-audio` | none | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
-| `aa-socket-buffer-64k` | none | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
-| `aa-video-config-byd` | none | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
-| `aa-wifi-low-latency` | API 29+ | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
-| `cp-audio-latency` | none | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
-| `cp-keepalive` | none | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
-| `cp-reconnect-long` | none | ships as an experiment, default off; not run on a device; each re-dial builds a fresh Wi-Fi Direct group (DiPlay cannot keep one), about 15 in 5 min: on a single-radio unit whose home Wi-Fi is on 2.4 GHz this may disturb the station link, so check `carlink.log` for station drops | no data | no data | no data | no data |
-| `cp-screen-socket` | none | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
-| `cp-signal-aware-drop` | none | ships as an experiment, default off; not run on a device | no data | no data | no data | no data |
+| `aa-ping-failfast` | wireless only (checked in the engine); the ping itself is sent only when this is on or in a debug or field build | on by default since 2026-12-18 (BYD's own receiver does it); default-on needs field logs from units other than the Tang with `would-timeout=0` over at least 10 driving hours in total, or the timeout re-tuned (`LinkPing.DEFAULT_TIMING`) | Tang, S24, Wi-Fi Direct: with the phone's Wi-Fi off it fired at gap=4011 ms, picture back about 11 s after the drop (7.1 s after restart); 0 false teardowns in 60 s healthy runs; `would-timeout` is the check before default-on | no data | no data | no data |
+| `aa-reader-urgent-audio` | none | on by default since 2026-12-18 (BYD's own receiver does it); not run on a car yet | no data | no data | no data | no data |
+| `aa-socket-buffer-64k` | none | on by default since 2026-12-18 (BYD's own receiver does it); not run on a car yet | no data | no data | no data | no data |
+| `aa-video-config-byd` | none | on by default since 2026-12-18 (BYD's own receiver does it); not run on a car yet | no data | no data | no data | no data |
+| `aa-wifi-low-latency` | API 29+ | on by default since 2026-12-18 (BYD's own receiver does it); not run on a car yet | no data | no data | no data | no data |
+| `cp-audio-latency` | none | on by default since 2026-12-18 (BYD's own receiver does it); not run on a car yet | no data | no data | no data | no data |
+| `cp-keepalive` | none | on by default since 2026-12-18 (BYD's own receiver does it); not run on a car yet | no data | no data | no data | no data |
+| `cp-reconnect-long` | none | on by default since 2026-12-18 (BYD's own receiver does it); not run on a device; each re-dial builds a fresh Wi-Fi Direct group (DiPlay cannot keep one), about 15 in 5 min: on a single-radio unit whose home Wi-Fi is on 2.4 GHz this may disturb the station link, so check `carlink.log` for station drops | no data | no data | no data | no data |
+| `cp-screen-socket` | none | on by default since 2026-12-18 (BYD's own receiver does it); not run on a car yet | no data | no data | no data | no data |
+| `cp-signal-aware-drop` | none | on by default since 2026-12-18 (BYD's own receiver does it); not run on a device | no data | no data | no data | no data |
 | `cp-video-flush` | none | ships as an experiment, default off; not run on a head unit yet | no data | no data | no data | no data |
-| `cp-video-output-thread` | none | ships as an experiment, default off; not run on a head unit yet | no data | no data | no data | no data |
+| `cp-video-output-thread` | none | on by default since 2026-12-18 (BYD's own receiver does it); not run on a head unit yet | no data | no data | no data | no data |
 | *(every other experiment, in key order)* | | | | | | |
 
 ### How an experiment reaches Android Auto
