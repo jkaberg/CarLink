@@ -208,6 +208,20 @@ class HeadUnitScreenConfigSessionTest {
         assertEquals(984, HeadUnitScreenConfig.getUsableHeight())
     }
 
+    // CarLink: Android 10 anchors to the window without the car's bar and reports no inset for it. A turn
+    // then handed over the whole window, and the picture was cut off above and below.
+    @Test fun aBarAlreadyLeftOutOfTheAnchorIsNotHandedBackOnATurn() {
+        for ((width, height) in listOf(1080 to 1920, 1920 to 1080)) {
+            HeadUnitScreenConfig.resetForTest()
+            HeadUnitScreenConfig.init(context, metrics, settings().apply { fullscreenMode = Settings.FullscreenMode.STATUS_ONLY })
+            HeadUnitScreenConfig.updateSurfaceDimensions(width, height - 90)
+            assertFalse(HeadUnitScreenConfig.adoptWindow(width, height))
+            assertEquals(height - 90, HeadUnitScreenConfig.getUsableHeight())
+        }
+        // Another window is still taken.
+        assertTrue(HeadUnitScreenConfig.adoptWindow(950, 1080))
+    }
+
     // The settings hash covers the anchor. Handing the window over without storing it would make
     // the init() of the reconnect's service discovery see a settings change, start over and drop
     // the bar the window had reported: the margins fault of #72, on every redraw.

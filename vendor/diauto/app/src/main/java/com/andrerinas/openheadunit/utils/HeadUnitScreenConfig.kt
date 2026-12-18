@@ -398,12 +398,26 @@ object HeadUnitScreenConfig {
         if (!isInitialized || width <= 0 || height <= 0) return false
         val (realW, realH) = orientedAsSet(width, height)
         if (realW == realScreenWidthPx && realH == realScreenHeightPx) return false
+        if (anchorLeavesTheBarOut(realW, realH)) return false // CarLink
         AppLog.i("[UI_DEBUG] HeadUnitScreenConfig: Anchor ${realScreenWidthPx}x${realScreenHeightPx} -> ${realW}x${realH}, the window the session is redrawn for")
         realScreenWidthPx = realW
         realScreenHeightPx = realH
         lastSettingsHash = computeSettingsHash(currentSettings)
         recalculate()
         return true
+    }
+
+    /**
+     * CarLink: below Android 11 [init] already anchors to this window without the bar the car keeps, and no
+     * inset reports that bar. Taking the whole window would announce a picture that lies half under it and is
+     * cut off at both ends (Tang, Android 10, after a turn, 2026-12-18).
+     */
+    private fun anchorLeavesTheBarOut(w: Int, h: Int): Boolean {
+        val mode = currentSettings.fullscreenMode
+        if (mode == Settings.FullscreenMode.IMMERSIVE || mode == Settings.FullscreenMode.IMMERSIVE_WITH_NOTCH) return false
+        if (systemInsetLeft + systemInsetTop + systemInsetRight + systemInsetBottom != 0) return false
+        fun less(anchor: Int, window: Int) = anchor < window && window - anchor <= window * 15 / 100
+        return (realScreenWidthPx == w && less(realScreenHeightPx, h)) || (realScreenHeightPx == h && less(realScreenWidthPx, w))
     }
 
     private fun recalculate() {
