@@ -1521,7 +1521,7 @@ class VideoDecoder(
                             val trace = com.andrerinas.openheadunit.HostIntegration.videoTrace // CarLink
                             if (trace != null) trace.onRendered(ptsUs, systemNs) // CarLink
                             else rendered.setOnFrameRenderedListener(null, null) // CarLink: one-shot, no callback per frame
-                        }, android.os.Handler(android.os.Looper.getMainLooper())) // CarLink
+                        }, com.andrerinas.openheadunit.aap.TtffMarks.renderCallbackHandler()) // CarLink: off the main looper (a callback per frame while the frame trace runs)
                     } // CarLink
                     try { codec?.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT) } catch (e: Exception) {}
                     codec?.start()

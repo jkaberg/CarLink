@@ -32,6 +32,8 @@ import com.carlink.core.diagnostics.EventLog
 object PerfProbe {
     private const val TICK_MS = 10_000L
     private const val STALL_MS = 250L
+    /** Main-thread liveness is checked this often while a screen is up: 4 posts a second, none while nothing is resumed. */
+    private const val WATCH_MS = 250L
     private const val STALL_GAP_MS = 2_000L
     private const val MAX_SAMPLES = 12
 
@@ -62,16 +64,17 @@ object PerfProbe {
      * too). The probes themselves (stall watcher, FrameMetrics, the 10 s tick, the receiver, the
      * frame trace, the logcat file) run only when [probes] is true.
      *
-     * @param probes debug and field builds: the probes, and this process's logcat into files/perf/
-     * (rolling, ~8 MB).
+     * @param probes measuring builds (all of them, release included): the probes.
+     * @param logcatFiles debug and field builds: also this process's logcat into files/perf/ (rolling, ~8 MB; a
+     * `logcat` child process and a steady disk write, so not in release: the export has its own PERF files).
      */
-    fun install(app: Application, engineProcess: Boolean, probes: Boolean) {
+    fun install(app: Application, engineProcess: Boolean, probes: Boolean, logcatFiles: Boolean = probes) {
         if (installed) return
         out = if (engineProcess) { line -> com.andrerinas.openheadunit.utils.AppLog.i("PERF $line") }
             else { line -> EventLog.add(Perf.TAG, line) }
         installed = true
         if (!probes) return
-        LogcatFile.start(app, if (engineProcess) "aa" else "main")
+        if (logcatFiles) LogcatFile.start(app, if (engineProcess) "aa" else "main")
         worker = Handler(HandlerThread("carlink-perf", Process.THREAD_PRIORITY_BACKGROUND).apply { start() }.looper)
         app.registerActivityLifecycleCallbacks(Lifecycle)
         if (engineProcess) Net.install(app)
@@ -209,14 +212,14 @@ object PerfProbe {
 
     // --- main-thread stalls ------------------------------------------------------------------
 
-    /** Pings the main thread every 100 ms while a screen is up; a reply later than 250 ms is a stall, with its stack. */
+    /** Pings the main thread every [WATCH_MS] while a screen is up; a reply later than 250 ms is a stall, with its stack. */
     /** Watch from process start too: a cold start's freeze comes before the first resume. */
     @Volatile private var startup = true
 
     private fun watchMain() {
         var lastLogged = 0L
         while (true) {
-            SystemClock.sleep(100)
+            SystemClock.sleep(WATCH_MS)
             if (resumed == null && !startup) continue
             val sent = SystemClock.uptimeMillis()
             val reply = java.util.concurrent.atomic.AtomicLong(0L)

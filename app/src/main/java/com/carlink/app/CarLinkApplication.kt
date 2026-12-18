@@ -35,11 +35,14 @@ class CarLinkApplication : App() {
             host = HomeLauncher,
             waitingView = CarPlayWaitingContent::create,
         ))
-        // Field logging for UI lag and reconnects (PERF ui/stall/net/cpu lines, docs/perf/LEDGER.md B1).
+        // Measuring is on in every build, release too (docs/perf/EVALUATE.md); A/B alternation is the field build's alone.
+        com.carlink.core.perf.Perf.measure = BuildConfig.MEASURE
+        // Logging for UI lag and reconnects (PERF ui/stall/net/cpu lines, docs/perf/LEDGER.md B1). The rolling logcat
+        // files stay with debug and field builds: the Diagnostics export has its own PERF files.
         com.carlink.core.perf.PerfProbe.install(this, engineProcess = isAndroidAutoProcess,
-            probes = BuildConfig.DEBUG || BuildConfig.FIELD_BUILD)
+            probes = com.carlink.core.perf.Perf.measure, logcatFiles = BuildConfig.DEBUG || BuildConfig.FIELD_BUILD)
         // The CarPlay video trace follows the same rule (DiPlay runs in this process).
-        if (!isAndroidAutoProcess) com.shilapi.xcertplay.media.HostPerf.videoTrace = BuildConfig.DEBUG || BuildConfig.FIELD_BUILD
+        if (!isAndroidAutoProcess) com.shilapi.xcertplay.media.HostPerf.videoTrace = com.carlink.core.perf.Perf.measure
         if (isAndroidAutoProcess) {
             // The TLS provider and the codec list load now, off the main thread, not in the first session.
             com.carlink.core.connection.aa.EngineProcessWarmup.start()
@@ -73,8 +76,8 @@ class CarLinkApplication : App() {
         HostIntegration.appName = name
         HostIntegration.serviceChannelName = getString(R.string.carlink_notification_channel_android_auto)
         HostIntegration.mediaSessionTag = "CarLink Android Auto"
-        // Debug and field builds measure the wireless link with the head unit's own ping.
-        HostIntegration.measureLinkPing = BuildConfig.DEBUG || BuildConfig.FIELD_BUILD
+        // Every measuring build records the wireless link with the head unit's own ping (a teardown only with aa-ping-failfast).
+        HostIntegration.measureLinkPing = BuildConfig.MEASURE
         HostIntegration.toastHandler = { context, text, forced ->
             val hint = text.toString() == context.getString(com.andrerinas.openheadunit.R.string.wifi_disconnect_toast)
             val shown = EngineToastFilter.shows(forced, hint)

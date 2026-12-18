@@ -103,6 +103,13 @@ object Perf {
     @Volatile private var registry: PerfExperiments? = null
     @Volatile private var facts: PerfDeviceFacts? = null
 
+    /**
+     * Whether this build measures: the PERF probes, the CarPlay and Android Auto frame traces, the head unit's link ping
+     * and the `PERF session` line. True in debug and release (the app sets it from `BuildConfig.MEASURE`), independent of
+     * [fieldBuild]; measuring never changes behaviour. Read in both processes.
+     */
+    @Volatile @JvmStatic var measure: Boolean = false
+
     /** Field builds (`-Pcarlink.field=<label>`) alternate experiment variants per session. */
     @Volatile var fieldBuild: Boolean = false
         private set

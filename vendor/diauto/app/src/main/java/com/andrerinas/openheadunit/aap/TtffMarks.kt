@@ -31,6 +31,19 @@ object TtffMarks {
         SD("sd"), FOCUS("focus"), CODEC_UP("codec-up"), RENDER("render"),
     }
 
+    /**
+     * The handler the codec's frame-rendered callback runs on: a thread of its own, never the main
+     * looper (with the frame trace on the callback comes once per frame). Made on first use.
+     */
+    @Volatile private var renderThread: android.os.HandlerThread? = null
+    @Synchronized fun renderCallbackHandler(): android.os.Handler {
+        val t = renderThread ?: android.os.HandlerThread("carlink-render-cb", Process.THREAD_PRIORITY_BACKGROUND).also { it.start(); renderThread = it }
+        return android.os.Handler(t.looper)
+    }
+
+    /** Milliseconds from the trigger to the first drawn frame of the last written session, or -1. */
+    @Volatile @JvmStatic var lastTotalMs: Long = -1L
+
     private val stamps = AtomicLongArray(Step.values().size)
     private val notes = ConcurrentHashMap<String, String>()
     private val written = AtomicBoolean(true) // nothing is written until a session began
@@ -61,6 +74,7 @@ object TtffMarks {
         this.trigger = trigger
         this.transport = transport
         written.set(false)
+        lastTotalMs = -1L
     }
 
     fun mark(step: Step, now: Long = SystemClock.elapsedRealtime()) {
@@ -119,6 +133,7 @@ object TtffMarks {
             process = if (Build.VERSION.SDK_INT >= 24 && Process.getStartElapsedRealtime() >= t0) "cold" else "warm",
             notes = notes.toSortedMap(), stamps = Step.values().map { it.label to stamps.get(it.ordinal) },
         )
+        lastTotalMs = stamps.get(Step.RENDER.ordinal).let { if (it > 0L && it >= t0) it - t0 else -1L } // CarLink: PERF session
         runCatching {
             Log.i(AppLog.TAG, line)
             DiagnosticJournal.record(Log.INFO, line)

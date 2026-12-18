@@ -73,6 +73,10 @@ android {
         require(fieldLabel == null || Regex("[A-Za-z0-9.]+").matches(fieldLabel)) { "carlink.field must be letters, digits or dots" }
         if (fieldLabel != null) versionNameSuffix = "-field-$fieldLabel"
         buildConfigField("boolean", "FIELD_BUILD", (fieldLabel != null).toString())
+        // Measuring (the PERF probes, frame traces and the link ping) is separate from A/B testing: it is on in every
+        // build, release included, so a shared log can say whether a change is good (docs/perf/EVALUATE.md).
+        // `-Pcarlink.measure=off` builds without it.
+        buildConfigField("boolean", "MEASURE", (providers.gradleProperty("carlink.measure").orNull != "off").toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // The Android Auto engine library ships two distribution flavors; CarLink uses github.

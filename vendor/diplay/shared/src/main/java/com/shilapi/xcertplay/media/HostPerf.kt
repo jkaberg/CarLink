@@ -22,8 +22,8 @@ object HostPerf {
     var experiments: Set<String> = emptySet()
 
     /**
-     * Whether the main screen's `cp-video` trace runs. The host turns it on for its test builds only;
-     * standalone DiPlay and CarLink's releases leave it off, so a release pays nothing per frame.
+     * Whether the main screen's `cp-video` trace runs. CarLink turns it on in every build
+     * (a few array stores per frame, no allocation, no main-thread work); standalone DiPlay leaves it off.
      */
     @Volatile
     @JvmStatic
