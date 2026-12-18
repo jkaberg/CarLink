@@ -34,12 +34,15 @@ object Perf {
     const val CP_VIDEO_OUTPUT_THREAD = "cp-video-output-thread"
     // In key order.
 
-    /** Every experiment CarLink knows (docs/perf/LEDGER.md has a row for each). */
+    /**
+     * Every experiment CarLink knows (docs/perf/LEDGER.md has a row for each). What BYD's own receivers do is
+     * on by default (docs/perf/OFFICIAL_*_RECEIVER.md); CarLink's own ideas stay off until measured.
+     */
     val EXPERIMENTS: List<PerfExperiment> = listOf(
-        PerfExperiment(AA_AAC_MEDIA_AUDIO, "Android Auto, wireless: media audio as AAC-LC 48 kHz stereo instead of PCM (BYD's offer)"),
+        PerfExperiment(AA_AAC_MEDIA_AUDIO, "Android Auto, wireless: media audio as AAC-LC 48 kHz stereo instead of PCM (BYD's offer)", defaultOn = true),
         PerfExperiment(AA_ACK_AFTER_DECODE,
             "Android Auto: ack each video frame when the decoder releases it (window 16) and show every decoded frame; a keyframe is still requested after a real drop",
-            killThreshold = 3),
+            killThreshold = 3, defaultOn = true),
         PerfExperiment(AA_ACK_BUDGET, "Android Auto: hold back acks so frames in flight x decode time stay near 250 ms (only has an effect with aa-ack-after-decode on)"),
         // Gated to a BYD, Android Auto and automatic wireless by `AaCarHotspotPolicy` (it needs the
         // driver's chosen vehicle, which the device facts do not carry); here it only needs a Wi-Fi AP.
@@ -47,24 +50,24 @@ object Perf {
             key = AA_CAR_HOTSPOT,
             summary = "Android Auto tries the car's own hotspot before Wi-Fi Direct (BYD)",
         ),
-        PerfExperiment(AA_PING_FAILFAST, "Android Auto, wireless: end the session when the phone answers no head unit ping for 3 s (BYD's teardown)"),
-        PerfExperiment(AA_READER_URGENT_AUDIO, "Android Auto: socket reader thread at URGENT_AUDIO (-19) instead of -16"),
-        PerfExperiment(AA_SOCKET_BUFFER_64K, "Android Auto: 64 KB socket receive buffer (BYD's) instead of 256 KB"),
-        PerfExperiment(AA_VIDEO_CONFIG_BYD, "Android Auto: video configuration with real_density and decoder_additional_depth = 1 (BYD's offer)"),
+        PerfExperiment(AA_PING_FAILFAST, "Android Auto, wireless: end the session when the phone answers no head unit ping for 3 s (BYD's teardown)", defaultOn = true),
+        PerfExperiment(AA_READER_URGENT_AUDIO, "Android Auto: socket reader thread at URGENT_AUDIO (-19) instead of -16", defaultOn = true),
+        PerfExperiment(AA_SOCKET_BUFFER_64K, "Android Auto: 64 KB socket receive buffer (BYD's) instead of 256 KB", defaultOn = true),
+        PerfExperiment(AA_VIDEO_CONFIG_BYD, "Android Auto: video configuration with real_density and decoder_additional_depth = 1 (BYD's offer)", defaultOn = true),
         PerfExperiment(AA_WIFI_LOW_LATENCY, "Android Auto: Wi-Fi lock WIFI_MODE_FULL_LOW_LATENCY while projecting",
-            gate = { if (it.sdk < 29) "API ${it.sdk} < 29" else null }),
+            gate = { if (it.sdk < 29) "API ${it.sdk} < 29" else null }, defaultOn = true),
         PerfExperiment(CP_AUDIO_LATENCY,
-            "CarPlay: tell the iPhone the output's real delay (derived from the device's audio buffer) instead of 0"),
+            "CarPlay: tell the iPhone the output's real delay (derived from the device's audio buffer) instead of 0", defaultOn = true),
         PerfExperiment(CP_KEEPALIVE,
-            "CarPlay: advertise the low-power UDP keepalive (keepAliveLowPower, stats as body) so the iPhone sends beacons; TCP liveness stays the backstop"),
-        PerfExperiment(CP_RECONNECT_LONG, "CarPlay: wireless CarPlay re-dials the iPhone for up to 5 min after a drop"),
+            "CarPlay: advertise the low-power UDP keepalive (keepAliveLowPower, stats as body) so the iPhone sends beacons; TCP liveness stays the backstop", defaultOn = true),
+        PerfExperiment(CP_RECONNECT_LONG, "CarPlay: wireless CarPlay re-dials the iPhone for up to 5 min after a drop", defaultOn = true),
         PerfExperiment(CP_SCREEN_SOCKET,
-            "CarPlay: TCP_NODELAY, a receive buffer of at least 176 KB and IP_TOS 0x80 on the video socket; the log says what the kernel granted"),
-        PerfExperiment(CP_SIGNAL_AWARE_DROP, "CarPlay: an iPhone leaving the car's Wi-Fi: weak signal or driver left, from link evidence"),
+            "CarPlay: TCP_NODELAY, a receive buffer of at least 176 KB and IP_TOS 0x80 on the video socket; the log says what the kernel granted", defaultOn = true),
+        PerfExperiment(CP_SIGNAL_AWARE_DROP, "CarPlay: an iPhone leaving the car's Wi-Fi: weak signal or driver left, from link evidence", defaultOn = true),
         PerfExperiment(CP_VIDEO_FLUSH,
             "CarPlay: clear a video backlog by flushing the decoder instead of releasing and rebuilding it; falls back to the rebuild if the flush fails"),
         PerfExperiment(CP_VIDEO_OUTPUT_THREAD,
-            "CarPlay: decoded frames are released on a dedicated output thread, without the vendor decoder keys of the experimental low-latency decoder"),
+            "CarPlay: decoded frames are released on a dedicated output thread, without the vendor decoder keys of the experimental low-latency decoder", defaultOn = true),
         // In key order.
     )
 
