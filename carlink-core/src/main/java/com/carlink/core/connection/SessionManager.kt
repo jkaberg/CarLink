@@ -959,8 +959,8 @@ class SessionManager(
     }
 
     /** The picture was lost: the next `PERF ttff` counts from here, not from what started the drive's first session. */
-    private fun noteDrop() {
-        triggerLabel = "drop"
+    private fun noteDrop(label: String = "drop") {
+        triggerLabel = label
         triggerAtElapsed = SystemClock.elapsedRealtime()
     }
 
@@ -1244,6 +1244,7 @@ class SessionManager(
             }
             is AdapterEvent.Restart -> {
                 note("${plan.engine} restarting on ${where(plan.path, plan.selfMode)}: ${event.detail}")
+                noteDrop("restart")
                 // The session ran, so its Wi-Fi Direct group works: the restart reads it instead of making one.
                 replaceAttempt(a, a.index, SessionState.Phase.Starting, notice = null, networkSuspect = false)
             }

@@ -48,6 +48,13 @@ object SessionShapePolicy {
     /** How long a window must have stayed as it is before its session is redrawn. */
     const val SETTLE_MS = 1_000L
 
+    /** CarLink: the same for a screen that turned, which has no passing sizes as a dragged window has. */
+    const val TURNED_SETTLE_MS = 300L
+
+    /** CarLink: the wait for a window that is now [portrait], under a session announced for [canvas]. */
+    fun settleMs(canvas: Size?, portrait: Boolean, sharesScreen: Boolean): Long =
+        if (canvas != null && !sharesScreen && (canvas.height > canvas.width) != portrait) TURNED_SETTLE_MS else SETTLE_MS
+
     /**
      * One part in this many of a side is the most a system bar is taken to change it by.
      *

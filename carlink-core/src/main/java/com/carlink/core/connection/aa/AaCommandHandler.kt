@@ -77,6 +77,7 @@ internal class AaCommandHandler(
         if (monitor.keptGroup.cancel()) Log.i(TAG, "reusing kept group") // the engine adopts it
         engine.setUsbOnlySession(false)
         engine.setClaimHiddenBottomStrip(profile == VehicleProfile.BYD_DILINK)
+        engine.setQuickOpener(profile == VehicleProfile.BYD_DILINK) // measured on the Tang only
         // Exactly the chosen phone (DA§10.5, §10.7): an empty list pokes every bonded device, and a
         // long one pokes absent phones and wakes unwanted ones every 15 s cycle.
         if (address != null) engine.setPokeTargets(address)

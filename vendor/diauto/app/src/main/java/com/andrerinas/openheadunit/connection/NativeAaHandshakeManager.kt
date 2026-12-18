@@ -1993,7 +1993,7 @@ class NativeAaHandshakeManager(
             // symptom on the HFP profile). A short delay costs nothing against either side's
             // timeout budget (phone's own first-message timeout is ~12s, ours is 15s) but gives
             // a flaky chip a moment to settle before the one message that matters most.
-            delay(300)
+            delay(if (com.andrerinas.openheadunit.HostIntegration.quickOpener) com.andrerinas.openheadunit.HostIntegration.QUICK_OPENER_MILLIS else 300L) // CarLink
 
             // The version exchange opens the conversation, *before* the wait for credentials
             // rather than after it. The phone starts its own ~12 s first-message timer when it

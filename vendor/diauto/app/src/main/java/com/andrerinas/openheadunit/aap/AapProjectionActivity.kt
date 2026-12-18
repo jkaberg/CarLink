@@ -1705,7 +1705,11 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     private fun scheduleShapeCheck() {
         watchdogHandler.removeCallbacks(shapeCheckRunnable)
         if (HeadUnitScreenConfig.turning()) return // CarLink: a turning screen follows by margins, never a new session
-        watchdogHandler.postDelayed(shapeCheckRunnable, SessionShapePolicy.SETTLE_MS)
+        // CarLink: a turned screen is settled sooner than a window being dragged.
+        watchdogHandler.postDelayed(shapeCheckRunnable, SessionShapePolicy.settleMs(
+            HeadUnitScreenConfig.sessionShape()?.canvas,
+            portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT,
+            sharesScreen = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode))
     }
 
     /**

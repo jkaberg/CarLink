@@ -211,4 +211,13 @@ class SessionShapePolicyTest {
             }
         }
     }
+
+    // CarLink
+    @Test fun aTurnedScreenSettlesSoonerThanADraggedWindow() {
+        val landscape = SessionShapePolicy.Size(1920, 1080)
+        assertEquals(SessionShapePolicy.TURNED_SETTLE_MS, SessionShapePolicy.settleMs(landscape, portrait = true, sharesScreen = false))
+        assertEquals(SessionShapePolicy.SETTLE_MS, SessionShapePolicy.settleMs(landscape, portrait = false, sharesScreen = false))
+        assertEquals(SessionShapePolicy.SETTLE_MS, SessionShapePolicy.settleMs(landscape, portrait = true, sharesScreen = true))
+        assertEquals(SessionShapePolicy.SETTLE_MS, SessionShapePolicy.settleMs(null, portrait = true, sharesScreen = false))
+    }
 }

@@ -255,6 +255,15 @@ object HostIntegration {
     var keepWifiDirectGroupOnStop: Boolean = false
 
     /**
+     * CarLink: this unit's own Bluetooth carries data as soon as it reports a phone connected, so the first
+     * message waits [QUICK_OPENER_MILLIS], not 300 ms, and is repeated while the phone stays silent. Default false.
+     */
+    @Volatile
+    @JvmStatic
+    var quickOpener: Boolean = false
+    const val QUICK_OPENER_MILLIS = 50L
+
+    /**
      * CarLink: the 5 GHz non-DFS frequency (MHz) to ask the group for first while the car's own Wi-Fi
      * is not joined (experiment `p2p-keep-group`); 0: the band request as before. A refusal falls back
      * to the band request. A joined station's channel still wins. The host sets it per start.

@@ -1693,6 +1693,7 @@ class SessionManagerTest {
         assertEquals(SessionState.Phase.Starting, (m.state.value as SessionState.Active).phase)
         assertEquals(false, env.autoConnectPaused)
         assertTrue("the working Wi-Fi Direct group is kept for the restart", "ANDROID_AUTO stop keep" in log)
+        assertEquals("its time to the picture counts from the turn", "restart", androidAuto.plan?.trigger)
     }
 
     @Test fun onlyABluetoothStageRetryKeepsTheGroupAWifiStageOneGetsAFreshGroup() {

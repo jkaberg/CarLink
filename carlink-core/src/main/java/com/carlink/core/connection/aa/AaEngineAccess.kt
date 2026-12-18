@@ -80,6 +80,8 @@ internal interface AaEngineAccess {
     fun setKeepGroupOnStop(keep: Boolean)
     /** Opens (or closes) the Bluetooth listener the phone calls, ahead of the service that serves it (`AaListenerHandover`). */
     fun setEarlyListener(open: Boolean)
+    /** DiAuto's `HostIntegration.quickOpener`: no 300 ms pause before the first Bluetooth message. */
+    fun setQuickOpener(quick: Boolean)
     fun sleep(millis: Long)
     fun now(): Long
 }
@@ -261,6 +263,10 @@ internal class DiAutoEngineAccess(context: Context) : AaEngineAccess {
 
     override fun setKeepGroupOnStop(keep: Boolean) {
         HostIntegration.keepWifiDirectGroupOnStop = keep
+    }
+
+    override fun setQuickOpener(quick: Boolean) {
+        HostIntegration.quickOpener = quick
     }
 
     override fun setEarlyListener(open: Boolean) {

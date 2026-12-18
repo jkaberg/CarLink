@@ -923,6 +923,12 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
 
     private fun getWifiDirectMac(ifaceName: String?): String {
         AppLog.d("WifiDirectManager: getWifiDirectMac for interface: ${ifaceName ?: "any"}")
+        // CarLink: the named interface directly; reading all 20 on the Tang took 0.15 s, twice per start.
+        if (ifaceName != null) {
+            val named = try { java.net.NetworkInterface.getByName(ifaceName)?.hardwareAddress } catch (e: Exception) { null }
+            val mac = named?.joinToString(":") { String.format("%02X", it) }
+            if (mac != null && mac != "00:00:00:00:00:00" && mac != "02:00:00:00:00:00") return mac
+        }
         try {
             val interfaces = java.net.NetworkInterface.getNetworkInterfaces()
             while (interfaces.hasMoreElements()) {

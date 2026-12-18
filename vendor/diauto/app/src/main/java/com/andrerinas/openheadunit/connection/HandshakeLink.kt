@@ -50,7 +50,7 @@ class BluetoothSocketLink(private val socket: BluetoothSocket) : HandshakeLink {
     override val peerName: String? get() = runCatching { socket.remoteDevice?.name }.getOrNull()
     override val peerAddress: String? get() = runCatching { socket.remoteDevice?.address }.getOrNull()
     override val persistPeerForAutoStart: Boolean get() = true
-    override val retransmitsWhileSilent: Boolean get() = false
+    override val retransmitsWhileSilent: Boolean get() = com.andrerinas.openheadunit.HostIntegration.quickOpener // CarLink: was false
     override fun close() = socket.close()
 }
 

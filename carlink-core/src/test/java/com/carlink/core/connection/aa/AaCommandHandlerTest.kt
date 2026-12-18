@@ -101,8 +101,10 @@ class AaCommandHandlerTest {
         override fun setUsbOnlySession(usbOnly: Boolean) { this.usbOnly = usbOnly }
         var keepGroup = false
         override fun setKeepGroupOnStop(keep: Boolean) { keepGroup = keep }
-        var earlyListener = false
-        override fun setEarlyListener(open: Boolean) { earlyListener = open }
+        var listensEarly = false
+        override fun setEarlyListener(open: Boolean) { listensEarly = open }
+        var opensQuickly = false
+        override fun setQuickOpener(quick: Boolean) { opensQuickly = quick }
         override fun sleep(millis: Long) { clock += millis }
         override fun now() = clock
     }
@@ -268,22 +270,30 @@ class AaCommandHandlerTest {
     @Test fun aRestartListensForThePhoneBeforeTheServiceIsBack() {
         engine.running = true
         handler.stop(5L, keepGroup = true, graceMillis = 600_000L, restart = true)
-        assertTrue(engine.earlyListener)
+        assertTrue(engine.listensEarly)
         handler.stop(6L)
-        assertFalse("a plain stop closes it", engine.earlyListener)
+        assertFalse("a plain stop closes it", engine.listensEarly)
+    }
+
+    @Test fun onlyABydSkipsTheSettlingPauseBeforeTheFirstMessage() {
+        handler.startWireless(phone, VehicleProfile.BYD_DILINK)
+        assertTrue(engine.opensQuickly)
+        engine.running = false
+        handler.startWireless(phone, VehicleProfile.GENERIC)
+        assertFalse(engine.opensQuickly)
     }
 
     @Test fun aDriverDisconnectDoesNotListenForThePhone() {
         engine.running = true
         handler.stop(5L, keepGroup = true, graceMillis = 30_000L)
-        assertFalse(engine.earlyListener)
+        assertFalse(engine.listensEarly)
     }
 
     @Test fun aWirelessStartListensForThePhoneAndAUsbStartDoesNot() {
         handler.startWireless(phone, VehicleProfile.GENERIC)
-        assertTrue(engine.earlyListener)
+        assertTrue(engine.listensEarly)
         handler.startUsb(null, null, VehicleProfile.GENERIC)
-        assertFalse(engine.earlyListener)
+        assertFalse(engine.listensEarly)
     }
 
     @Test fun aDriverDisconnectKeepsTheGroupForTheGraceAndTheTimerRemovesIt() {
