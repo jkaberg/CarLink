@@ -41,6 +41,8 @@ class CarLinkApplication : App() {
         // The CarPlay video trace follows the same rule (DiPlay runs in this process).
         if (!isAndroidAutoProcess) com.shilapi.xcertplay.media.HostPerf.videoTrace = BuildConfig.DEBUG || BuildConfig.FIELD_BUILD
         if (isAndroidAutoProcess) {
+            // The TLS provider and the codec list load now, off the main thread, not in the first session.
+            com.carlink.core.connection.aa.EngineProcessWarmup.start()
             // Tells the main process's floating switcher when the Android Auto picture is in front.
             com.carlink.app.switcher.ProjectionVisibility.installInEngineProcess(this)
         } else {

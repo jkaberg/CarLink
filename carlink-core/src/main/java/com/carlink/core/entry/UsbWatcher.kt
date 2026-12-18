@@ -171,6 +171,7 @@ class UsbWatcher private constructor(context: Context) {
         Log.i(TAG, "USB ${"%04x:%04x".format(device.vendorId, device.productId)} -> $kind")
         com.carlink.core.diagnostics.EventLog.add("USB", "${"%04x:%04x".format(device.vendorId, device.productId)} -> $kind")
         if (kind == PhoneKind.UNKNOWN) return false
+        if (kind == PhoneKind.ANDROID) Connection.prewarmWhenIdle(app)
         if (kind == PhoneKind.IPHONE) AdbVpnConsent.prewarm(app) // already running when the attach came by the system's dispatch
         val attach = Intent(UsbManager.ACTION_USB_DEVICE_ATTACHED).putExtra(UsbManager.EXTRA_DEVICE, device)
         Connection.get(app).onUsbPhone(kind, com.carlink.core.detect.UsbPhoneNames.resolve(app, kind, device), attach)

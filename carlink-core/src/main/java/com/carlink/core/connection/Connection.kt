@@ -118,6 +118,21 @@ object Connection {
     }
 
     private val prewarming = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * [prewarm] at the first trigger (ACC on, Home shown, a known phone's Bluetooth, a USB attach)
+     * instead of after the start-up delay, but only once the main thread has nothing else queued,
+     * so it never delays a frame. The work itself runs on its own thread; repeated calls are no-ops.
+     */
+    fun prewarmWhenIdle(context: Context) {
+        val app = context.applicationContext
+        if (prewarming.get()) return
+        val post = {
+            Looper.myQueue().addIdleHandler { prewarm(app); false }
+            Unit
+        }
+        if (Looper.myLooper() === Looper.getMainLooper()) post() else Handler(Looper.getMainLooper()).post { post() }
+    }
     private val prewarmSkipLogged = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun logPrewarmSkipped() {
@@ -131,6 +146,7 @@ object Connection {
     @android.annotation.SuppressLint("MissingPermission") // The name is read only when the permission allows.
     fun onHomeShown(context: Context) {
         val app = context.applicationContext
+        prewarmWhenIdle(app)
         afterProbe(app) { homeShown(app) }
         get(app).onPrivacyMayHaveChanged() // the driver comes back from Quick settings
     }
@@ -141,6 +157,7 @@ object Connection {
      */
     fun onCarStarted(context: Context) {
         val app = context.applicationContext
+        prewarmWhenIdle(app)
         com.carlink.core.entry.UsbWatcher.get(app).start() // a phone left on the cable can be listed seconds late
         val main = Handler(Looper.getMainLooper())
         val deadline = android.os.SystemClock.uptimeMillis() + CAR_START_BLUETOOTH_WAIT_MILLIS
@@ -166,6 +183,7 @@ object Connection {
     /** A known phone's Bluetooth connected and Home is in front ([SessionManager.onBluetoothPhone]). */
     fun onBluetoothPhone(context: Context, address: String, kind: com.carlink.core.core.PhoneKind, name: String?) {
         val app = context.applicationContext
+        prewarmWhenIdle(app)
         afterProbe(app) { get(app).onBluetoothPhone(address, kind, name) }
     }
 
