@@ -70,12 +70,18 @@ class CarPlaySettingsTest {
         assertEquals("system", map().nightModeKey)
     }
 
-    /** Every preset width is one the Advanced list offers, so choosing Advanced never shows an unknown value (#83). */
-    @Test fun presetWidthsAreOnTheAdvancedList() {
-        assertEquals(120, map(UnifiedSettings(interfaceSize = InterfaceSize.EXTRA_LARGE)).widthPhysicalMm)
-        val offered = (com.carlink.core.settings.AdvancedSettings.all.first { it.id == "cp_width" }.control
-            as com.carlink.core.settings.Control.Choice).options.map { it.value.toInt() }
-        InterfaceSize.entries.mapNotNull(CarPlaySettingsPolicy::widthMm).forEach { assertTrue("$it mm", it in offered) }
+    @Test fun safePictureAsksForTheLeastDemandingStream() {
+        val safe = map(UnifiedSettings(picture = Picture.BEST, safePicture = com.carlink.core.settings.SafePicture.SAFE))
+        assertEquals(30, safe.fps); assertEquals(100, safe.displayScalePercent)
+        assertEquals(false, safe.hevc); assertEquals(true, safe.directVideoOutput)
+        assertEquals(false, map(UnifiedSettings(picture = Picture.BEST)).directVideoOutput)
+    }
+
+    @Test fun voiceFocusAndBandReachDiPlay() {
+        val s = map(UnifiedSettings(voiceProcessing = true, audioFocus = com.carlink.core.settings.AudioFocusMode.PHONE,
+            wifiDirectBand = com.carlink.core.settings.WifiDirectBand.GHZ_5))
+        assertTrue(s.voiceProcessing); assertTrue(s.audioFocus); assertEquals(-5, s.wifiP2pChannel)
+        assertEquals(0, map().wifiP2pChannel)
     }
 
     @Test fun audioDelayMapsToDiPlaysMusicBuffers() {

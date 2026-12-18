@@ -270,4 +270,25 @@ class AaSessionSettingsTest {
         val dilink5 = values(profile = VehicleProfile.BYD_DILINK, bydHeadUnit = true, bydDiLink5 = true).values
         assertEquals(true, dilink5["music-via-bluetooth"])
     }
+
+    @Test fun safePictureWritesThePlainestStreamAndOffClearsOldChoices() {
+        val off = values().values
+        assertEquals("Auto", off["video-codec"]); assertEquals(false, off["force-software-decoding"])
+        val safe = values(base.copy(safePicture = com.carlink.core.settings.SafePicture.SAFE)).values
+        assertEquals("H.264", safe["video-codec"]); assertEquals(30, safe["fps-limit"]); assertEquals(2, safe["resolutionId"])
+        assertEquals(0, safe["view-mode"]); assertEquals(false, safe["force-software-decoding"])
+        assertEquals(true, values(base.copy(safePicture = com.carlink.core.settings.SafePicture.SOFTWARE)).values["force-software-decoding"])
+    }
+
+    @Test fun mergedSettingsReachTheEngineEverySession() {
+        val v = values(base.copy(voiceProcessing = true, audioFocus = com.carlink.core.settings.AudioFocusMode.PHONE,
+            audioDelay = com.carlink.core.settings.AudioDelay.LOW, wifiDirectBand = com.carlink.core.settings.WifiDirectBand.GHZ_2_4,
+            soundOnPhone = true)).values
+        assertEquals(true, v["mic-echo-canceler"]); assertEquals(true, v["static-audio-focus"]); assertEquals(1, v["playback-focus-mode"])
+        assertEquals(2, v["audio-latency-multiplier"]); assertEquals(10, v["audio-queue-capacity"])
+        assertEquals(true, v["debug-force-p2p-band-24"]); assertEquals(false, v["enable-audio-sink"])
+        val d = values().values
+        assertEquals(false, d["mic-noise-suppressor"]); assertEquals(8, d["audio-latency-multiplier"]); assertEquals(50, d["audio-queue-capacity"])
+        assertEquals(true, d["enable-audio-sink"]); assertEquals(false, d["use-aac-audio"])
+    }
 }

@@ -29,7 +29,10 @@ import com.carlink.core.settings.Applies
 import com.carlink.core.settings.AudioDelay
 import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.Control
+import com.carlink.core.settings.AudioFocusMode
 import com.carlink.core.settings.DayNight
+import com.carlink.core.settings.SafePicture
+import com.carlink.core.settings.WifiDirectBand
 import com.carlink.core.settings.SettingsCategory
 import com.carlink.core.settings.Tier
 
@@ -71,6 +74,7 @@ internal fun LazyListScope.categoryPage(
 /** Whether a category has anything behind its Advanced entry. */
 internal fun hasAdvanced(category: SettingsCategory, lab: Boolean): Boolean =
     category == SettingsCategory.CONNECTION || category == SettingsCategory.SOUND || category == SettingsCategory.CAR ||
+        category == SettingsCategory.GENERAL ||
         engineRows(category.onScreen, Tier.ADVANCED).isNotEmpty() || (lab && engineRows(category.onScreen, Tier.LAB).isNotEmpty())
 
 /** The category a page shows: Navigation's rows live on Car's page. */
@@ -93,11 +97,8 @@ private fun LazyListScope.connectionPage(ui: SettingsUi, actions: SettingsAction
     if (c.autoConnectPaused) item("paused") { PausedCard(actions::resumeAutoConnect) }
     item("start") {
         SettingsGroup(stringResource(R.string.carlink_settings_group_start)) {
-            SwitchRow(stringResource(R.string.carlink_settings_auto_bluetooth), c.autoConnectBluetooth, actions::setAutoConnectBluetooth,
-                description = stringResource(R.string.carlink_settings_auto_bluetooth_detail))
-            GroupDivider()
-            SwitchRow(stringResource(R.string.carlink_settings_auto_usb), c.autoConnectUsb, actions::setAutoConnectUsb,
-                description = stringResource(R.string.carlink_settings_auto_usb_detail))
+            SwitchRow(stringResource(R.string.carlink_settings_auto_start), c.autoConnectUsb || c.autoConnectBluetooth, actions::setAutoStart,
+                description = stringResource(R.string.carlink_settings_auto_start_detail))
             GroupDivider()
             SwitchRow(stringResource(R.string.carlink_settings_start_boot), c.startOnBoot, actions::setStartOnBoot,
                 description = stringResource(R.string.carlink_settings_start_boot_detail))
@@ -126,11 +127,21 @@ private fun LazyListScope.connectionPage(ui: SettingsUi, actions: SettingsAction
                     com.carlink.core.settings.SameWifiNetworks.all(ui.unified).joinToString(", ") { it.ssid }.ifEmpty { stringResource(R.string.carlink_settings_not_set) },
                     { openSheet(SheetKey.of(EssentialSheet.SAME_WIFI)) }, description = stringResource(R.string.carlink_settings_same_wifi_detail))
             }
-            // Only where the probe found an external Bluetooth module: keep it across restarts (Home's chooser).
+            // Only where the probe found an external Bluetooth module: one chooser (Home's chip sets the same values).
             if (ui.stereoBluetoothExternal) {
                 GroupDivider()
-                SwitchRow(stringResource(R.string.carlink_settings_use_stereo_bt), c.useStereoBluetooth && !c.useAndroidBluetooth,
-                    actions::setUseStereoBluetooth, description = stringResource(R.string.carlink_settings_use_stereo_bt_detail))
+                val choice = when {
+                    c.useAndroidBluetooth -> com.carlink.core.settings.BluetoothChoice.SCREEN
+                    c.useStereoBluetooth -> com.carlink.core.settings.BluetoothChoice.MODULE
+                    else -> com.carlink.core.settings.BluetoothChoice.AUTOMATIC
+                }
+                SegmentedRow(stringResource(R.string.carlink_settings_bluetooth_choice), listOf(
+                    com.carlink.core.settings.BluetoothChoice.AUTOMATIC to stringResource(R.string.carlink_settings_bluetooth_choice_auto),
+                    com.carlink.core.settings.BluetoothChoice.SCREEN to stringResource(R.string.carlink_settings_bluetooth_choice_screen),
+                    com.carlink.core.settings.BluetoothChoice.MODULE to stringResource(R.string.carlink_settings_bluetooth_choice_module)),
+                    choice, actions::setBluetoothChoice,
+                    description = listOfNotNull(stringResource(R.string.carlink_settings_bluetooth_choice_detail),
+                        stringResource(R.string.carlink_settings_bluetooth_choice_fyt_note).takeIf { ui.stereoBluetoothFyt }).joinToString("\n"))
             }
         }
     }
@@ -185,7 +196,14 @@ private fun LazyListScope.displayPage(ui: SettingsUi, actions: SettingsActions, 
             ChoiceRow(stringResource(R.string.carlink_settings_picture), pictureLabel(u.picture), { openSheet(SheetKey.of(EssentialSheet.PICTURE)) },
                 description = stringResource(R.string.carlink_settings_picture_detail))
             GroupDivider()
-            // The settings power users change (resolution, 60 fps, HEVC, interface width), one tap away.
+            SegmentedRow(stringResource(R.string.carlink_settings_safe_picture), listOf(
+                SafePicture.OFF to stringResource(R.string.carlink_settings_safe_picture_off),
+                SafePicture.SAFE to stringResource(R.string.carlink_settings_safe_picture_safe),
+                SafePicture.SOFTWARE to stringResource(R.string.carlink_settings_safe_picture_software)),
+                u.safePicture, { level -> actions.update { it.copy(safePicture = level) } },
+                description = stringResource(R.string.carlink_settings_safe_picture_detail))
+            GroupDivider()
+            // Full screen, split-screen resizing, Android Auto density and CarLink's own size, one tap away.
             LinkRow(stringResource(R.string.carlink_settings_picture_more), openAdvanced, stringResource(R.string.carlink_settings_picture_more_detail))
         }
     }
@@ -215,12 +233,6 @@ private fun LazyListScope.displayPage(ui: SettingsUi, actions: SettingsActions, 
         SettingsGroup(stringResource(R.string.carlink_settings_group_size)) {
             ChoiceRow(stringResource(R.string.carlink_settings_interface_size), interfaceSizeLabel(u.interfaceSize),
                 { openSheet(SheetKey.of(EssentialSheet.INTERFACE_SIZE)) }, description = stringResource(R.string.carlink_settings_interface_size_detail))
-            GroupDivider()
-            SegmentedRow(stringResource(R.string.carlink_settings_carlink_size), carLinkScales.map { it to carLinkScaleLabel(it) },
-                nearestScale(d.interfaceScale), actions::setInterfaceScale, description = stringResource(R.string.carlink_settings_carlink_size_detail))
-            GroupDivider()
-            SegmentedRow(stringResource(R.string.carlink_settings_layout), UiProfileMode.entries.map { it to layoutLabel(it) },
-                d.uiProfileMode, actions::setUiProfileMode, description = stringResource(R.string.carlink_settings_layout_detail))
         }
     }
 }
@@ -229,9 +241,12 @@ private fun LazyListScope.soundPage(ui: SettingsUi, actions: SettingsActions, op
     val u = ui.unified
     item("sound") {
         SettingsGroup(stringResource(R.string.carlink_settings_group_sound)) {
+            // Three places the sound can go: CarLink's head unit, the car's Bluetooth, or (Android Auto) the phone itself.
             SegmentedRow(stringResource(R.string.carlink_settings_sound),
-                listOf(false to stringResource(R.string.carlink_settings_sound_carlink), true to stringResource(R.string.carlink_settings_sound_bluetooth_short)),
-                u.soundThroughCarBluetooth, { on -> actions.update { it.copy(soundThroughCarBluetooth = on) } },
+                listOf(0 to stringResource(R.string.carlink_settings_sound_carlink), 1 to stringResource(R.string.carlink_settings_sound_bluetooth_short),
+                    2 to stringResource(R.string.carlink_settings_sound_phone_short)),
+                if (u.soundOnPhone) 2 else if (u.soundThroughCarBluetooth) 1 else 0,
+                { path -> actions.update { it.copy(soundThroughCarBluetooth = path == 1, soundOnPhone = path == 2) } },
                 description = stringResource(R.string.carlink_settings_sound_detail))
             GroupDivider()
             SwitchRow(stringResource(R.string.carlink_settings_resume_music), u.resumeMusic,
@@ -266,15 +281,6 @@ private fun LazyListScope.carPage(ui: SettingsUi, actions: SettingsActions, open
     val u = ui.unified
     item("car") {
         SettingsGroup(stringResource(R.string.carlink_settings_group_car)) {
-            SegmentedRow(stringResource(R.string.carlink_settings_driving_side),
-                listOf(false to stringResource(R.string.carlink_settings_drive_left), true to stringResource(R.string.carlink_settings_drive_right)),
-                u.rightHandDrive, { right -> actions.update { it.copy(rightHandDrive = right) } },
-                description = stringResource(R.string.carlink_settings_driving_side_detail))
-            GroupDivider()
-            ChoiceRow(stringResource(R.string.carlink_settings_car_brand), carBrandLabel(ui.carBrand ?: ui.detectedBrand),
-                { openSheet(SheetKey.of(EssentialSheet.CAR_BRAND)) },
-                description = stringResource(R.string.carlink_settings_car_brand_detail) + "\n" + detectedCarLabel(ui.detectedBrand))
-            GroupDivider()
             val learned = u.wheelKeys.size
             ChoiceRow(stringResource(R.string.carlink_wheel_keys),
                 if (learned == 0) stringResource(R.string.carlink_settings_not_set)
@@ -305,8 +311,8 @@ private fun BatteryGroup(ui: SettingsUi, actions: SettingsActions, openSheet: (S
     val u = ui.unified
     val context = androidx.compose.ui.platform.LocalContext.current
     SettingsGroup(stringResource(R.string.carlink_settings_group_battery)) {
-        SwitchRow(stringResource(R.string.carlink_settings_share_battery), u.shareBattery,
-            { on -> actions.update { it.copy(shareBattery = on) } }, description = stringResource(R.string.carlink_settings_share_battery_detail))
+        SwitchRow(stringResource(R.string.carlink_settings_share_car_data), u.shareBattery,
+            { on -> actions.update { it.copy(shareCarData = on) } }, description = stringResource(R.string.carlink_settings_share_car_data_detail))
         if (u.shareBattery) {
             GroupDivider()
             var check by rememberSaveable { mutableStateOf<String?>(null) }
@@ -336,10 +342,6 @@ private fun BatteryGroup(ui: SettingsUi, actions: SettingsActions, openSheet: (S
                 com.carlink.core.ev.EvPlugs.entries.map { it to chargingPlugsLabel(it) }, u.chargingPlugs,
                 { plugs -> actions.update { it.copy(chargingPlugs = plugs) } }, description = stringResource(R.string.carlink_settings_charging_plugs_detail))
         }
-        GroupDivider()
-        SwitchRow(stringResource(R.string.carlink_settings_share_motion), u.shareMotion,
-            { on -> actions.update { it.copy(shareMotion = on) } },
-            description = stringResource(R.string.carlink_settings_share_motion_detail), icon = R.drawable.carlink_ic_location_on)
     }
 }
 
@@ -372,15 +374,8 @@ private fun chargingPlugsLabel(plugs: com.carlink.core.ev.EvPlugs): String = str
 })
 
 private fun LazyListScope.generalPage(ui: SettingsUi, actions: SettingsActions, openSheet: (String) -> Unit) {
-    val d = ui.display
     item("carlink") {
         SettingsGroup(stringResource(R.string.carlink_settings_group_carlink)) {
-            SegmentedRow(stringResource(R.string.carlink_settings_rendering), RenderingMode.entries.map { it to renderingLabel(it) },
-                d.renderingMode, actions::setRenderingMode,
-                description = if (d.renderingMode == RenderingMode.AUTO) stringResource(
-                    if (d.autoLite) R.string.carlink_settings_rendering_auto_detail_lite else R.string.carlink_settings_rendering_auto_detail_full)
-                else stringResource(R.string.carlink_settings_rendering_detail))
-            GroupDivider()
             SwitchRow(stringResource(R.string.carlink_settings_floating_switcher), ui.connection.floatingSwitcher,
                 actions::setFloatingSwitcher, description = stringResource(R.string.carlink_settings_floating_switcher_detail))
             if (ui.connection.floatingSwitcher && !ui.overlayAllowed) {
@@ -433,21 +428,21 @@ internal fun LazyListScope.advancedPage(category: SettingsCategory, engine: Engi
         val rootShown = SettingsVisibility.rootMode(c.rootMode, ui.rootAvailable)
         val hotspotShown = SettingsVisibility.carHotspotSwitch(method)
         val aaShown = SettingsVisibility.androidAutoOnScreen(c.androidAutoInstalled, c.androidAutoCanRunCar)
-        val wiredShown = method == ConnectionMethod.SAME_WIFI
-        if (rootShown || hotspotShown || aaShown || wiredShown || ui.stereoBluetoothExternal) item("advanced-carlink") {
+        val wiredShown = SettingsVisibility.wiredSameWifi(method, ui.ethernetPresent, u.sameWifiWired)
+        item("advanced-carlink") {
             val rows = buildList<@Composable () -> Unit> {
                 // #87: Automatic never picks Same Wi-Fi, so only the explicit choice shows the cable option.
                 if (wiredShown) add {
                     SwitchRow(stringResource(R.string.carlink_settings_same_wifi_wired), u.sameWifiWired,
                         { on -> actions.update { it.copy(sameWifiWired = on) } }, description = stringResource(R.string.carlink_settings_same_wifi_wired_detail))
                 }
-                if (ui.stereoBluetoothExternal) add {
-                    // #132: Home's "this screen's Bluetooth" overrides this switch (DeviceEnvironment.effective); say so under it.
-                    val detail = listOfNotNull(stringResource(R.string.carlink_settings_external_bt_overridden).takeIf { c.useAndroidBluetooth },
-                        stringResource(R.string.carlink_settings_external_bt_detail),
-                        stringResource(R.string.carlink_settings_external_bt_fyt_note).takeIf { ui.stereoBluetoothFyt }).joinToString("\n")
-                    SwitchRow(stringResource(R.string.carlink_settings_external_bt), c.wirelessOnExternalBluetooth, actions::setWirelessOnExternalBluetooth,
-                        description = detail)
+                add {
+                    SegmentedRow(stringResource(R.string.carlink_settings_wifi_direct_band), listOf(
+                        WifiDirectBand.AUTOMATIC to stringResource(R.string.carlink_settings_wifi_direct_band_auto),
+                        WifiDirectBand.GHZ_5 to stringResource(R.string.carlink_settings_wifi_direct_band_5),
+                        WifiDirectBand.GHZ_2_4 to stringResource(R.string.carlink_settings_wifi_direct_band_24)),
+                        u.wifiDirectBand, { band -> actions.update { it.copy(wifiDirectBand = band) } },
+                        description = stringResource(R.string.carlink_settings_wifi_direct_band_detail))
                 }
                 if (hotspotShown) add {
                     SwitchRow(stringResource(R.string.carlink_settings_auto_hotspot), c.autoCarHotspot, actions::setAutoCarHotspot,
@@ -465,16 +460,12 @@ internal fun LazyListScope.advancedPage(category: SettingsCategory, engine: Engi
             SettingsGroup(stringResource(R.string.carlink_settings_group_this_stereo)) { Rows(rows) }
         }
     }
+    carLinkAdvanced(page, ui, actions, openSheet)
     if (engine == null) return
     val rows = engineRows(page, Tier.ADVANCED).firstOrNull { it.first == engine }?.second.orEmpty()
     item("advanced-$engine") {
         val all = buildList<@Composable () -> Unit> {
             if (page == SettingsCategory.SOUND && engine == Engine.CARPLAY) {
-                add {
-                    SegmentedRow(stringResource(R.string.carlink_settings_audio_delay), AudioDelay.entries.map { it to audioDelayLabel(it) },
-                        u.audioDelay, { delay -> actions.update { it.copy(audioDelay = delay) } },
-                        description = stringResource(R.string.carlink_settings_audio_delay_detail))
-                }
                 add {
                     SegmentedRow(stringResource(R.string.carlink_settings_call_stream),
                         listOf(false to stringResource(R.string.carlink_settings_call_stream_phone), true to stringResource(R.string.carlink_settings_call_stream_media)),
@@ -515,7 +506,7 @@ private fun Rows(rows: List<@Composable () -> Unit>) = rows.forEachIndexed { ind
 }
 
 /** Engine choices short enough to show in full as a segmented control (the audit's list). */
-internal val SEGMENTED_IDS = setOf("cp_fps", "aa_fps", "cp_dock", "aa_codec", "aa_playback_focus", "cp_usb_charging", "cp_fingers")
+internal val SEGMENTED_IDS = setOf("cp_usb_charging", "cp_fingers")
 
 @Composable
 internal fun EngineSettingRow(setting: AdvancedSetting, values: Map<String, String>?, actions: SettingsActions, openSheet: (String) -> Unit) {
@@ -544,7 +535,11 @@ internal object SettingsVisibility {
     fun sameWifiDetails(method: ConnectionMethod) = method == ConnectionMethod.SAME_WIFI
 
     /** "Switch the car hotspot on" (#36): only for the methods that use the hotspot. */
-    fun carHotspotSwitch(method: ConnectionMethod) = hotspotDetails(method)
+    fun carHotspotSwitch(method: ConnectionMethod) = method == ConnectionMethod.CAR_HOTSPOT
+
+    /** "Same Wi-Fi over cable" (#87): when Same Wi-Fi is the method and Ethernet is up, or while it is on (so it can be turned off). */
+    fun wiredSameWifi(method: ConnectionMethod, ethernetPresent: Boolean, on: Boolean) =
+        method == ConnectionMethod.SAME_WIFI && (ethernetPresent || on)
 
     /** Root mode: where an `su` binary exists, or while it is on (so it can be turned off). */
     fun rootMode(on: Boolean, suPresent: Boolean) = on || suPresent
@@ -580,4 +575,63 @@ internal fun layoutIcon(mode: UiProfileMode): Int = when (mode) {
     UiProfileMode.AUTO -> R.drawable.carlink_ic_devices
     UiProfileMode.CAR -> R.drawable.carlink_ic_directions_car
     UiProfileMode.HANDHELD -> R.drawable.carlink_ic_tablet_android
+}
+
+/** CarLink's own Advanced rows of a page, shown whatever engine tab is open (they apply to both engines). */
+private fun LazyListScope.carLinkAdvanced(page: SettingsCategory, ui: SettingsUi, actions: SettingsActions, openSheet: (String) -> Unit) {
+    val u = ui.unified
+    val d = ui.display
+    when (page) {
+        SettingsCategory.DISPLAY -> item("advanced-carlink-display") {
+            SettingsGroup(stringResource(R.string.carlink_settings_group_advanced_carlink)) {
+                SegmentedRow(stringResource(R.string.carlink_settings_carlink_size), carLinkScales.map { it to carLinkScaleLabel(it) },
+                    nearestScale(d.interfaceScale), actions::setInterfaceScale, description = stringResource(R.string.carlink_settings_carlink_size_detail))
+                GroupDivider()
+                SegmentedRow(stringResource(R.string.carlink_settings_layout), UiProfileMode.entries.map { it to layoutLabel(it) },
+                    d.uiProfileMode, actions::setUiProfileMode, description = stringResource(R.string.carlink_settings_layout_detail))
+            }
+        }
+        SettingsCategory.SOUND -> item("advanced-carlink-sound") {
+            SettingsGroup(stringResource(R.string.carlink_settings_group_advanced_carlink)) {
+                SegmentedRow(stringResource(R.string.carlink_settings_audio_delay), AudioDelay.entries.map { it to audioDelayLabel(it) },
+                    u.audioDelay, { delay -> actions.update { it.copy(audioDelay = delay) } },
+                    description = stringResource(R.string.carlink_settings_audio_delay_detail))
+                GroupDivider()
+                SegmentedRow(stringResource(R.string.carlink_settings_audio_focus), listOf(
+                    AudioFocusMode.AUTOMATIC to stringResource(R.string.carlink_settings_audio_focus_auto),
+                    AudioFocusMode.PHONE to stringResource(R.string.carlink_settings_audio_focus_phone),
+                    AudioFocusMode.CAR to stringResource(R.string.carlink_settings_audio_focus_car)),
+                    u.audioFocus, { mode -> actions.update { it.copy(audioFocus = mode) } },
+                    description = stringResource(R.string.carlink_settings_audio_focus_detail))
+                GroupDivider()
+                SwitchRow(stringResource(R.string.carlink_settings_voice_processing), u.voiceProcessing,
+                    { on -> actions.update { it.copy(voiceProcessing = on) } }, description = stringResource(R.string.carlink_settings_voice_processing_detail))
+            }
+        }
+        SettingsCategory.CAR -> item("advanced-carlink-car") {
+            SettingsGroup(stringResource(R.string.carlink_settings_group_advanced_carlink)) {
+                SegmentedRow(stringResource(R.string.carlink_settings_driving_side),
+                    listOf(false to stringResource(R.string.carlink_settings_drive_left), true to stringResource(R.string.carlink_settings_drive_right)),
+                    u.rightHandDrive, { right -> actions.update { it.copy(rightHandDrive = right) } },
+                    description = stringResource(R.string.carlink_settings_driving_side_detail))
+                // A detected car needs no choice (BYD's DiLink says what it is); only an unknown stereo asks.
+                if (ui.detectedBrand == null) {
+                    GroupDivider()
+                    ChoiceRow(stringResource(R.string.carlink_settings_car_brand), carBrandLabel(ui.carBrand),
+                        { openSheet(SheetKey.of(EssentialSheet.CAR_BRAND)) },
+                        description = stringResource(R.string.carlink_settings_car_brand_detail) + "\n" + detectedCarLabel(ui.detectedBrand))
+                }
+            }
+        }
+        SettingsCategory.GENERAL -> item("advanced-carlink-general") {
+            SettingsGroup(stringResource(R.string.carlink_settings_group_advanced_carlink)) {
+                SegmentedRow(stringResource(R.string.carlink_settings_rendering), RenderingMode.entries.map { it to renderingLabel(it) },
+                    d.renderingMode, actions::setRenderingMode,
+                    description = if (d.renderingMode == RenderingMode.AUTO) stringResource(
+                        if (d.autoLite) R.string.carlink_settings_rendering_auto_detail_lite else R.string.carlink_settings_rendering_auto_detail_full)
+                    else stringResource(R.string.carlink_settings_rendering_detail))
+            }
+        }
+        else -> Unit
+    }
 }

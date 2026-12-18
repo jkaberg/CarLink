@@ -48,7 +48,7 @@ fun settingsPreviewUi(
         showAdvanced = showAdvanced,
         labUnlocked = lab,
         wheelKeys = wheelKeys,
-        shareBattery = shareBattery,
+        shareCarData = shareBattery,
         evModel = if (shareBattery) com.carlink.core.ev.EvCarModel.SEAL_82 else com.carlink.core.ev.EvCarModel.AUTOMATIC,
     ),
     connection = ConnectionPrefs(autoConnectUsb = true, autoConnectBluetooth = true, startOnBoot = false, autoConnectPaused = paused),

@@ -2,6 +2,9 @@ package com.carlink.core.connection
 
 import android.content.Context
 import com.carlink.core.settings.AudioDelay
+import com.carlink.core.settings.AudioFocusMode
+import com.carlink.core.settings.SafePicture
+import com.carlink.core.settings.WifiDirectBand
 import com.carlink.core.settings.AudioLevels
 import com.carlink.core.settings.DayNight
 import com.carlink.core.settings.InterfaceSize
@@ -40,6 +43,17 @@ data class CarPlayEngineSettings(
     /** DiPlay's Direct video output; true only when Automatic picture found slow hardware ([PicturePolicy]). */
     val directVideoOutput: Boolean? = null,
     val widthPhysicalMm: Int?,
+    /** DiPlay's software HEVC decoder: never on from CarLink (Safe picture turns HEVC off), so an old switch cannot linger. */
+    val hevcSoftwareDecoder: Boolean = false,
+    /** Call echo cancellation and the clearer-voice filter together (Voice processing). */
+    val voiceProcessing: Boolean = false,
+    /** DiPlay takes audio focus (Audio focus: Phone leads). */
+    val audioFocus: Boolean = false,
+    /**
+     * DiPlay's preferred Wi-Fi Direct channel from the band: 0 Automatic, -5 Automatic 5 GHz, -2 Automatic 2.4 GHz.
+     * A channel pinned in Lab (above 0) is left alone by [CarPlaySettingsPolicy.apply].
+     */
+    val wifiP2pChannel: Int = 0,
     /** DiPlay's night-mode key: system, day, night or schedule. */
     val nightModeKey: String,
     val nightStartMinute: Int,
@@ -191,13 +205,17 @@ object CarPlaySettingsPolicy {
     ): CarPlayEngineSettings {
         // Picture and size: v1's settings mapping (verified correct, F17); Automatic follows the
         // device's decoder ([PicturePolicy]: DiPlay's own 100 % / 30 fps unless the decoder needs less).
-        val (scale, fps) = when (settings.picture) {
+        val chosen = when (settings.picture) {
             Picture.AUTOMATIC -> picture.carPlayScalePercent to picture.carPlayFps
             Picture.BEST -> 100 to 60
             Picture.BALANCED -> 100 to 30
             Picture.LIGHT -> 75 to 30
             Picture.CUSTOM -> null to null
         }
+        // Safe picture: H.264 at 30 fps, no more than the full panel, drawn straight to the screen (DiPlay's H.264
+        // decoding is the system's; its software switch is HEVC only, so Software decoder adds nothing here).
+        val safe = settings.safePicture != SafePicture.OFF
+        val (scale, fps) = if (safe) (chosen.first ?: 100).coerceAtMost(100) to 30 else chosen
         val widthMm = widthMm(settings.interfaceSize)
         val byd = profile == VehicleProfile.BYD_DILINK
         return CarPlayEngineSettings(
@@ -209,9 +227,17 @@ object CarPlaySettingsPolicy {
             },
             displayScalePercent = scale,
             fps = fps,
-            hevc = if (settings.picture == Picture.AUTOMATIC) picture.carPlayHevc else null,
-            directVideoOutput = if (settings.picture == Picture.AUTOMATIC) picture.carPlayDirectVideo else null,
+            hevc = if (safe) false else if (settings.picture == Picture.AUTOMATIC) picture.carPlayHevc else null,
+            // Written every session (no row edits it any more): off unless the policy or Safe picture asks for it.
+            directVideoOutput = if (safe) true else (if (settings.picture == Picture.AUTOMATIC) picture.carPlayDirectVideo else null) ?: false,
             widthPhysicalMm = widthMm,
+            voiceProcessing = settings.voiceProcessing,
+            audioFocus = settings.audioFocus == AudioFocusMode.PHONE,
+            wifiP2pChannel = when (settings.wifiDirectBand) {
+                WifiDirectBand.AUTOMATIC -> 0
+                WifiDirectBand.GHZ_5 -> -5
+                WifiDirectBand.GHZ_2_4 -> -2
+            },
             nightModeKey = when (settings.dayNight) {
                 DayNight.AUTOMATIC -> "system"
                 DayNight.DAY -> "day"
@@ -295,6 +321,23 @@ object CarPlaySettingsPolicy {
         values.fps?.let { AirPlayPersistence.saveFps(context, it) }
         values.hevc?.let { AirPlayPersistence.saveHevcEnabled(context, it) }
         values.directVideoOutput?.let { AirPlayPersistence.saveDirectVideoOutput(context, it) }
+        // Only written when it differs: several of DiPlay's setters commit synchronously (the session start is a hot path).
+        if (AirPlayPersistence.loadHevcSoftwareDecoderEnabled(context) != values.hevcSoftwareDecoder) {
+            AirPlayPersistence.saveHevcSoftwareDecoderEnabled(context, values.hevcSoftwareDecoder)
+        }
+        if (AirPlayPersistence.loadCallEchoCancellation(context) != values.voiceProcessing) {
+            AirPlayPersistence.saveCallEchoCancellation(context, values.voiceProcessing)
+        }
+        if (AirPlayPersistence.loadCallVoiceFilter(context) != values.voiceProcessing) {
+            AirPlayPersistence.saveCallVoiceFilter(context, values.voiceProcessing)
+        }
+        if (AirPlayPersistence.loadAudioFocusEnabled(context) != values.audioFocus) {
+            AirPlayPersistence.saveAudioFocusEnabled(context, values.audioFocus)
+        }
+        AirPlayPersistence.loadWifiP2pPreferredChannel(context).let { stored ->
+            // A channel pinned in Lab (1 and up) wins; the band replaces Automatic and the old band choices.
+            if (stored <= 0 && stored != values.wifiP2pChannel) AirPlayPersistence.saveWifiP2pPreferredChannel(context, values.wifiP2pChannel)
+        }
         values.widthPhysicalMm?.let { AirPlayPersistence.saveWidthPhysicalMm(context, it) }
         AirPlayPersistence.saveCarPlayNightMode(context, CarPlayNightMode.fromKey(values.nightModeKey))
         AirPlayPersistence.saveAppAppearance(context, AppAppearance.fromKey(values.appearanceKey))
@@ -332,6 +375,13 @@ object CarPlaySettingsPolicy {
         CarPlayHostIntegration.liveSizeWidthsMm = liveWidthsMm(AirPlayPersistence.loadWidthPhysicalMm(context))
         // The session's performance experiments (decided once per connection request, docs/perf/LEDGER.md).
         CarPlayHostIntegration.experiments = com.carlink.core.perf.Perf.experiments?.current?.onKeys() ?: emptySet()
+        // Behaviours that were switches and are experiments now: written from the decision, never left from an old switch.
+        val experiments = CarPlayHostIntegration.experiments
+        val smooth = experiments.contains(com.carlink.core.perf.Perf.CP_SMOOTH_VIDEO)
+        val buffered = experiments.contains(com.carlink.core.perf.Perf.CP_BUFFERED_MUSIC)
+        if (diPlayPrefs.getBoolean("smooth_video", false) != smooth || diPlayPrefs.getBoolean("main_buffered_audio", false) != buffered) {
+            diPlayPrefs.edit().putBoolean("smooth_video", smooth).putBoolean("main_buffered_audio", buffered).apply()
+        }
         CarPlayHostIntegration.audioLatencyMicros =
             if (CarPlayHostIntegration.experiments.contains(com.carlink.core.perf.Perf.CP_AUDIO_LATENCY))
                 com.carlink.core.perf.PerfAudioLatency.estimate(com.carlink.core.perf.Perf.facts(context)) else null

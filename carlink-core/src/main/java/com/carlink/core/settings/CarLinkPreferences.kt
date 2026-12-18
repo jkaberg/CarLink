@@ -2,6 +2,9 @@ package com.carlink.core.settings
 
 import android.content.Context
 
+/** Which Bluetooth carries wireless projection on a stereo whose Bluetooth is a separate module (Settings › Connection). */
+enum class BluetoothChoice { AUTOMATIC, SCREEN, MODULE }
+
 /**
  * How and when phones connect. Engine settings stay in each engine; a host's own screen
  * preferences (CarLink's are `ui.UiPreferences`) live in the host.
@@ -69,6 +72,22 @@ class CarLinkPreferences(context: Context) {
     var wirelessOnExternalBluetooth: Boolean
         get() = prefs.getBoolean(KEY_WIRELESS_EXTERNAL_BT, true)
         set(value) = prefs.edit().putBoolean(KEY_WIRELESS_EXTERNAL_BT, value).apply()
+
+    /**
+     * The three Bluetooth switches as one choice: this screen's own Bluetooth ([useAndroidBluetooth]), the stereo's module
+     * ([useStereoBluetooth]), or CarLink's own judgement (neither). Setting it keeps "wireless through the module" on.
+     */
+    var bluetoothChoice: BluetoothChoice
+        get() = when {
+            useAndroidBluetooth -> BluetoothChoice.SCREEN
+            useStereoBluetooth -> BluetoothChoice.MODULE
+            else -> BluetoothChoice.AUTOMATIC
+        }
+        set(value) {
+            useAndroidBluetooth = value == BluetoothChoice.SCREEN
+            useStereoBluetooth = value == BluetoothChoice.MODULE
+            wirelessOnExternalBluetooth = true
+        }
 
     /**
      * Set when the driver cancels or disconnects; cleared when they connect again, and on its own

@@ -3,15 +3,22 @@ package com.carlink.core.connection.aa
 import android.content.Context
 import android.os.Bundle
 import com.andrerinas.openheadunit.connection.ExternalBtTransportPolicy
+import com.carlink.core.connection.AaResolution
 import com.carlink.core.connection.CarPlaySettingsPolicy
 import com.carlink.core.connection.PictureChoice
 import com.carlink.core.connection.PicturePolicy
 import com.carlink.core.core.Transport
 import com.carlink.core.engine.AndroidAutoSettings
 import com.carlink.core.settings.AudioLevels
+import com.andrerinas.openheadunit.connection.QuickReconnectPolicy
+import com.carlink.core.perf.Perf
+import com.carlink.core.settings.AudioDelay
+import com.carlink.core.settings.AudioFocusMode
 import com.carlink.core.settings.DayNight
+import com.carlink.core.settings.WifiDirectBand
 import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.Picture
+import com.carlink.core.settings.SafePicture
 import com.carlink.core.settings.UnifiedSettings
 import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.settings.WheelAction
@@ -166,6 +173,34 @@ object AaSessionSettings {
             // always written, so no session inherits the last one's.
             put(PERF_ON_KEY, perf?.decisions?.filter { it.on }?.map { it.key }?.toSet() ?: emptySet<String>())
             put(PERF_TOKEN_KEY, perf?.let { "session=${it.number} ${it.token()}" } ?: "session=0 exp=none")
+            // Behaviours that were switches and are experiments now (docs/perf/LEDGER.md): written from this
+            // session's decision, so no old switch value lingers. Quick reconnect needs a wireless session.
+            put(QuickReconnectPolicy.HOST_KEY, transport == Transport.WIRELESS && perf?.isOn(Perf.AA_QUICK_RECONNECT) == true)
+            put("debug-video-low-latency", perf?.isOn(Perf.AA_LOW_LATENCY_DECODER) == true)
+            // The old "AAC audio" Lab switch; the aa-aac-media-audio experiment decides alone now.
+            put("use-aac-audio", false)
+            // Voice processing: the microphone effects of Android Auto's own mic (one switch with CarPlay's call filters).
+            put("mic-echo-canceler", settings.voiceProcessing)
+            put("mic-noise-suppressor", settings.voiceProcessing)
+            put("mic-auto-gain-control", settings.voiceProcessing)
+            // Audio focus: Phone leads keeps the phone's audio on top (static focus, others always paused), Car leads
+            // never pauses the car's own audio, Automatic is DiAuto's own rule (PlaybackFocusPolicy).
+            put("static-audio-focus", settings.audioFocus == AudioFocusMode.PHONE)
+            put("playback-focus-mode", when (settings.audioFocus) {
+                AudioFocusMode.AUTOMATIC -> 0
+                AudioFocusMode.PHONE -> 1
+                AudioFocusMode.CAR -> 2
+            })
+            // Audio delay on Android Auto too (issue #86): Low 2x buffer and a 10-chunk queue, Normal DiAuto's 8x and 50,
+            // High 8x and an unbounded queue.
+            put("audio-latency-multiplier", if (settings.audioDelay == AudioDelay.LOW) 2 else 8)
+            put("audio-queue-capacity", when (settings.audioDelay) {
+                AudioDelay.LOW -> 10
+                AudioDelay.NORMAL -> 50
+                AudioDelay.HIGH -> 0
+            })
+            put("enable-audio-sink", !settings.soundOnPhone)
+            put("debug-force-p2p-band-24", settings.wifiDirectBand == WifiDirectBand.GHZ_2_4)
             put(MIC_GAIN_KEY, settings.micGainDb)
             put(RESUME_MUSIC_KEY, settings.resumeMusic)
             // The engine's Bluetooth route for mode 3 (design/EXTERNAL_BLUETOOTH.md). A wireless
@@ -232,6 +267,12 @@ object AaSessionSettings {
     }
 
     private fun MutableMap<String, Any>.putPicture(settings: UnifiedSettings, panelDensityDpi: Int, picture: PictureChoice) {
+        // Decoder and codec keys are always written: no row edits them any more, so nothing may linger from an old choice.
+        put("video-codec", "Auto")
+        // DiAuto's own default for this model (SurfaceView on a DiLink 5.1, else TextureView).
+        put("view-mode", com.andrerinas.openheadunit.view.ProjectionRendererPolicy.resolve(null, android.os.Build.MODEL.orEmpty()))
+        put("force-software-decoding", false)
+        put("software-video-decoder", 1)
         when (settings.picture) {
             // The device's decoder decides ([PicturePolicy]): DiAuto's own Automatic at 60 fps unless it needs less.
             Picture.AUTOMATIC -> {
@@ -243,13 +284,29 @@ object AaSessionSettings {
             Picture.BEST -> { put("resolutionId", 3); put("fps-limit", 60) }
             Picture.BALANCED -> { put("resolutionId", 2); put("fps-limit", 30) }
             Picture.LIGHT -> { put("resolutionId", 1); put("fps-limit", 30) }
-            Picture.CUSTOM -> Unit // Advanced owns the exact values.
+            Picture.CUSTOM -> Unit
         }
+        if (settings.safePicture != SafePicture.OFF) putSafePicture(settings.safePicture)
         // Small and Large scale the Automatic density, which already fits this screen: scaling the
         // panel's own density made Large 2.4x Medium on a 320 dpi tablet whose Automatic is 160.
         put(SIZE_PERCENT_KEY, if (settings.interfaceSize == InterfaceSize.CUSTOM) settings.customSizePercent
             else sizePercent(settings.interfaceSize))
         if (settings.interfaceSize != InterfaceSize.CUSTOM) put("dpi-pixel-density", 0)
+    }
+
+    /**
+     * Safe picture: H.264 at 30 fps, 720p at most, SurfaceView, the video chip; [SafePicture.SOFTWARE] adds DiAuto's
+     * FFmpeg decoder (the fix for #26's green screen on a unit whose chip decodes wrongly).
+     */
+    private fun MutableMap<String, Any>.putSafePicture(level: SafePicture) {
+        put("video-codec", PicturePolicy.H264)
+        put("fps-limit", 30)
+        put("resolutionId", if (this["resolutionId"] == AaResolution.P480.id) AaResolution.P480.id else AaResolution.P720.id)
+        put("view-mode", 0)
+        if (level == SafePicture.SOFTWARE) {
+            put("force-software-decoding", true)
+            put("software-video-decoder", 1)
+        }
     }
 
     /** Interface size as a percentage of the Automatic density (Custom: Advanced owns the DPI). */

@@ -178,6 +178,7 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
             override fun setFloatingSwitcher(on: Boolean) = vm.setFloatingSwitcher(on)
             override fun setWirelessOnExternalBluetooth(on: Boolean) = vm.setWirelessOnExternalBluetooth(on)
             override fun setUseStereoBluetooth(on: Boolean) = vm.setUseStereoBluetooth(on)
+            override fun setBluetoothChoice(choice: com.carlink.core.settings.BluetoothChoice) = vm.setBluetoothChoice(choice)
             override fun setRootMode(on: Boolean) = vm.setRootMode(on)
             override fun setAutoCarHotspot(on: Boolean) = vm.setAutoCarHotspot(on)
             override fun setAndroidAutoOnScreen(on: Boolean) = vm.setAndroidAutoOnScreen(on)
@@ -219,7 +220,12 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
         }
     }
 
+    // One look at the network list when Settings opens, off the main thread (never while drawing).
+    val ethernetPresent by androidx.compose.runtime.produceState(false) {
+        value = withContext(Dispatchers.IO) { com.carlink.core.connection.WiredNetwork.interfaceName(context) != null }
+    }
     val ui = SettingsUi(
+        ethernetPresent = ethernetPresent,
         unified = unified, connection = connection, display = display,
         joinedWifi = network?.joinedSsid,
         // The BYD-only rows follow the car brand the driver chose (or the detected one).

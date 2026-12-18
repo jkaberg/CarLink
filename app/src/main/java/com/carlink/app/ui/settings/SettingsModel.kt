@@ -66,6 +66,8 @@ data class SettingsUi(
     val rootAvailable: Boolean = false,
     /** Enabled vendor projection apps that take the phone first (ZLink, FYT's Car Link), by name. */
     val otherProjectionApps: List<String> = emptyList(),
+    /** An Ethernet network with an address is up (read off the main thread when Settings opens): "Same Wi-Fi over cable" is offered. */
+    val ethernetPresent: Boolean = false,
 )
 
 /** What Settings can change; the ViewModel implements it, previews fake it. */
@@ -75,6 +77,10 @@ interface SettingsActions {
     /** Share battery's check: ADB approval (the car may ask) and one battery reading; [done] on the main thread. */
     fun checkCarBattery(done: (com.shilapi.xcertplay.hud.BydAdbAccess.Status?) -> Unit) {}
     fun setAutoConnectBluetooth(on: Boolean) {}
+    /** "Start when a phone connects": the cable and Bluetooth start switches together. */
+    fun setAutoStart(on: Boolean) { setAutoConnectUsb(on); setAutoConnectBluetooth(on) }
+    /** The Bluetooth chooser (a stereo whose Bluetooth is a separate module). */
+    fun setBluetoothChoice(choice: com.carlink.core.settings.BluetoothChoice) {}
     fun setAutoConnectUsb(on: Boolean) {}
     fun setStartOnBoot(on: Boolean) {}
     fun setFloatingSwitcher(on: Boolean) {}

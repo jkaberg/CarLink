@@ -48,6 +48,11 @@ class CarLinkApplication : App() {
         } else {
             // Performance experiments and the device facts for the Diagnostics export (docs/perf/).
             com.carlink.core.perf.Perf.install(this, BuildConfig.FIELD_BUILD, BuildConfig.VERSION_CODE)
+            // Old values of removed settings, and a quiet look at whether the car approved ADB (once, off the main thread).
+            Thread({
+                com.carlink.core.settings.SettingsMigration.runMain(this)
+                com.carlink.core.settings.CarDataSharing.probe(this)
+            }, "carlink-settings-migration").start()
             // Settings > Display > Screen type reaches detection before any session (CarPlay's turning canvas).
             com.carlink.app.ui.applyScreenType(com.carlink.app.ui.UiPreferences(this).uiProfileMode)
             // The floating switcher over CarPlay / Android Auto (and the USB switch prompt).

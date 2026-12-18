@@ -378,11 +378,6 @@ private fun settingsEntries(): List<GalleryEntry> = listOf(
         SettingsContent(settingsPreviewUi().let { it.copy(unified = it.unified.copy(navigationLevelDb = 9)) }, SettingsPreviewActions,
             onBack = {}, startCategory = SettingsCategory.SOUND, initialSheet = SheetKey.of(EssentialSheet.LEVELS))
     },
-    GalleryEntry("settings", "sheet-aa-audio-buffer", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.SOUND, initialAdvanced = Engine.ANDROID_AUTO,
-            initialSheet = SheetKey.of(AdvancedSettings.all.first { it.id == "aa_audio_buffer" }))
-    },
     GalleryEntry("settings", "general") {
         SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.GENERAL)
     },
@@ -481,13 +476,7 @@ private fun settingsEntries(): List<GalleryEntry> = listOf(
     GalleryEntry("settings", "sheet-advanced-choice", opensWindow = true) {
         SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {},
             startCategory = SettingsCategory.DISPLAY, initialAdvanced = Engine.ANDROID_AUTO,
-            initialSheet = SheetKey.of(AdvancedSettings.all.first { it.id == "aa_resolution" }))
-    },
-    // #83: 10 mm steps between the CarPlay size presets.
-    GalleryEntry("settings", "sheet-carplay-width", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.DISPLAY, initialAdvanced = Engine.CARPLAY,
-            initialSheet = SheetKey.of(AdvancedSettings.all.first { it.id == "cp_width" }))
+            initialSheet = SheetKey.of(AdvancedSettings.all.first { it.id == "aa_dpi" }))
     },
 )
 

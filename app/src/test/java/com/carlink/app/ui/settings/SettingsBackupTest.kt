@@ -4,6 +4,10 @@ import android.app.Application
 import com.carlink.app.ui.UiPreferences
 import com.carlink.app.ui.theme.ThemeMode
 import com.carlink.core.settings.AdvancedSettings
+import com.carlink.core.settings.AudioDelay
+import com.carlink.core.settings.AudioFocusMode
+import com.carlink.core.settings.SafePicture
+import com.carlink.core.settings.WifiDirectBand
 import com.carlink.core.settings.CarBrand
 import com.carlink.core.settings.CarLinkPreferences
 import com.carlink.core.settings.Control
@@ -33,6 +37,10 @@ class SettingsBackupTest {
         carHotspot = WifiDetails("Car", "hotspot-pass"), homeWifi = WifiDetails("Home", "home-pass"),
         interfaceSize = InterfaceSize.LARGE, dayNight = DayNight.SCHEDULE, nightStartMinute = 20 * 60, rightHandDrive = true,
         sendCarLocation = false, showAdvanced = true, wheelKeys = mapOf(WheelAction.VOICE to 231),
+        // Values that earlier backups left out, and the settings that replaced removed rows.
+        audioDelay = AudioDelay.HIGH, mediaLevelDb = -6, navigationLevelDb = 9, callLevelDb = 3, micGainDb = 6, resumeMusic = true,
+        callAudioAsMedia = true, customSizePercent = 140, shareCarData = true, safePicture = SafePicture.SOFTWARE, voiceProcessing = true,
+        audioFocus = AudioFocusMode.PHONE, wifiDirectBand = WifiDirectBand.GHZ_2_4, soundOnPhone = true,
     )
 
     private fun setUp() {
@@ -92,7 +100,6 @@ class SettingsBackupTest {
             """{"format":"carlink-settings","version":1,"settings":{"carlink":{"interface_scale":9.0}}}""",
             """{"format":"carlink-settings","version":1,"settings":{"carlink":{"start_on_boot":"yes"}}}""",
             """{"format":"carlink-settings","version":1,"carBrand":"DELOREAN"}""",
-            """{"format":"carlink-settings","version":1,"advanced":{"no-such-setting":"1"}}""",
         ).forEach { text ->
             try {
                 SettingsBackup.parse(text)
@@ -101,5 +108,20 @@ class SettingsBackupTest {
                 assertTrue(expected.message!!.isNotBlank())
             }
         }
+    }
+
+    @Test fun aBackupWithRemovedRowsStillRestoresAndTheirValuesMoveOver() {
+        val text = """{"format":"carlink-settings","version":1,"advanced":{"aa_sw_decode":"true","cp_echo":"true","aa_playback_focus":"2",""" +
+            """"aa_p2p_24":"true","aa_sink":"false","cp_hevc":"true","never-existed":"x"}}"""
+        val backup = SettingsBackup.parse(text)
+        assertTrue(backup.advanced.isEmpty())
+        assertEquals(setOf("aa_sw_decode", "cp_echo", "aa_playback_focus", "aa_p2p_24", "aa_sink", "cp_hevc"), backup.legacy.keys)
+        com.carlink.core.settings.SettingsMigration.fromLegacy(app, backup.legacy)
+        val s = UnifiedSettingsStore(app).load()
+        assertEquals(SafePicture.SOFTWARE, s.safePicture)
+        assertTrue(s.voiceProcessing)
+        assertEquals(AudioFocusMode.CAR, s.audioFocus)
+        assertEquals(WifiDirectBand.GHZ_2_4, s.wifiDirectBand)
+        assertTrue(s.soundOnPhone)
     }
 }

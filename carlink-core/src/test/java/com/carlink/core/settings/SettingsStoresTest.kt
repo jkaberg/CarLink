@@ -54,7 +54,12 @@ class SettingsStoresTest {
     @Test fun everyEnumValueRoundTrips() {
         val store = UnifiedSettingsStore(app)
         ConnectionMethod.entries.forEach { store.save(UnifiedSettings(connectionMethod = it)); assertEquals(it, store.load().connectionMethod) }
-        Picture.entries.forEach { store.save(UnifiedSettings(picture = it)); assertEquals(it, store.load().picture) }
+        // Custom meant "an Advanced row set exact values"; those rows are gone, so it loads as Automatic.
+        Picture.entries.forEach { store.save(UnifiedSettings(picture = it))
+            assertEquals(if (it == Picture.CUSTOM) Picture.AUTOMATIC else it, store.load().picture) }
+        com.carlink.core.settings.SafePicture.entries.forEach { store.save(UnifiedSettings(safePicture = it)); assertEquals(it, store.load().safePicture) }
+        com.carlink.core.settings.AudioFocusMode.entries.forEach { store.save(UnifiedSettings(audioFocus = it)); assertEquals(it, store.load().audioFocus) }
+        com.carlink.core.settings.WifiDirectBand.entries.forEach { store.save(UnifiedSettings(wifiDirectBand = it)); assertEquals(it, store.load().wifiDirectBand) }
         InterfaceSize.entries.forEach { store.save(UnifiedSettings(interfaceSize = it)); assertEquals(it, store.load().interfaceSize) }
         DayNight.entries.forEach { store.save(UnifiedSettings(dayNight = it)); assertEquals(it, store.load().dayNight) }
         AudioDelay.entries.forEach { store.save(UnifiedSettings(audioDelay = it)); assertEquals(it, store.load().audioDelay) }
