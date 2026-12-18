@@ -54,20 +54,33 @@ data class UnifiedSettings(
     /** The head unit's Back key goes back inside Android Auto (GitHub #72); off, it opens the session menu. */
     val androidAutoBack: Boolean = true,
     /**
-     * BYD: tell the phone the car's battery (DiPlay's reader over local ADB), so Apple Maps warns at
-     * a low charge and Android Auto plans charging stops in Google Maps (issue #115). Off by default.
+     * BYD: "Share car data": the car's battery (Apple Maps' low-charge warning, Android Auto's charging stops, issue #115)
+     * and its wheel speed and gear (CarPlay's dead reckoning, Android Auto's speed, gear and parking-brake sensors), both
+     * read over local ADB. Null until the driver chooses: then on exactly where CarLink has seen this DiLink's ADB
+     * approved ([CarDataSharing.defaultOn]).
      */
-    val shareBattery: Boolean = false,
-    /**
-     * BYD: tell the phone the car's wheel speed and gear (DiPlay's reader over local ADB): CarPlay's
-     * dead reckoning in tunnels, Android Auto's speed, gear and parking brake sensors. Off by default.
-     */
-    val shareMotion: Boolean = false,
+    val shareCarData: Boolean? = null,
     /** The car's model for Android Auto's energy model and pack size ([com.carlink.core.ev.EvCarModel]). */
     val evModel: com.carlink.core.ev.EvCarModel = com.carlink.core.ev.EvCarModel.AUTOMATIC,
     /** The charging inlets both phones are told about. */
     val chargingPlugs: com.carlink.core.ev.EvPlugs = com.carlink.core.ev.EvPlugs.CCS2_TYPE2,
-)
+    /** Settings › Display › Safe picture: a plainer picture for a unit that shows a black or green screen ([SafePicture]). */
+    val safePicture: SafePicture = SafePicture.OFF,
+    /** Clean up the voice on calls and for the assistant (echo cancellation, noise filter): both engines, off by default. */
+    val voiceProcessing: Boolean = false,
+    /** Who leads when the car's own audio and the phone's both want to play ([AudioFocusMode]). */
+    val audioFocus: AudioFocusMode = AudioFocusMode.AUTOMATIC,
+    /** Wi-Fi Direct's radio band for both engines ([WifiDirectBand]). */
+    val wifiDirectBand: WifiDirectBand = WifiDirectBand.AUTOMATIC,
+    /** Android Auto sound stays on the phone (DiAuto's media sink off); the third value of the Sound row. */
+    val soundOnPhone: Boolean = false,
+) {
+    /** The car's battery is shared: the driver's choice, else on for a DiLink whose ADB is approved. */
+    val shareBattery: Boolean get() = shareCarData ?: CarDataSharing.defaultOn
+
+    /** The car's wheel speed and gear are shared (the same switch as [shareBattery]). */
+    val shareMotion: Boolean get() = shareBattery
+}
 
 /** [security] is "OPEN" or "" (unknown); [lastUsed] is when a saved Same Wi-Fi network was last saved. */
 data class WifiDetails(val ssid: String = "", val password: String = "", val security: String = "", val lastUsed: Long = 0)
@@ -86,6 +99,19 @@ enum class DayNight { AUTOMATIC, DAY, NIGHT, SCHEDULE }
 /** CarPlay's music buffer: lower keeps sound in step with the picture, higher rides out Wi-Fi gaps. */
 enum class AudioDelay { LOW, NORMAL, HIGH }
 
+/**
+ * Two steps for a picture that stays black or green (DiPlay #13, #26): [SAFE] asks both engines for the plainest stream
+ * (H.264, 30 fps, the picture drawn straight to the screen, the video chip); [SOFTWARE] adds the processor's decoder
+ * (Android Auto's FFmpeg; CarPlay's H.264 always uses what Android offers, so it only gets [SAFE]).
+ */
+enum class SafePicture { OFF, SAFE, SOFTWARE }
+
+/** [PHONE] keeps the phone's audio on top (Android Auto's static focus, CarPlay takes focus); [CAR] lets the car's audio win. */
+enum class AudioFocusMode { AUTOMATIC, PHONE, CAR }
+
+/** Wi-Fi Direct's band; [AUTOMATIC] lets Android choose (5 GHz where it can). */
+enum class WifiDirectBand { AUTOMATIC, GHZ_5, GHZ_2_4 }
+
 /** Main-process storage for [UnifiedSettings]. */
 class UnifiedSettingsStore(context: Context) {
     private val appContext = context.applicationContext
@@ -100,7 +126,8 @@ class UnifiedSettingsStore(context: Context) {
         carHotspot = WifiDetails(prefs.getString("car_hotspot_ssid", "")!!, prefs.getString("car_hotspot_password", "")!!),
         homeWifi = savedWifis.firstOrNull() ?: WifiDetails(),
         moreWifis = savedWifis.drop(1),
-        picture = enumOr(prefs.getString("picture", null), Picture.AUTOMATIC),
+        // Custom was "an Advanced row set exact values"; those rows are gone, so it reads as Automatic.
+        picture = enumOr(prefs.getString("picture", null), Picture.AUTOMATIC).let { if (it == Picture.CUSTOM) Picture.AUTOMATIC else it },
         interfaceSize = enumOr(prefs.getString("interface_size", null), InterfaceSize.MEDIUM),
         dayNight = enumOr(prefs.getString("day_night", null), DayNight.AUTOMATIC),
         nightStartMinute = prefs.getInt("night_start", 19 * 60),
@@ -126,10 +153,19 @@ class UnifiedSettingsStore(context: Context) {
         micGainDb = prefs.getInt("mic_gain_db", 0),
         customSizePercent = prefs.getInt("custom_size_percent", 100),
         androidAutoBack = prefs.getBoolean("android_auto_back", true),
-        shareBattery = prefs.getBoolean("share_battery", false),
-        shareMotion = prefs.getBoolean("share_motion", false),
+        // Older versions kept two switches: on if either was on. Both off was the default, not a choice.
+        shareCarData = when {
+            prefs.contains("share_car_data") -> prefs.getBoolean("share_car_data", false)
+            prefs.getBoolean("share_battery", false) || prefs.getBoolean("share_motion", false) -> true
+            else -> null
+        }.also { CarDataSharing.defaultOn = prefs.getBoolean(CarDataSharing.KEY_ADB_READY, false) },
         evModel = com.carlink.core.ev.EvCarModel.fromName(prefs.getString("ev_model", null)),
         chargingPlugs = com.carlink.core.ev.EvPlugs.fromName(prefs.getString("charging_plugs", null)),
+        safePicture = enumOr(prefs.getString("safe_picture", null), SafePicture.OFF),
+        voiceProcessing = prefs.getBoolean("voice_processing", false),
+        audioFocus = enumOr(prefs.getString("audio_focus", null), AudioFocusMode.AUTOMATIC),
+        wifiDirectBand = enumOr(prefs.getString("wifi_direct_band", null), WifiDirectBand.AUTOMATIC),
+        soundOnPhone = prefs.getBoolean("sound_on_phone", false),
     )
     }
 
@@ -168,10 +204,15 @@ class UnifiedSettingsStore(context: Context) {
             .putInt("mic_gain_db", settings.micGainDb)
             .putInt("custom_size_percent", settings.customSizePercent)
             .putBoolean("android_auto_back", settings.androidAutoBack)
-            .putBoolean("share_battery", settings.shareBattery)
-            .putBoolean("share_motion", settings.shareMotion)
+            .remove("share_battery").remove("share_motion")
+            .apply { settings.shareCarData?.let { putBoolean("share_car_data", it) } ?: remove("share_car_data") }
             .putString("ev_model", settings.evModel.name)
             .putString("charging_plugs", settings.chargingPlugs.name)
+            .putString("safe_picture", settings.safePicture.name)
+            .putBoolean("voice_processing", settings.voiceProcessing)
+            .putString("audio_focus", settings.audioFocus.name)
+            .putString("wifi_direct_band", settings.wifiDirectBand.name)
+            .putBoolean("sound_on_phone", settings.soundOnPhone)
             .apply()
     }
 

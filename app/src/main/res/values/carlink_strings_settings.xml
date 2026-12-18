@@ -33,10 +33,6 @@
 
     <!-- Connection -->
     <string name="carlink_settings_group_start">Start</string>
-    <string name="carlink_settings_auto_bluetooth">Connect over Bluetooth automatically</string>
-    <string name="carlink_settings_auto_bluetooth_detail">Start CarPlay or Android Auto when a paired phone’s Bluetooth connects</string>
-    <string name="carlink_settings_auto_usb">Connect over USB automatically</string>
-    <string name="carlink_settings_auto_usb_detail">Start as soon as a phone is connected with a USB cable</string>
     <string name="carlink_settings_start_boot">Start when the car turns on</string>
     <string name="carlink_settings_start_boot_detail">Open CarLink when the stereo turns on. Some stereos also need CarLink allowed in their own auto-start list.</string>
     <string name="carlink_settings_paused_title">Automatic connection is paused</string>
@@ -49,11 +45,6 @@
     <string name="carlink_settings_root_unavailable">Root is not available or was refused, so Root mode stays off.</string>
     <string name="carlink_settings_auto_hotspot">Switch the car hotspot on</string>
     <string name="carlink_settings_auto_hotspot_detail">When a wireless connection needs the stereo\'s hotspot and it is off, CarLink tries to switch it on. Needs \"Modify system settings\" for CarLink; some stereos only allow it with debugging approved.</string>
-    <string name="carlink_settings_external_bt">Wireless through the stereo\'s Bluetooth module (experimental)</string>
-    <string name="carlink_settings_external_bt_detail">This stereo\'s Bluetooth is a separate module. Wireless Android Auto and CarPlay reach your phone through it; on by default. Turn off if wireless misbehaves on this stereo; USB still works. Applies from the next connection.</string>
-    <string name="carlink_settings_use_stereo_bt">Always use the stereo\'s Bluetooth</string>
-    <string name="carlink_settings_use_stereo_bt_detail">Wireless CarPlay and Android Auto always reach your phone through the stereo\'s Bluetooth module, even when your phone is also paired with this screen. Off: CarLink decides. Applies from the next connection.</string>
-    <string name="carlink_settings_external_bt_overridden">Home is set to use this screen\'s Bluetooth, so this has no effect. Change it on Home › Bluetooth.</string>
     <string name="carlink_settings_external_bt_fyt_note">First disable the stereo\'s own “Car Link” app (com.syu.carlink) in Android Settings › Apps.</string>
     <string name="carlink_settings_method">Connection method</string>
     <string name="carlink_settings_method_detail">How the phone and the car share Wi-Fi</string>
@@ -104,7 +95,7 @@
     <!-- Display -->
     <string name="carlink_settings_group_projection">CarPlay and Android Auto</string>
     <string name="carlink_settings_picture">Picture</string>
-    <string name="carlink_settings_picture_detail">Sharpness and smoothness of the picture</string>
+    <string name="carlink_settings_picture_detail">Sharpness and smoothness of the picture. If it stays black or green, try Safe picture.</string>
     <string name="carlink_settings_picture_auto">Automatic</string>
     <string name="carlink_settings_picture_best">Best</string>
     <string name="carlink_settings_picture_balanced">Balanced</string>
@@ -143,17 +134,17 @@
     <!-- Sound -->
     <string name="carlink_settings_group_sound">Sound</string>
     <string name="carlink_settings_sound">Sound plays</string>
-    <string name="carlink_settings_sound_detail">Where music, directions and calls play</string>
+    <string name="carlink_settings_sound_detail">Where music, directions and calls play. On the phone keeps all Android Auto sound on the phone; CarPlay then plays through CarLink.</string>
     <string name="carlink_settings_sound_carlink">Through CarLink</string>
     <string name="carlink_settings_sound_bluetooth">Through the car’s Bluetooth</string>
     <string name="carlink_settings_sound_carlink_detail">The head unit plays all sound. Recommended.</string>
     <string name="carlink_settings_sound_bluetooth_detail">Music goes through the car’s own Bluetooth audio instead.</string>
-    <string name="carlink_settings_audio_delay">CarPlay audio delay</string>
-    <string name="carlink_settings_audio_delay_detail">How far music and video sound is buffered behind the picture</string>
+    <string name="carlink_settings_audio_delay">Audio delay</string>
+    <string name="carlink_settings_audio_delay_detail">How far music and video sound is buffered behind the picture, for CarPlay and Android Auto. Low keeps it closest to the picture; High rides out a weak Wi-Fi link.</string>
     <string name="carlink_settings_audio_delay_low">Low</string>
     <string name="carlink_settings_audio_delay_normal">Normal</string>
     <string name="carlink_settings_audio_delay_high">High</string>
-    <string name="carlink_settings_audio_delay_low_detail">Sound closest to the picture: about 0.1\u00A0s over USB. Wireless stays at 0.3\u00A0s. Try Normal if music stutters.</string>
+    <string name="carlink_settings_audio_delay_low_detail">Sound closest to the picture: about 0.1\u00A0s over USB for CarPlay, a short buffer for Android Auto. Wireless CarPlay stays at 0.3\u00A0s. Try Normal if music stutters.</string>
     <string name="carlink_settings_audio_delay_normal_detail">About 0.3\u00A0s over USB and wireless. Recommended.</string>
     <string name="carlink_settings_audio_delay_high_detail">Steadiest music on a weak link: about 0.5\u00A0s over USB, 1\u00A0s wireless.</string>
     <string name="carlink_settings_group_levels">Levels</string>
@@ -191,10 +182,6 @@
     <string name="carlink_settings_byd_detail">Show the next turn on the BYD instrument cluster and head-up display</string>
     <!-- Share battery (issue #115) -->
     <string name="carlink_settings_group_battery">Car data</string>
-    <string name="carlink_settings_share_motion">Share speed and gear with the phone</string>
-    <string name="carlink_settings_share_motion_detail">The phone gets the car\'s wheel speed and gear. CarPlay keeps the map position moving in tunnels. Android Auto may lock typing and some apps while the car moves, as in a car with Android Auto built in</string>
-    <string name="carlink_settings_share_battery">Share battery with the phone</string>
-    <string name="carlink_settings_share_battery_detail">Apple Maps in CarPlay warns when the charge is low and suggests chargers. Google Maps in Android Auto plans charging stops. Google Maps receives the battery level, battery size and outside temperature</string>
     <string name="carlink_settings_battery_check">Battery reading</string>
     <string name="carlink_settings_battery_check_detail">Tap to check. The car may ask to allow CarLink: choose Allow on the car\'s screen</string>
     <string name="carlink_settings_battery_check_tap">Check</string>
@@ -272,7 +259,7 @@
 
     <!-- Advanced and Lab -->
     <string name="carlink_settings_advanced">Advanced</string>
-    <string name="carlink_settings_advanced_detail">Engine settings for experienced drivers. Changing a picture or size value here sets the matching setting above to Custom.</string>
+    <string name="carlink_settings_advanced_detail">Engine settings for experienced drivers.</string>
     <string name="carlink_settings_lab">Lab</string>
     <string name="carlink_settings_lab_detail">Experimental and debug options. If a connection stops working, turn them off first.</string>
     <string name="carlink_settings_floating_switcher">Floating switcher</string>
@@ -370,15 +357,15 @@
     <string name="carlink_restore_error_ok">OK</string>
     <!-- Concept E Settings (ui/settings/SettingsPages.kt). -->
     <string name="carlink_settings_applies_now">Applies now</string>
-    <string name="carlink_settings_advanced_intro">For experienced drivers. Changes apply at the next connection unless marked Applies now. A picture or size value set here turns Picture or Interface size to Custom.</string>
-    <string name="carlink_settings_advanced_connection">Wi-Fi Direct channel, iPhone charging, the car hotspot, root mode</string>
-    <string name="carlink_settings_advanced_sound">Audio delay, call audio, audio streams, buffer, microphone</string>
-    <string name="carlink_settings_advanced_car">Session menu gesture, rotary controller, media buttons, Back button</string>
-    <string name="carlink_settings_advanced_general">Debug logs and frame counter</string>
+    <string name="carlink_settings_advanced_intro">For experienced drivers. Changes apply at the next connection unless marked Applies now.</string>
+    <string name="carlink_settings_advanced_connection">Wi-Fi Direct band, iPhone charging, the car hotspot, root mode</string>
+    <string name="carlink_settings_advanced_sound">Audio delay, voice processing, audio focus, call audio, audio streams, microphone</string>
+    <string name="carlink_settings_advanced_car">Driving side, car brand, session menu gesture, rotary controller, media buttons, Back button</string>
+    <string name="carlink_settings_advanced_general">Rendering, debug logs and frame counter</string>
     <string name="carlink_settings_experimental">Experimental</string>
     <string name="carlink_settings_group_this_stereo">This stereo</string>
     <string name="carlink_settings_picture_more">Resolution, frame rate and video</string>
-    <string name="carlink_settings_picture_more_detail">Sharpness, 60 fps, HEVC and the interface width, for CarPlay and Android Auto</string>
+    <string name="carlink_settings_picture_more_detail">Full screen, split-screen resizing, Android Auto density, and CarLink’s own size</string>
     <string name="carlink_settings_group_other_apps">Other projection apps</string>
     <string name="carlink_settings_other_apps_title">Turn off %1$s</string>
     <string name="carlink_settings_other_apps_detail">It takes the phone before CarLink can. In its app info, choose Disable, or Force stop.</string>
@@ -396,4 +383,34 @@
     <string name="carlink_settings_level_louder">Louder</string>
     <string name="carlink_settings_backup_restore">Back up and restore</string>
     <string name="carlink_settings_backup_restore_detail">Save these settings to a file, or load them from one</string>
+    <!-- Fewer settings (2026-12): one control where there were several -->
+    <string name="carlink_settings_auto_start">Start when a phone connects</string>
+    <string name="carlink_settings_auto_start_detail">Start CarPlay or Android Auto when a phone is plugged in with a cable, or a paired phone’s Bluetooth connects</string>
+    <string name="carlink_settings_safe_picture">Safe picture</string>
+    <string name="carlink_settings_safe_picture_detail">For a screen that stays black or green. Safe uses the plainest video: H.264, 30 frames a second, drawn straight to the screen. Software decoder also decodes Android Auto on the processor (CarPlay has no software H.264 switch).</string>
+    <string name="carlink_settings_safe_picture_off">Off</string>
+    <string name="carlink_settings_safe_picture_safe">Safe</string>
+    <string name="carlink_settings_safe_picture_software">Software decoder</string>
+    <string name="carlink_settings_bluetooth_choice">Bluetooth</string>
+    <string name="carlink_settings_bluetooth_choice_detail">This stereo’s Bluetooth is a separate module. Automatic lets CarLink decide; This screen’s uses Android’s own Bluetooth; Stereo’s module always reaches the phone through the module. Applies from the next connection.</string>
+    <string name="carlink_settings_bluetooth_choice_auto">Automatic</string>
+    <string name="carlink_settings_bluetooth_choice_screen">This screen’s</string>
+    <string name="carlink_settings_bluetooth_choice_module">Stereo’s module</string>
+    <string name="carlink_settings_bluetooth_choice_fyt_note">First disable the stereo’s own “Car Link” app (com.syu.carlink) in Android Settings › Apps.</string>
+    <string name="carlink_settings_wifi_direct_band">Wi-Fi Direct band</string>
+    <string name="carlink_settings_wifi_direct_band_detail">Which band the phone’s Wi-Fi Direct link uses, for CarPlay and Android Auto. Pick 2.4 GHz if the link drops on 5 GHz. Automatic lets Android choose.</string>
+    <string name="carlink_settings_wifi_direct_band_auto">Automatic</string>
+    <string name="carlink_settings_wifi_direct_band_5">5 GHz</string>
+    <string name="carlink_settings_wifi_direct_band_24">2.4 GHz</string>
+    <string name="carlink_settings_voice_processing">Voice processing</string>
+    <string name="carlink_settings_voice_processing_detail">Echo cancellation and noise filtering on your voice, for calls and the assistant (CarPlay and Android Auto). Try it if the other person hears an echo or road noise.</string>
+    <string name="carlink_settings_audio_focus">Audio focus</string>
+    <string name="carlink_settings_audio_focus_detail">Who leads when the car’s own audio and the phone’s both want to play. Phone leads fixes music that keeps pausing; Car leads keeps the radio and the car’s chimes from being paused.</string>
+    <string name="carlink_settings_audio_focus_auto">Automatic</string>
+    <string name="carlink_settings_audio_focus_phone">Phone leads</string>
+    <string name="carlink_settings_audio_focus_car">Car leads</string>
+    <string name="carlink_settings_sound_phone_short">On the phone</string>
+    <string name="carlink_settings_share_car_data">Share car data</string>
+    <string name="carlink_settings_share_car_data_detail">The phone gets the car’s battery and its wheel speed and gear. Apple Maps and Google Maps warn about a low charge and plan charging stops; CarPlay keeps the map position moving in tunnels. Android Auto may lock typing and some apps while the car moves, as in a car with Android Auto built in. On once the car has approved CarLink’s ADB connection.</string>
+    <string name="carlink_settings_group_advanced_carlink">CarLink</string>
 </resources>

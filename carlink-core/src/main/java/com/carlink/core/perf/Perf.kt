@@ -18,18 +18,26 @@ object Perf {
     const val AA_ACK_AFTER_DECODE = "aa-ack-after-decode"
     const val AA_ACK_BUDGET = "aa-ack-budget"
     const val AA_CAR_HOTSPOT = "aa-car-hotspot"
+    /** Asks the decoder for its low-latency mode (DiAuto `debug-video-low-latency`). */
+    const val AA_LOW_LATENCY_DECODER = "aa-low-latency-decoder"
     const val AA_PING_FAILFAST = "aa-ping-failfast"
+    /** After a Wi-Fi drop the phone is offered the network again over its open Bluetooth link (BYD does the same). */
+    const val AA_QUICK_RECONNECT = "aa-quick-reconnect"
     const val AA_READER_URGENT_AUDIO = "aa-reader-urgent-audio"
     const val AA_SOCKET_BUFFER_64K = "aa-socket-buffer-64k"
     const val AA_VIDEO_CONFIG_BYD = "aa-video-config-byd"
     const val AA_WIFI_LOW_LATENCY = "aa-wifi-low-latency"
     const val CP_AUDIO_LATENCY = "cp-audio-latency"
+    /** CarPlay asks the iPhone to send music ahead (DiPlay `main_buffered_audio`). */
+    const val CP_BUFFERED_MUSIC = "cp-buffered-music"
     const val CP_KEEPALIVE = "cp-keepalive"
     /** Wireless CarPlay keeps re-dialling the iPhone for 5 minutes after a drop it did not cause. */
     const val CP_RECONNECT_LONG = "cp-reconnect-long"
     const val CP_SCREEN_SOCKET = "cp-screen-socket"
     /** An iPhone that left the car's Wi-Fi is judged weak-signal or driver-left from the link evidence. */
     const val CP_SIGNAL_AWARE_DROP = "cp-signal-aware-drop"
+    /** CarPlay paces video frames by their timestamps (DiPlay `smooth_video`). */
+    const val CP_SMOOTH_VIDEO = "cp-smooth-video"
     const val CP_VIDEO_FLUSH = "cp-video-flush"
     const val CP_VIDEO_OUTPUT_THREAD = "cp-video-output-thread"
     // In key order.
@@ -50,7 +58,14 @@ object Perf {
             key = AA_CAR_HOTSPOT,
             summary = "Android Auto tries the car's own hotspot before Wi-Fi Direct (BYD)",
         ),
+        // BYD's receiver renders with a bare decoder format and measured no change from the decoder's low-latency key
+        // (docs/perf/OFFICIAL_AA_RECEIVER.md), so it stays off; it was a Lab switch (aa_low_latency) before.
+        PerfExperiment(AA_LOW_LATENCY_DECODER, "Android Auto: ask the video decoder for its low-latency mode"),
         PerfExperiment(AA_PING_FAILFAST, "Android Auto, wireless: end the session when the phone answers no head unit ping for 3 s (BYD's teardown)", defaultOn = true),
+        // BYD's receiver offers the phone the network again over the open Bluetooth link after a drop (aa-proxy-rs's
+        // quick_reconnect); it was a Lab switch (aa_quick_reconnect) that BYD's behaviour made the default. Wireless only.
+        PerfExperiment(AA_QUICK_RECONNECT,
+            "Android Auto, wireless: after a Wi-Fi drop, offer the network again over the phone's open Bluetooth link (BYD's reconnect)", defaultOn = true),
         PerfExperiment(AA_READER_URGENT_AUDIO, "Android Auto: socket reader thread at URGENT_AUDIO (-19) instead of -16", defaultOn = true),
         PerfExperiment(AA_SOCKET_BUFFER_64K, "Android Auto: 64 KB socket receive buffer (BYD's) instead of 256 KB", defaultOn = true),
         PerfExperiment(AA_VIDEO_CONFIG_BYD, "Android Auto: video configuration with real_density and decoder_additional_depth = 1 (BYD's offer)", defaultOn = true),
@@ -58,12 +73,18 @@ object Perf {
             gate = { if (it.sdk < 29) "API ${it.sdk} < 29" else null }, defaultOn = true),
         PerfExperiment(CP_AUDIO_LATENCY,
             "CarPlay: tell the iPhone the output's real delay (derived from the device's audio buffer) instead of 0", defaultOn = true),
+        // Nothing in docs/perf/OFFICIAL_CARPLAY_RECEIVER.md says BYD's receiver asks for buffered main audio (its audio set
+        // is the narrower one, §8), so it stays off, as DiPlay ships it; it was an Advanced switch (cp_buffered_music).
+        PerfExperiment(CP_BUFFERED_MUSIC, "CarPlay: let the iPhone send music ahead for steadier playback (buffered main audio)"),
         PerfExperiment(CP_KEEPALIVE,
             "CarPlay: advertise the low-power UDP keepalive (keepAliveLowPower, stats as body) so the iPhone sends beacons; TCP liveness stays the backstop", defaultOn = true),
         PerfExperiment(CP_RECONNECT_LONG, "CarPlay: wireless CarPlay re-dials the iPhone for up to 5 min after a drop", defaultOn = true),
         PerfExperiment(CP_SCREEN_SOCKET,
             "CarPlay: TCP_NODELAY, a receive buffer of at least 176 KB and IP_TOS 0x80 on the video socket; the log says what the kernel granted", defaultOn = true),
         PerfExperiment(CP_SIGNAL_AWARE_DROP, "CarPlay: an iPhone leaving the car's Wi-Fi: weak signal or driver left, from link evidence", defaultOn = true),
+        // BYD's renderer is a bare decoder format that shows frames as they are decoded (CP_BASELINE), so it stays off
+        // (it was Lab's cp_smooth).
+        PerfExperiment(CP_SMOOTH_VIDEO, "CarPlay: pace video frames by their timestamps instead of showing each as it arrives"),
         PerfExperiment(CP_VIDEO_FLUSH,
             "CarPlay: clear a video backlog by flushing the decoder instead of releasing and rebuilding it; falls back to the rebuild if the flush fails"),
         PerfExperiment(CP_VIDEO_OUTPUT_THREAD,

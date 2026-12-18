@@ -235,12 +235,12 @@ class PicturePolicyTest {
         val best = aa(Picture.BEST)
         assertEquals(3, best["resolutionId"])
         assertEquals(60, best["fps-limit"])
-        assertFalse(best.containsKey("video-codec"))
+        assertEquals("no row edits the codec any more, so Auto is written", "Auto", best["video-codec"])
         // Without a probe (tests, a failed read), Automatic is what it always was.
         val plain = AaSessionSettings.values(UnifiedSettings(), Transport.USB, null, VehicleProfile.GENERIC, "Car", 160).values
         assertEquals(0, plain["resolutionId"])
         assertEquals(60, plain["fps-limit"])
-        assertFalse(plain.containsKey("video-codec"))
+        assertEquals("Auto", plain["video-codec"])
     }
 
     @Test fun carPlayWritesTheChoiceForAutomaticOnly() {
@@ -252,8 +252,8 @@ class PicturePolicyTest {
         assertEquals(false, auto.hevc)
         assertEquals(true, CarPlaySettingsPolicy.map(UnifiedSettings(), null, VehicleProfile.GENERIC, true,
             picture = weakChoice.copy(carPlayDirectVideo = true)).directVideoOutput)
-        assertNull(auto.directVideoOutput) // null in the choice: the driver's switch is left alone
-        assertNull(CarPlaySettingsPolicy.map(UnifiedSettings(picture = Picture.CUSTOM), null, VehicleProfile.GENERIC, true,
+        assertEquals("written off every session: no row edits it any more", false, auto.directVideoOutput)
+        assertEquals(false, CarPlaySettingsPolicy.map(UnifiedSettings(picture = Picture.CUSTOM), null, VehicleProfile.GENERIC, true,
             picture = weakChoice.copy(carPlayDirectVideo = true)).directVideoOutput)
         val best = cp(Picture.BEST)
         assertEquals(100, best.displayScalePercent)

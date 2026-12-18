@@ -15,9 +15,17 @@ class SettingsVisibilityTest {
 
     @Test
     fun hotspotRowsOnlyForTheMethodsThatUseTheHotspot() {
-        val uses = ConnectionMethod.entries.filter { SettingsVisibility.carHotspotSwitch(it) }
-        assertEquals(listOf(ConnectionMethod.AUTOMATIC, ConnectionMethod.CAR_HOTSPOT), uses)
-        assertEquals(uses, ConnectionMethod.entries.filter { SettingsVisibility.hotspotDetails(it) })
+        assertEquals(listOf(ConnectionMethod.CAR_HOTSPOT), ConnectionMethod.entries.filter { SettingsVisibility.carHotspotSwitch(it) })
+        assertEquals(listOf(ConnectionMethod.AUTOMATIC, ConnectionMethod.CAR_HOTSPOT),
+            ConnectionMethod.entries.filter { SettingsVisibility.hotspotDetails(it) })
+    }
+
+    @Test
+    fun theCableOptionNeedsSameWifiAndEthernetOrItsOwnSwitchOn() {
+        assertFalse(SettingsVisibility.wiredSameWifi(ConnectionMethod.SAME_WIFI, ethernetPresent = false, on = false))
+        assertTrue(SettingsVisibility.wiredSameWifi(ConnectionMethod.SAME_WIFI, ethernetPresent = true, on = false))
+        assertTrue("on stays shown so it can be turned off", SettingsVisibility.wiredSameWifi(ConnectionMethod.SAME_WIFI, false, true))
+        assertFalse(SettingsVisibility.wiredSameWifi(ConnectionMethod.AUTOMATIC, ethernetPresent = true, on = true))
     }
 
     @Test

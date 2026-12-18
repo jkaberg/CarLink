@@ -6,6 +6,11 @@ import com.carlink.app.ui.theme.RenderingMode
 import com.carlink.app.ui.theme.ThemeMode
 import com.carlink.app.ui.theme.UiProfileMode
 import com.carlink.core.settings.AdvancedSettings
+import com.carlink.core.settings.AudioDelay
+import com.carlink.core.settings.AudioFocusMode
+import com.carlink.core.settings.SafePicture
+import com.carlink.core.settings.SettingsMigration
+import com.carlink.core.settings.WifiDirectBand
 import com.carlink.core.settings.CarBrand
 import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.Control
@@ -36,6 +41,7 @@ object SettingsBackup {
     private const val UNIFIED = "carlink_unified"
     private const val CARLINK = "carlink"
     private val minutes = 0.0..(24 * 60 - 1).toDouble()
+    private val levels = -30.0..30.0
 
     // The keys of UnifiedSettingsStore, UiPreferences and CarLinkPreferences (SettingsBackupTest round-trips them).
     private val fields = listOf(
@@ -61,8 +67,24 @@ object SettingsBackup {
         Field(UNIFIED, "lab_unlocked", Type.BOOL),
         Field(UNIFIED, "wheel_keys", Type.STRING),
         Field(UNIFIED, "android_auto_back", Type.BOOL),
+        // share_battery and share_motion are what older backups hold; UnifiedSettingsStore reads them as "Share car data".
+        Field(UNIFIED, "share_car_data", Type.BOOL),
         Field(UNIFIED, "share_battery", Type.BOOL),
         Field(UNIFIED, "share_motion", Type.BOOL),
+        Field(UNIFIED, "safe_picture", Type.STRING, names<SafePicture>()),
+        Field(UNIFIED, "voice_processing", Type.BOOL),
+        Field(UNIFIED, "audio_focus", Type.STRING, names<AudioFocusMode>()),
+        Field(UNIFIED, "wifi_direct_band", Type.STRING, names<WifiDirectBand>()),
+        Field(UNIFIED, "sound_on_phone", Type.BOOL),
+        // What the unified settings held that earlier backups left out.
+        Field(UNIFIED, "audio_delay", Type.STRING, names<AudioDelay>()),
+        Field(UNIFIED, "media_level_db", Type.INT, range = levels),
+        Field(UNIFIED, "navigation_level_db", Type.INT, range = levels),
+        Field(UNIFIED, "call_level_db", Type.INT, range = levels),
+        Field(UNIFIED, "mic_gain_db", Type.INT, range = levels),
+        Field(UNIFIED, "resume_music", Type.BOOL),
+        Field(UNIFIED, "call_audio_as_media", Type.BOOL),
+        Field(UNIFIED, "custom_size_percent", Type.INT, range = 10.0..500.0),
         Field(UNIFIED, "ev_model", Type.STRING),
         Field(UNIFIED, "charging_plugs", Type.STRING),
         Field(CARLINK, "auto_connect_usb", Type.BOOL),
@@ -85,10 +107,12 @@ object SettingsBackup {
         internal val values: Map<String, Map<String, Any>>,
         val carBrand: CarBrand?,
         val advanced: Map<String, String>,
+        /** Values of Advanced rows that no longer exist ([SettingsMigration.REMOVED_IDS]), carried over on restore. */
+        val legacy: Map<String, String>,
         val withPasswords: Boolean,
         val createdMillis: Long?,
     ) {
-        val count: Int get() = values.values.sumOf { it.size } + advanced.size + (if (carBrand != null) 1 else 0)
+        val count: Int get() = values.values.sumOf { it.size } + advanced.size + legacy.size + (if (carBrand != null) 1 else 0)
     }
 
     /** The current settings as JSON. [advanced] is the engines' Advanced/Lab values by id, when read. */
@@ -125,8 +149,12 @@ object SettingsBackup {
             requireNotNull(CarBrand.entries.firstOrNull { it.name == name }) { "unknown car brand $name" }
         }
         val advancedObj = root.optJSONObject("advanced") ?: JSONObject()
-        val advanced = advancedObj.keys().asSequence().associateWith { id ->
-            val setting = requireNotNull(AdvancedSettings.all.firstOrNull { it.id == id }) { "unknown Advanced setting $id" }
+        // A row removed since the backup was made is skipped (its value is carried over where a setting took its place);
+        // an id nobody ever had is skipped too, so a backup from a newer or older CarLink still restores.
+        val legacy = advancedObj.keys().asSequence().filter { it in SettingsMigration.REMOVED_IDS }
+            .associateWith { advancedObj.get(it).toString() }
+        val advanced = advancedObj.keys().asSequence().filter { id -> AdvancedSettings.all.any { it.id == id } }.associateWith { id ->
+            val setting = AdvancedSettings.all.first { it.id == id }
             val value = advancedObj.get(id).toString()
             val ok = when (val c = setting.control) {
                 is Control.Toggle -> value == "true" || value == "false"
@@ -135,7 +163,7 @@ object SettingsBackup {
             require(ok) { "bad value for $id" }
             value
         }
-        return Backup(values, brand, advanced, root.optBoolean("passwords", false), root.optLong("created").takeIf { it > 0 })
+        return Backup(values, brand, advanced, legacy, root.optBoolean("passwords", false), root.optLong("created").takeIf { it > 0 })
     }
 
     private fun check(f: Field, raw: Any): Any {

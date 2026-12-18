@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class)
 class EvBatteryFeedTest {
     private val app = RuntimeEnvironment.getApplication()
-    private var settings = UnifiedSettings(shareBattery = true, evModel = EvCarModel.ATTO3_60)
+    private var settings = UnifiedSettings(shareCarData = true, evModel = EvCarModel.ATTO3_60)
     private var profile = VehicleProfile.BYD_DILINK
     private var reading: EvReading? = EvReading(64.0, 38_400, 310, false, 0)
     private var reads = 0
@@ -38,10 +38,10 @@ class EvBatteryFeedTest {
     private fun extras() = Intent().apply(feed.startExtras())
 
     @Test fun offOrNotBydAnnouncesNothing() {
-        settings = settings.copy(shareBattery = false)
+        settings = settings.copy(shareCarData = false)
         assertNull(feed.capability())
         assertFalse(extras().hasExtra(AaProtocol.EXTRA_EV_CAPACITY_WH))
-        settings = settings.copy(shareBattery = true)
+        settings = settings.copy(shareCarData = true)
         profile = VehicleProfile.GENERIC
         assertNull(feed.capability())
     }

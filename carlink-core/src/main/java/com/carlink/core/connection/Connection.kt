@@ -293,6 +293,9 @@ object Connection {
     }
 
     private fun writeSession(app: Context, plan: SessionPlan) {
+        // The removed Advanced rows' old values (once per install; already done at app start in the main process).
+        com.carlink.core.settings.SettingsMigration.runMain(app)
+        if (plan.engine == Engine.ANDROID_AUTO) com.carlink.core.settings.SettingsMigration.runAndroidAuto(app)
         val stored = UnifiedSettingsStore(app).load()
         val wifi = WifiEnvironmentReader.read(app, stored)
         val settings = effectiveSettings(stored, wifi)

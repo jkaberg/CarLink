@@ -569,6 +569,8 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         Thread({
             val status = runCatching { com.shilapi.xcertplay.hud.BydAdbAccess.check(app, mayAsk = true) }.getOrNull()
+            // An approved car shares its data without the driver having to find the switch ("Share car data").
+            if (status?.state == com.shilapi.xcertplay.hud.BydAdbAccess.State.READY) com.carlink.core.settings.CarDataSharing.markReady(app)
             main.post { done(status) }
         }, "carlink-battery-check").start()
     }
@@ -679,6 +681,14 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     fun setAutoConnectBluetooth(on: Boolean) { preferences.autoConnectBluetooth = on; _connection.value = readConnection() }
     fun setStartOnBoot(on: Boolean) { preferences.startOnBoot = on; _connection.value = readConnection() }
     fun resumeAutoConnect() { preferences.autoConnectPaused = false; _connection.value = readConnection() }
+    /** Settings' Bluetooth chooser: the three switches behind it are set together, as Home's chip does. */
+    fun setBluetoothChoice(choice: com.carlink.core.settings.BluetoothChoice) {
+        preferences.bluetoothChoice = choice
+        _connection.value = readConnection()
+        phonesRepository.refresh()
+        com.carlink.core.diagnostics.EventLog.add("CarLink", "Bluetooth: $choice")
+        session.onSettingsChanged()
+    }
     fun setWirelessOnExternalBluetooth(on: Boolean) {
         preferences.wirelessOnExternalBluetooth = on
         _connection.value = readConnection()
@@ -741,6 +751,8 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     /** Applies a checked settings backup (Settings › General › Restore) and refreshes every screen's view of it. */
     fun restoreSettings(backup: com.carlink.app.ui.settings.SettingsBackup.Backup) {
         com.carlink.app.ui.settings.SettingsBackup.applyPreferences(app, backup)
+        // Rows removed since the backup was made: their values move to the setting that took their place.
+        com.carlink.core.settings.SettingsMigration.fromLegacy(app, backup.legacy)
         backup.carBrand?.let(::setCarBrand)
         _unified.value = unifiedStore.load()
         _display.value = readDisplay()
