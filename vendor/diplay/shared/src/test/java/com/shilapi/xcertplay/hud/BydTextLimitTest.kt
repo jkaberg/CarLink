@@ -24,7 +24,7 @@ class BydTextLimitTest {
     @Test
     fun shortNamesAndSurrogatePairsKeepTheSameTruncation() {
         assertEquals(
-            "Short title — Short artist",
+            "Short artist — Short title", // CarLink: artist first
             ClusterSongState.text("Short title", "Short artist"),
         )
         assertEquals("x".repeat(127), ClusterSongState.text("x".repeat(200), null))

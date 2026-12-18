@@ -47,7 +47,7 @@ class CarPlayGlanceTest {
         assertEquals(2, now.maneuverType)
         assertEquals(350, now.distanceMeters)
         assertEquals("Main Street", now.road)
-        assertEquals("Numb — Linkin Park", now.song)
+        assertEquals("Linkin Park — Numb", now.song) // CarLink: artist first
         assertTrue(now.playing)
         assertEquals(now, seen.last())
     }
