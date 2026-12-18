@@ -165,9 +165,11 @@ class SessionManagerTest {
     private val notes = mutableListOf<String>()
     private var profiles = ConnectionProfiles()
 
+    private var perfDecisions = 0
     private fun manager() = SessionManager(
         mapOf(Engine.CARPLAY to carPlay, Engine.ANDROID_AUTO to androidAuto), env,
         applySettings = { applied += it }, worker = { it.run() }, profiles = profiles,
+        startPerfSession = { perfDecisions++ },
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
