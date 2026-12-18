@@ -190,6 +190,8 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
             "auto-connect USB ${on(c.autoConnectUsb)}, Bluetooth ${on(c.autoConnectBluetooth)}, on boot ${on(c.startOnBoot)}",
             "car ${(v.brand ?: v.detected)?.name ?: "not chosen"} (${v.profile})",
             "UI profile ${d.uiProfileMode}, scale ${d.interfaceScale}",
+            com.carlink.core.connection.DeviceEnvironment.bluetoothChoice(c.useAndroidBluetooth, c.useStereoBluetooth,
+                c.wirelessOnExternalBluetooth, com.carlink.core.detect.ExternalBluetoothProbe.current(app)),
         ).joinToString("; ")
     }
 
@@ -681,7 +683,8 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         preferences.wirelessOnExternalBluetooth = on
         _connection.value = readConnection()
         phonesRepository.refresh()
-        com.carlink.core.diagnostics.EventLog.add("CarLink", "Wireless through the stereo's Bluetooth module (experimental): ${if (on) "on" else "off"}")
+        com.carlink.core.diagnostics.EventLog.add("CarLink", "Wireless through the stereo's Bluetooth module (experimental): ${if (on) "on" else "off"}" +
+            if (preferences.useAndroidBluetooth) " (no effect: Home uses this screen's Bluetooth)" else "")
     }
     /** Home's Bluetooth chooser: the stereo's module, or this screen's own Bluetooth. */
     fun setUseAndroidBluetooth(on: Boolean) {
@@ -690,6 +693,8 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         _connection.value = readConnection()
         phonesRepository.refresh()
         com.carlink.core.diagnostics.EventLog.add("CarLink", "Bluetooth: ${if (on) "this screen's own" else "the stereo's module"}")
+        // A start blocked on the stereo's module (picked from its failure card) goes ahead without another tap.
+        session.onSettingsChanged()
     }
     /** Settings' "Always use the stereo's Bluetooth": on pins the module; off goes back to CarLink's own judgement. */
     fun setUseStereoBluetooth(on: Boolean) {
