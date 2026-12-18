@@ -1,4 +1,5 @@
 package com.shilapi.xcertplay.hud
+// CarLink: upstream PR #1438 (open on 2026-12-18), ported whole; take upstream's version once merged.
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,6 +81,16 @@ class BydAmapAdapterTest {
         assertEquals("预计15:55到达", text.arrival(15L * 3_600_000 + 45 * 60_000, 600, utc, use24Hour = true))
         assertEquals("预计3:55到达", text.arrival(15L * 3_600_000 + 45 * 60_000, 600, utc, use24Hour = false))
         assertNull(text.arrival(0, -1, utc, use24Hour = true))
+    }
+
+    @Test
+    fun diLink3DistanceJustUnderTenKilometersIsShownInWholeKilometers() {
+        val text = BydDiLink3GuidanceText
+        assertEquals("9.9 km", text.distance(9_949))
+        // 9.95 km and more round to ten, which the cluster shows without a decimal, as it does from 10 km.
+        assertEquals("10 km", text.distance(9_950))
+        assertEquals("10 km", text.distance(9_999))
+        assertEquals("10 km", text.distance(10_000))
     }
 
     @Test

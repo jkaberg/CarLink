@@ -1,4 +1,5 @@
 package com.shilapi.xcertplay.hud
+// CarLink: upstream PR #1438 (open on 2026-12-18), ported whole; take upstream's version once merged.
 
 /**
  * The stock AMap adapter that turns AUTONAVI_STANDARD_BROADCAST_SEND broadcasts into cluster guidance.
@@ -90,8 +91,9 @@ internal object BydDiLink3GuidanceText {
     fun distance(meters: Int): String? = when {
         meters < 0 -> null
         meters < 1000 -> "$meters m"
-        meters < 10_000 -> String.format(java.util.Locale.US, "%.1f km", meters / 1000.0)
-        else -> "${meters / 1000} km"
+        // From 9 950 m the one-decimal form rounds to "10.0 km"; show whole kilometers as from 10 km.
+        meters < 9_950 -> String.format(java.util.Locale.US, "%.1f km", meters / 1000.0)
+        else -> "${maxOf(meters / 1000, 10)} km"
     }
 
     fun duration(seconds: Int): String? {
