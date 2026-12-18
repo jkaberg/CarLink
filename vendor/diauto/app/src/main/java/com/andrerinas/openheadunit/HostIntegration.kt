@@ -352,6 +352,11 @@ object HostIntegration {
     @JvmStatic
     var onAudioStreamEnd: ((channel: Int, underruns: Int, playedMs: Long) -> Unit)? = null
 
+    /** CarLink: about every 5 s of an uncompressed track's playing time, its underrun count so far. From its playback thread. */
+    @Volatile
+    @JvmStatic
+    var onAudioWindow: ((channel: Int, underruns: Int) -> Unit)? = null
+
     /**
      * CarLink: the stream type for an audio track about to be built ([channel] is Channel.ID_AUD, ID_AU1 or
      * ID_AU2; [stream] the engine's own choice). Null, or a null result, keeps the engine's choice. Asked

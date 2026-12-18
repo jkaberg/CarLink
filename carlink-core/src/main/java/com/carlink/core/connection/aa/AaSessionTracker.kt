@@ -206,6 +206,7 @@ internal class AaSessionTracker(
             EngineEvent.ORIENTATION_CHANGED.name -> if (sessionLive) listOf(AdapterEvent.Restart(
                 if (d["cause"] == "window-shape") "the projection window changed shape"
                 else "the screen turned ${d["screen"] ?: ""}".trimEnd())) else emptyList()
+            AaProtocol.KIND_MUSIC_BROKE_UP -> if (sessionLive) listOf(AdapterEvent.Restart("the music kept breaking up; compressed music for the rest of the drive")) else emptyList()
             EngineEvent.SESSION_ENDED.name -> endSession(d["userExit"] == "true", d["clean"] == "true", now)
             AaProtocol.KIND_START_REFUSED -> fail(FailureReason.ENGINE, "Android did not let the Android Auto service start")
             AaProtocol.KIND_AOA_SWITCH_FAILED -> fail(FailureReason.USB, "the phone did not switch to Android Auto over USB")

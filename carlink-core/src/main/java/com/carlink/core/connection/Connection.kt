@@ -275,7 +275,10 @@ object Connection {
         // A stereo sleeping at ignition off ends a CarPlay re-dial (cp-reconnect-long); runtime-only broadcast.
         runCatching {
             androidx.core.content.ContextCompat.registerReceiver(app, object : android.content.BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: android.content.Intent) = manager.onScreenOff()
+                override fun onReceive(context: Context, intent: android.content.Intent) {
+                    MusicLink(app).driveEnded()
+                    manager.onScreenOff()
+                }
             }, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         }
         return manager
@@ -371,6 +374,7 @@ object Connection {
                     bydDiLink5 = android.os.Build.MODEL == "DiLink5.1",
                     stereoLights = HeadUnitSignals.lightsNight(app) != null, audioStreams = QzdHeadUnit.audioStreams(app),
                     perf = perf, audioAuto = audioAuto,
+                    compressedMusic = plan.transport != com.carlink.core.core.Transport.WIRELESS || MusicLink(app).compressed(profile),
                     savedScreenMode = runCatching {
                         com.carlink.core.engine.AndroidAutoSettings.read(app, listOf(AaSessionSettings.SCREEN_MODE_KEY))
                             .getInt(AaSessionSettings.SCREEN_MODE_KEY, AaSessionSettings.SCREEN_FULL)

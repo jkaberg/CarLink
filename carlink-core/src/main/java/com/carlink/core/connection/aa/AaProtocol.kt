@@ -88,6 +88,8 @@ internal object AaProtocol {
     /** The phone's song and its call ([com.carlink.core.connection.AaDashboardWire]); never logged. */
     const val KIND_SONG = "CARLINK_SONG"
     const val KIND_CALL = "CARLINK_CALL"
+    /** The uncompressed music keeps breaking up ([com.carlink.core.connection.MusicWatch]); once per session. */
+    const val KIND_MUSIC_BROKE_UP = "CARLINK_MUSIC_BROKE_UP"
     /** What the receiver did with a wireless start ([WirelessStartDecision] name in the detail). */
     const val KIND_START_DECISION = "CARLINK_START_DECISION"
 

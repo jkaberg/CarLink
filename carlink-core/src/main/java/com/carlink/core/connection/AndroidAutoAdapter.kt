@@ -123,6 +123,8 @@ class AndroidAutoAdapter internal constructor(
             "PERF quick-reconnect result=${AaProtocol.parseDetail(detail)["result"] ?: "?"}")
         val s = session ?: return@receiver
         if (kind == "SESSION_ENDED") cards?.clear()
+        // Only where a restart changes something: wireless, and music that was not compressed yet.
+        if (kind == AaProtocol.KIND_MUSIC_BROKE_UP && (s.plan.transport != Transport.WIRELESS || !MusicLink(app).brokeUp(vehicleProfile()))) return@receiver
         if (kind == "PHONE_INFO") return@receiver learnPhone(s.plan, detail)
         deliver(s, s.tracker.onEvent(kind, detail, clock()))
     }

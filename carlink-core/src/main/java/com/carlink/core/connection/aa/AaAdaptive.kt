@@ -27,6 +27,7 @@ internal object AaAdaptive {
     private val rtt = com.carlink.core.perf.SessionSummary.RttHistogram()
     private var underrunsTotal = 0
     private var audioSecondsTotal = 0
+    private val music = com.carlink.core.connection.MusicWatch()
     @Volatile private var auto = false
     @Volatile private var state = AudioBufferLadder.ANDROID_AUTO.initial()
 
@@ -34,7 +35,7 @@ internal object AaAdaptive {
     fun begin(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(com.andrerinas.openheadunit.utils.Settings.PREFS_NAME, Context.MODE_PRIVATE)
         synchronized(lock) { quality = SessionQuality(30); underrunsTotal = 0; audioSecondsTotal = 0 }
-        fps.clear(); rtt.clear()
+        fps.clear(); rtt.clear(); music.reset()
         auto = prefs.getBoolean(AUTO_KEY, false)
         state = AudioBufferLadder.State(
             prefs.getInt(LEVEL_KEY, AudioBufferLadder.ANDROID_AUTO.defaultIndex).coerceIn(0, AudioBufferLadder.ANDROID_AUTO.levelCount - 1),
@@ -52,7 +53,10 @@ internal object AaAdaptive {
             if (auto && channel == Channel.ID_AUD) AudioBufferLadder.ANDROID_AUTO_MULTIPLIERS[state.index] else null
         }
         HostIntegration.onAudioStreamEnd = { channel, underruns, playedMs ->
-            if (channel == Channel.ID_AUD) onMediaStreamEnd(app, underruns, playedMs)
+            if (channel == Channel.ID_AUD) { music.streamEnded(); onMediaStreamEnd(app, underruns, playedMs) }
+        }
+        HostIntegration.onAudioWindow = { channel, underruns ->
+            if (channel == Channel.ID_AUD && music.window(underruns)) AaEngineHooks.sendEvent(app, AaProtocol.KIND_MUSIC_BROKE_UP, "underruns=$underruns")
         }
     }
 

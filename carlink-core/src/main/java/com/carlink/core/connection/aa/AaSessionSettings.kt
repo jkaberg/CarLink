@@ -83,6 +83,8 @@ object AaSessionSettings {
         perf: com.carlink.core.perf.PerfSession? = null,
         /** Audio delay Normal: the learned audio buffer step ([AaAdaptive]); null leaves DiAuto's own multiplier. */
         audioAuto: com.carlink.core.learn.AudioBufferLadder.State? = null,
+        /** False: the music is offered uncompressed ([com.carlink.core.connection.MusicLink]). */
+        compressedMusic: Boolean = true,
         /** DiAuto's saved full-screen mode, so the bottom bar setting changes only the bottom bar. */
         savedScreenMode: Int = SCREEN_FULL,
     ): AaSessionValues {
@@ -174,8 +176,8 @@ object AaSessionSettings {
             }
             // The session's performance experiments, decided in the main process (docs/perf/LEDGER.md);
             // always written, so no session inherits the last one's.
-            put(PERF_ON_KEY, perf?.decisions?.filter { it.on }?.map { it.key }?.toSet() ?: emptySet<String>())
-            put(PERF_TOKEN_KEY, perf?.let { "session=${it.number} ${it.token()}" } ?: "session=0 exp=none")
+            put(PERF_ON_KEY, perf?.decisions?.filter { it.on && (compressedMusic || it.key != Perf.AA_AAC_MEDIA_AUDIO) }?.map { it.key }?.toSet() ?: emptySet<String>())
+            put(PERF_TOKEN_KEY, (perf?.let { "session=${it.number} ${it.token()}" } ?: "session=0 exp=none") + if (compressedMusic) "" else " music=pcm")
             // Behaviours that were switches and are experiments now (docs/perf/LEDGER.md): written from this
             // session's decision, so no old switch value lingers. Quick reconnect needs a wireless session.
             put(QuickReconnectPolicy.HOST_KEY, transport == Transport.WIRELESS && perf?.isOn(Perf.AA_QUICK_RECONNECT) == true)

@@ -257,6 +257,7 @@ class AudioTrackWrapper(
                         } else {
                             // PCM path - direct write in this high-priority thread
                             writeToTrack(chunk.data, chunk.size)
+                            reportWindow() // CarLink
                         }
                     } finally {
                         recycleAudioBuffer(chunk.data)
@@ -495,6 +496,18 @@ class AudioTrackWrapper(
     fun stopPlayback() {
         isRunning = false
         this.interrupt()
+    }
+
+    private var windowEndFrames = 0L // CarLink
+
+    /** CarLink: every 5 s of sound, the running track's underrun count to the host. */
+    private fun reportWindow() {
+        val track = audioTrack ?: return
+        if (framesWritten < windowEndFrames) return
+        val first = windowEndFrames == 0L // the buffer is still filling
+        windowEndFrames = framesWritten + track.sampleRate * 5L
+        val hook = com.andrerinas.openheadunit.HostIntegration.onAudioWindow ?: return
+        if (!first) runCatching { hook(channelId, track.underrunCount) }
     }
 
     /** CarLink: the track's underrun count and playing time to the host, once, as the stream ends. */
