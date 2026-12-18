@@ -66,11 +66,12 @@ class BydBatteryTest {
     }
 
     @Test
-    fun readsVerifiedCanCommandsWithoutProbingUnverifiedEnergy() {
+    fun aCanCarWithoutRemainingEnergyStillReads() { // CarLink: the energy is asked for, and optional
         val replies = mapOf(
             "getprop ro.car.protocol" to "CAN\r\n",
             "service call autoservice 7 i32 1014 i32 1033543720" to "Result: Parcel(00000000 424c0000   '........')",
             "service call autoservice 5 i32 1014 i32 1033203771" to "Result: Parcel(00000000 00000024   '........')",
+            "service call autoservice 7 i32 1005 i32 882901008" to "Result: Parcel(ffffd8e5    '....')",
             "service call autoservice 5 i32 1009 i32 876611608" to "Result: Parcel(00000000 00000001   '........')",
         )
         val commands = mutableListOf<String>()
@@ -88,6 +89,20 @@ class BydBatteryTest {
         assertNull(snapshot.maxChargeWh)
         assertEquals(51.0, snapshot.batteryPercent, 0.001)
         assertEquals(36, snapshot.rangeKm)
+    }
+
+    // CarLink: replies from a DiLink 3 Tang EV on 2026-12-18 (78 %, 274 km, 62.3 kWh).
+    @Test
+    fun aCanCarsRemainingEnergyCountsOnlyForABatteryElectricPack() {
+        fun remaining(bits: String) = BydBattery.read(shell(mapOf(
+            "1033543720" to "Result: Parcel(00000000 429c0000   '...B')",
+            "1033203771" to "Result: Parcel(00000000 00000112   '....')",
+            "882901008" to "Result: Parcel(00000000 $bits   '....')",
+        ), "CAN"))!!.remainingKwh
+
+        assertEquals(62.3, remaining("42793333")!!, 0.001)
+        assertNull("a hybrid's 9 kWh", remaining("41100000"))
+        assertNull("not a number of kWh", remaining("bf800000"))
     }
 
     @Test

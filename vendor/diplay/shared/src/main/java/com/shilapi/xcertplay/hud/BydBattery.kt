@@ -32,6 +32,7 @@ internal data class BydBatteryReading(
 internal object BydBattery {
     private const val REMAINING = "service call autoservice 7 i32 1005 i32 882901008" // float kWh
     private const val BMS_CHARGING = 1
+    private const val MIN_CAN_PACK_KWH = 25.0 // CarLink
 
     // The Tang with DiLink 5 sets only sys.car.protocol; keep that fallback.
     fun protocol(shell: (String) -> String?): BydBatteryProtocol? {
@@ -49,7 +50,7 @@ internal object BydBattery {
     fun rangeReply(shell: (String) -> String?, protocol: BydBatteryProtocol) =
         shell("service call autoservice 5 i32 1014 i32 ${protocol.rangeId}")
 
-    /** Unknown protocols give no reading; CAN has no verified remaining-energy address. */
+    /** Unknown protocols give no reading. CarLink: CAN reads the remaining energy when the car has it ([canRemaining]). */
     fun read(shell: (String) -> String?): BydBatteryReading? {
         val protocol = protocol(shell) ?: return null
         val percent = BydParcel.value(percentReply(shell, protocol))
@@ -58,10 +59,19 @@ internal object BydBattery {
             ?.takeIf { it in 0..3000 } ?: return null
         val remaining = if (protocol == BydBatteryProtocol.CANFD) {
             BydParcel.value(shell(REMAINING))?.let(::float)?.takeIf { it in 0.0..300.0 } ?: return null
-        } else null
+        } else canRemaining(shell, percent) // CarLink
         val bms = BydParcel.value(shell("service call autoservice 5 i32 1009 i32 ${protocol.chargingStateId}"))
         return BydBatteryReading(percent, range, remaining, bms == BMS_CHARGING, protocol)
     }
+
+    /**
+     * CarLink: a DiLink 3 Tang EV (CAN) answers the CANFD address too: 62.3 kWh at 78 %, 79.9 kWh for
+     * the 86.4 kWh pack (2026-12-18). Optional, as other CAN cars may not. A pack under
+     * [MIN_CAN_PACK_KWH] is a plug-in hybrid or a wrong value, never a battery-electric BYD.
+     */
+    private fun canRemaining(shell: (String) -> String?, percent: Double): Double? =
+        BydParcel.value(shell(REMAINING))?.let(::float)
+            ?.takeIf { it in 0.0..300.0 && percent > 0 && it / (percent / 100) >= MIN_CAN_PACK_KWH }
 
     fun read(context: Context, shell: (String) -> String?): BydBatteryReading? {
         if (!BydOutputSettings.legacyVehicleProbe(context)) return read(shell)

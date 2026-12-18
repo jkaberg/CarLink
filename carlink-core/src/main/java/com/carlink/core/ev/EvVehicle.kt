@@ -5,7 +5,7 @@ import kotlin.math.roundToLong
 
 /**
  * One reading of the car's traction battery (BYD: DiPlay's `BydBatteryStatus`). [remainingWh] is
- * null on cars that report the percentage only (BYD CAN protocol). [takenAtMillis] is
+ * null on cars that report the percentage only (some BYD CAN cars). [takenAtMillis] is
  * `SystemClock.elapsedRealtime()`, the same clock in every process.
  */
 data class EvReading(
