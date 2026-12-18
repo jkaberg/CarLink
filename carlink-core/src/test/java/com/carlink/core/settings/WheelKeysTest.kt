@@ -85,6 +85,8 @@ class WheelKeysTest {
         assertEquals(mapOf(84 to KeyEvent.KEYCODE_VOICE_ASSIST, 601 to KeyEvent.KEYCODE_ENDCALL), cp.wheelKeyRemap)
         assertTrue(cp.callKeys)
         assertFalse(CarPlaySettingsPolicy.map(UnifiedSettings(), null, VehicleProfile.GENERIC, true).callKeys)
+        assertTrue("a BYD's own call buttons need no learning",
+            CarPlaySettingsPolicy.map(UnifiedSettings(), null, VehicleProfile.BYD_DILINK, true).callKeys)
     }
 
     @Test fun carLinkControlsNeverReachThePhone() {

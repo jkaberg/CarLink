@@ -83,6 +83,7 @@ object AaEngineHooks {
             if (kind == HostIntegration.EngineEvent.SESSION_ENDED) {
                 AaAdaptive.flush(app)
                 dashboard.reset()
+                AaCallKeys.onCalls(emptyList())
             }
             AaEngineMonitor.shared.onEngineEvent(kind.name)
             sendEvent(app, kind.name, detail)
@@ -198,11 +199,14 @@ object AaEngineHooks {
     @Volatile private var dashboardFeed: AaDashboardFeed? = null
 
     /** Per session, before it connects: whether the car's dashboard gets the song and the calls (a BYD with the switch on). */
-    internal fun dashboard(on: Boolean) {
+    internal fun dashboard(on: Boolean, callKeys: Boolean = false) {
         val feed = dashboardFeed.takeIf { on }
         dashboardFeed?.enabled = on
         HostIntegration.onPhoneSong = feed?.let { it::onSong }
-        HostIntegration.onPhoneCalls = feed?.let { it::onCalls }
+        HostIntegration.onPhoneCalls = if (feed == null && !callKeys) null else { calls ->
+            feed?.onCalls(calls)
+            if (callKeys) AaCallKeys.onCalls(calls)
+        }
     }
 
     internal fun sendEvent(context: Context, kind: String, detail: String?) {

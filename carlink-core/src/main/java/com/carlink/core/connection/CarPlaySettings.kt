@@ -290,7 +290,8 @@ object CarPlaySettingsPolicy {
             wheelKeyRemap = WheelKeys.remap(settings.wheelKeys),
             wheelKnobKeys = WheelKeys.carPlayKnobKeys(settings.wheelKeys),
             // Only CarLink sets it (no CarLink screen shows DiPlay's switch): on exactly when a call key is learned.
-            callKeys = WheelKeys.needsCarPlayCallKeys(settings.wheelKeys),
+            // On a BYD the engine knows the wheel's own call buttons, so nothing has to be learned.
+            callKeys = byd || WheelKeys.needsCarPlayCallKeys(settings.wheelKeys),
             mediaLevelDb = settings.mediaLevelDb,
             navigationLevelDb = settings.navigationLevelDb,
             callLevelDb = settings.callLevelDb,
