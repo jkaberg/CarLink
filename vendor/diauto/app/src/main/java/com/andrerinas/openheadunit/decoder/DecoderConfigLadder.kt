@@ -45,8 +45,6 @@ object DecoderConfigLadder {
 
     const val AMLOGIC_LOW_LATENCY = "vendor.low-latency.enable"
     const val QUALCOMM_LOW_LATENCY = "vendor.qti-ext-dec-low-latency.enable"
-    /** Output in decoding order, so no frame waits for the next one. Wrong for a stream with reordered frames. */ // CarLink
-    const val QUALCOMM_PICTURE_ORDER = "vendor.qti-ext-dec-picture-order.enable" // CarLink
     const val EXYNOS_LOW_LATENCY = "vendor.rtc-ext-dec-low-latency.enable"
     const val HISILICON_LOW_LATENCY_REQ =
         "vendor.hisi-ext-low-latency-video-dec.video-scene-for-low-latency-req"
@@ -91,7 +89,6 @@ object DecoderConfigLadder {
         sdkInt: Int,
         advertisesLowLatencyFeature: Boolean,
         lowLatencyRequested: Boolean,
-        framesInOrder: Boolean = false, // CarLink: the stream does not declare reordered frames
     ): List<Tier> {
         if (!lowLatencyRequested) return listOf(NO_OPTIONAL_KEYS)
 
@@ -101,8 +98,6 @@ object DecoderConfigLadder {
 
         val vendorKeys = vendorLowLatencyKeys(codecName)
         if (vendorKeys.isEmpty()) return listOf(NO_OPTIONAL_KEYS)
-        if (framesInOrder && QUALCOMM_LOW_LATENCY in vendorKeys) return listOf( // CarLink
-            Tier("vendor-in-order", vendorKeys + (QUALCOMM_PICTURE_ORDER to 1)), Tier("vendor", vendorKeys), NO_OPTIONAL_KEYS) // CarLink
         return listOf(Tier("vendor", vendorKeys), NO_OPTIONAL_KEYS)
     }
 }

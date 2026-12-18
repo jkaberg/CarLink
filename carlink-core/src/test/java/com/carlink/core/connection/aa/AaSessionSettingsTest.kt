@@ -132,8 +132,6 @@ class AaSessionSettingsTest {
         assertEquals("directions on the car's navigation slider", true, byd["car-volume-groups"])
         assertEquals("another stereo keeps the engine's own value", false, generic.containsKey("car-volume-groups"))
         assertEquals(true, byd["byd-navigation-enabled"])
-        assertEquals("a BYD's decoder shows each frame at once", true, byd["debug-video-low-latency"])
-        assertEquals(false, generic["debug-video-low-latency"])
         assertEquals(false, values(settings = base.copy(bydDirections = false), profile = VehicleProfile.BYD_DILINK).values["byd-navigation-enabled"])
     }
 

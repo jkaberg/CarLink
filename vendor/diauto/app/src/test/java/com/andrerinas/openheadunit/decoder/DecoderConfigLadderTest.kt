@@ -71,17 +71,6 @@ class DecoderConfigLadderTest {
         assertEquals(mapOf(DecoderConfigLadder.MTK_LOW_LATENCY to 1), tiers[0].integerKeys)
     }
 
-    @Test // CarLink
-    fun `a Qualcomm decoder is asked for decoding order only when frames come in order`() {
-        val key = DecoderConfigLadder.QUALCOMM_PICTURE_ORDER
-        val inOrder = DecoderConfigLadder.tiers(qcom, 29, false, lowLatencyRequested = true, framesInOrder = true)
-        assertEquals(mapOf(DecoderConfigLadder.QUALCOMM_LOW_LATENCY to 1, key to 1), inOrder[0].integerKeys)
-        assertEquals(listOf("vendor-in-order", "vendor", "none"), inOrder.map { it.label })
-        assertTrue(DecoderConfigLadder.tiers(qcom, 29, false, true, framesInOrder = false).none { key in it.integerKeys })
-        assertTrue(DecoderConfigLadder.tiers(mtk, 29, false, true, framesInOrder = true).none { key in it.integerKeys })
-        assertTrue(DecoderConfigLadder.tiers(qcom, 29, false, false, framesInOrder = true).none { key in it.integerKeys })
-    }
-
     @Test
     fun `the two spellings are never combined`() {
         for (name in listOf(mtk, qcom, exynos, amlogic, hisi)) {

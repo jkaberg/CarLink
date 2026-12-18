@@ -228,7 +228,6 @@ class VideoDecoder(
     // want out of them do not change mid-stream, so logging them once keeps the diagnostic out of
     // the hot path while still putting it in every bug report.
     private var loggedParameterSet = false
-    @Volatile private var streamReorders = false // CarLink: the SPS declares frames out of display order
     // One-shot per codec start: what we asked KEY_MAX_INPUT_SIZE for, and what the component
     // actually handed back. #839 measured a 2MB request answered with eight buffers of that size,
     // 16MB of graphics memory for input alone on a 1GB unit, and nothing in our own log said so.
@@ -1265,13 +1264,11 @@ class VideoDecoder(
         if (type == CodecType.H264) {
             val parsed = ParameterSetInspector.parseH264Sps(nalData, headerLen, length)
             summary = parsed?.toString()
-            streamReorders = (parsed?.maxNumReorderFrames ?: 0) > 0 // CarLink
             parsedWidth = parsed?.width ?: 0
             parsedHeight = parsed?.height ?: 0
         } else {
             val parsed = ParameterSetInspector.parseHevcSps(nalData, headerLen, length)
             summary = parsed?.toString()
-            streamReorders = (parsed?.maxNumReorderPics ?: 0) > 0 // CarLink
             parsedWidth = parsed?.width ?: 0
             parsedHeight = parsed?.height ?: 0
         }
@@ -1491,7 +1488,6 @@ class VideoDecoder(
                 advertisesLowLatencyFeature = decoderCapability?.lowLatency
                     ?: DecoderCapabilityReport.advertisesLowLatency(bestCodec, mimeType),
                 lowLatencyRequested = settings.debugVideoLowLatency,
-                framesInOrder = !streamReorders, // CarLink
             )
 
             var started = false
