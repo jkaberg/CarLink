@@ -369,6 +369,13 @@ with the file; the rest are seeds from the loop prompt, not yet checked.
 | B12 | Self-recovery parity: wireless CarPlay and USB re-enumeration mid-session (wireless AA has it, `32e1004`) | connect | 5×4×1.5/(2×3) = 5 | open |
 | B13 | Native libopus for the microphone on API 25-28 (Concentus today) | native | 3×2×1/(2×3) = 1 | open; prove with a host benchmark first |
 | B14 | Host benchmarks: PCM gain/soft-clip (`playbackPcm`), mixer, jitter buffer | infra | 3×5×1.5/(1×2) = 11.25 | open |
+| B15 | One resident ADB reader for the BYD polls (speed, gear, battery and the rest) instead of a new `service call` process per value (jkaberg/CarLink#1). The pattern exists: `BydAmbientLightTool --stdin` over `LocalAdb.openShell`. Read no faster than the phone is told: `BydWheelSpeed` reads every 250 ms, `AaMotionFeed` sends every 500 ms. About 19 % of a core and 8 process starts a second (A/B in iteration 5). | cpu | not scored | measured, next |
+| B16 | `PERF ttff` `total-ms` on an automatic recovery counts from the first trigger of the session (133 s, 264 s and 283 s logged for reconnects of about 4 s). Restart the trigger per attempt, else the numbers jkaberg/CarLink#1 waits for are unusable. | infra | not scored | open |
+| B17 | Recovery after a failed reconnect took over 2 min (iteration 5): handshake stall, three Bluetooth waits, give up, 10 s pause, then 34 s. | connect | not scored | open |
+| B18 | Car-side hitches on a clean link: 300-470 ms frame misses in bursts, all `cause=car`. Find what runs then (GC, compositor, `autoservice`, the codec). | projection | not scored | open |
+| B19 | CPU of `:aa`: the two transport threads (10 %) and music as AAC (about 10 % with its codec looper, an inference from the thread ids). Compare with PCM over Wi-Fi, and profile the transport threads. | cpu | not scored | open |
+| B20 | Android Auto's `PERF session` line can miss its last audio stream: `AaAdaptive.flush` runs on `SESSION_ENDED`, the stream reports its underruns while its track is torn down (seen 2026-12-18 21:00:49.412, after `stopped` at .397). The learned buffer step is sent separately and is not affected by the order. Send the totals after the streams have ended. | infra | not scored | open |
+| B21 | `PERF session`, `session quality`, `Automatic picture` and the CarPlay buffer steps go to CarLink's own log only, not logcat, so a release build cannot be judged over ADB. Mirror these few lines to logcat. | infra | not scored | open |
 
 ## Field builds
 
@@ -505,3 +512,88 @@ false teardowns before default-on. The kill switch is not wired.
 Decision: ships as an experiment, default off.
 Next: a field build that alternates the arms on the Tang and one other car; read `would-timeout`
 and `fired` per session.
+
+### Iteration 5 — 2026-12-18 — DiLink 3 Tang: where 1.1.1 stands, and where the CPU goes
+Area: connect, projection, cpu
+Classes: BYD DiLink 3 Tang (SM6125, Android 10), Samsung S24, wireless Android Auto over Wi-Fi Direct
+(group on 5200 MHz), release 1.1.1. Read live over ADB, which shares the car's Wi-Fi. Measurement
+only; nothing in this entry was changed by it.
+
+**The link.** The car's own Wi-Fi decides it. One radio serves both:
+
+| | car's Wi-Fi on 2437 MHz | on 5200 MHz, the group's channel | car's Wi-Fi left (60 s) |
+|---|---|---|---|
+| ping p95 per 5 s window | 440-1170 ms, mostly | 10 ms median, 176 ms worst | 7-15 ms, 62 ms worst |
+| frames shown | 0-16 fps | 23 fps median (16-29) | 20-30 fps, 13 in the last window |
+| link delay p50 | 240-7190 ms, mostly | 10 ms median | 7-12 ms |
+| drops | 3 seen in 3 min | 0 | 0 |
+
+The 5200 MHz column is 90 s from 20:50:55. Shown equals what the phone sent, none thrown away; the
+content (a map) sets the rate, so it is not comparable with the 54-58 fps of a map pan in iteration 3.
+Car latency p50 81 ms, p95 115 ms (median of the windows). 12 misses, all `cause=car`, 7 of them
+(233-467 ms) within 4 s at 20:52:20. Audio: 8 underruns in 20 s on 2.4 GHz; no figure yet on 5 GHz.
+
+Ways to leave 2.4 GHz from the ADB shell on Android 10: `disableNetwork` does not hold (the firmware
+enables it again within 0.1 s, joined again after 8 s). `enableWifiConnectivityManager(false)` and
+`disconnect` hold, and undo cleanly. Pinning the network's BSSID works, but Android refuses to clear it.
+
+**Connecting** (start command to first frame): 4.4 s and 3.8 s on a kept group. In those two: RFCOMM to
+Type 1 0.33 s (the `delay(300)` of jkaberg/CarLink#1), video focus to codec up 0.46-0.59 s, codec up to
+first frame 0.43-0.46 s. Bad case, on 2.4 GHz: dropped at 20:26:42, back at 20:28:49.
+
+**CPU**, 30 s from the kernel's counters, phone connected, percent of one core (the car has 8; 223 %
+busy in all):
+
+| What | CPU |
+|---|---|
+| `com.carlink.app:aa` | 34.9 |
+| of it: the two `AapTransport` handler threads | 10.4 |
+| of it: video and music codec threads | about 20 |
+| `com.carlink.app` (main process) | 0.8 |
+| `media.codec` (hardware decoder service) | 17.6 |
+| `adbd`, itself 5.5 and the short processes it started 14.6 | 20.1 |
+| `autoservice` (BYD's car data; also serves the car) | 12.5 |
+| `logd` 14.7 and the system's own `logcat` 6.8 | 21.5 |
+| the PERF probes (`carlink-perf*`) | 0.2 |
+
+8.2 processes were started per second. A recording of ours ran at the time (2.6 % for its `logcat`, and
+part of `adbd`). Log volume is mostly the car's: CarLink was not among the eight busiest writers.
+
+**Share car data on against off**, 120 s each, parked, recorded by a script on the car with our ADB
+connection closed, a new session in between, map and music up:
+
+| | on | off |
+|---|---|---|
+| processes started per second | 8.0 | 0.4 |
+| `adbd` with its children | 19.4 | 0.7 |
+| `autoservice` | 12.7 | 13.0 |
+| `com.carlink.app:aa` | 39.8 | 43.5 |
+| whole car (of 800) | 216 | 221 |
+
+So the sharing causes the process starts and the `adbd` cost, but not `autoservice`. The whole car did
+not get lower: one run each, and the rest of the load moves by more than this between runs.
+
+The reconnect in between: 6.2 s to first frame, of it 3.7 s from credentials to the phone's RFCOMM.
+
+Result: the link is the first-order problem and is solved by not hopping. Next comes B15, the largest
+CPU cost CarLink causes outside video, then B18.
+Decision: no change from this entry. The automatic leave (`HomeWifiPause`) is built separately and not yet
+run on the car.
+Next: after B15, repeat the 120 s window parked and driving, with no ADB client connected from outside.
+
+**Wireless CarPlay, same evening**, iPhone (iOS 27.2.1), Wi-Fi Direct on 5200 MHz, 1.1.1. Five sessions in a row
+ended because the iPhone left the car's Wi-Fi 15.9-17.6 s after joining it (its data stops at the link change; `CarPlayLinkWatch`
+then ended the session correctly, 2-3 s later). A USB device named "Auto Box" (a wireless CarPlay adapter) was
+plugged into the car. It was removed at 21:13:48; the iPhone joined at 21:14:03 and was still connected at
+21:18:36. Likely cause: the iPhone went over to the adapter. One try without it, not repeated with it back in.
+
+| 120 s from 21:16:15, map and music up, Share car data on | |
+|---|---|
+| frames shown per second | 30 median (30-47), none lost, no recoveries |
+| decode p90 | 28 ms worst |
+| music | 0 underruns, 0 packets dropped (28 windows) |
+| `com.carlink.app` | 53.9 % of a core |
+| `adbd` with its children | 19.9 %, 8.4 processes started per second |
+| whole car (of 800) | 252 |
+
+Connect to picture: 24.4 s the first time, then 4.4, 5.1, 7.3 and 7.2 s on the kept group.
