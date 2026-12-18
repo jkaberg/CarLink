@@ -250,6 +250,7 @@ class AapService : Service(), UsbReceiver.Listener {
     private var accessoryHandshakeFailures = 0
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var wifiLockMode = "HIGH_PERF" // CarLink
 
     private var wifiReadyCallback: ConnectivityManager.NetworkCallback? = null
 
@@ -1787,11 +1788,21 @@ class AapService : Service(), UsbReceiver.Listener {
     private fun acquireWifiLock() {
         if (wifiLock == null) {
             val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            wifiLock = wifiManager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "HeadunitRevived:Connection")
+            // CarLink (experiment aa-wifi-low-latency): API 29+ has a low-latency mode; it only applies
+            // with the app in front and the screen on, which is when projecting, and HIGH_PERF is
+            // deprecated and often ignored from API 29.
+            val lowLatency = android.os.Build.VERSION.SDK_INT >= 29 &&
+                com.andrerinas.openheadunit.HostIntegration.EXPERIMENT_WIFI_LOW_LATENCY in
+                com.andrerinas.openheadunit.HostIntegration.experiments
+            wifiLockMode = if (lowLatency) "LOW_LATENCY" else "HIGH_PERF"
+            wifiLock = wifiManager.createWifiLock(
+                if (lowLatency) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                "HeadunitRevived:Connection")
         }
         if (wifiLock?.isHeld == false) {
             wifiLock?.acquire()
-            AppLog.i("WifiLock acquired (HIGH_PERF)")
+            AppLog.i("WifiLock acquired ($wifiLockMode)")
+            AppLog.i("PERF net wifi-lock mode=$wifiLockMode")
         }
     }
 
@@ -1800,6 +1811,7 @@ class AapService : Service(), UsbReceiver.Listener {
             wifiLock?.release()
             AppLog.i("WifiLock released")
         }
+        wifiLock = null // CarLink: the next session creates its lock in the mode its experiments choose
     }
 
     /**

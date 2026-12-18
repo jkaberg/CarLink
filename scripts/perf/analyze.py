@@ -32,7 +32,7 @@ def parse(path):
     caps, build, experiments_state = [], {}, []
     sessions = defaultdict(lambda: {
         "engine": None, "transport": None, "path": None, "connected_ms": None, "stopped_ms": None,
-        "retries": [], "stalls": 0, "warmup_ms": None, "timing": {}, "exp": None, "perf": defaultdict(list), "events": [],
+        "retries": [], "stalls": 0, "warmup_ms": None, "timing": {}, "exp": None, "perf": defaultdict(list), "events": [], "hotspot": [],
     })
     current = 0
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -79,6 +79,9 @@ def parse(path):
                 elif stream in ("redial", "drop"):
                     # One-off decision lines (cp-reconnect-long, cp-signal-aware-drop), kept as written.
                     s["events"].append(f"{stream} {rest}")
+                elif stream == "aahotspot":
+                    # Not a percentile stream: keep each line whole, in order (docs/perf/LEDGER.md).
+                    s["hotspot"].append(f"{rest}")
                 elif stream not in ("exp", "caps", "build"):
                     metric = rest.split(" ", 1)[0]
                     fields = dict(KV.findall(rest))
@@ -173,6 +176,8 @@ def main():
             print(f"    PERF {event}")
         for metric, v in s["perf"].items():
             print(f"    PERF {metric} " + " ".join(f"{k}={x}" for k, x in v.items()))
+        for line in s["hotspot"]:
+            print(f"    PERF aahotspot {line}")
     if connected:
         print("\nfirst picture by engine/transport (median ms, n):")
         groups = defaultdict(list)

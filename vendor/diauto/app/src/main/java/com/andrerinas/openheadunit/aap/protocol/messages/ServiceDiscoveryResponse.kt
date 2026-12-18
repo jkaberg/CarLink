@@ -15,11 +15,11 @@ import com.andrerinas.openheadunit.utils.AppLog
 import com.andrerinas.openheadunit.utils.HeadUnitScreenConfig
 import com.google.protobuf.Message
 
-class ServiceDiscoveryResponse(private val context: Context)
-    : AapMessage(Channel.ID_CTR, Control.ControlMsgType.MESSAGE_SERVICE_DISCOVERY_RESPONSE_VALUE, makeProto(context)) {
+class ServiceDiscoveryResponse(private val context: Context, wireless: Boolean = false) // CarLink: wireless gates aa-aac-media-audio
+    : AapMessage(Channel.ID_CTR, Control.ControlMsgType.MESSAGE_SERVICE_DISCOVERY_RESPONSE_VALUE, makeProto(context, wireless)) {
 
     companion object {
-        private fun makeProto(context: Context): Message {
+        private fun makeProto(context: Context, wireless: Boolean): Message {
             val settings = App.provide(context).settings
             // Initialize HeadUnitScreenConfig with actual physical screen dimensions
             HeadUnitScreenConfig.init(context, context.resources.displayMetrics, settings)
@@ -27,6 +27,12 @@ class ServiceDiscoveryResponse(private val context: Context)
             HeadUnitScreenConfig.beginSession()
 
             val services = mutableListOf<Control.Service>()
+            // CarLink: performance experiments that change the answer (docs/perf/LEDGER.md).
+            val experiments = com.andrerinas.openheadunit.HostIntegration.experiments
+            val mediaAac = com.andrerinas.openheadunit.aap.SessionExperiments.mediaAacWanted(experiments, wireless, settings.useAacAudio)
+            com.andrerinas.openheadunit.aap.SessionExperiments.mediaAac = mediaAac
+            val videoExtras = com.andrerinas.openheadunit.aap.SessionExperiments.videoConfigExtras(experiments)
+            AppLog.i("PERF cfg offer media-audio=%s video-extras=%s", if (mediaAac || settings.useAacAudio) "aac" else "pcm", if (videoExtras) "on" else "off")
 
             val sensors = Control.Service.newBuilder().also { service ->
                 service.id = Channel.ID_SEN
@@ -122,6 +128,13 @@ class ServiceDiscoveryResponse(private val context: Context)
                         setMarginWidth(phoneWidthMargin)
                         setMarginHeight(phoneHeightMargin)
                         setVideoCodecType(effectiveCodec)
+                        if (videoExtras) { // CarLink (aa-video-config-byd): what BYD's receiver also sends
+                            // The panel's own DPI as the OS measures it, not the interface density the
+                            // user may have scaled (BYD sends the panel's).
+                            val dm = context.resources.displayMetrics
+                            setRealDensity(dm.xdpi.toInt().takeIf { it in 80..800 } ?: dm.densityDpi)
+                            setDecoderAdditionalDepth(1)
+                        }
                     }.build())
                 }.build()
             }.build()
@@ -183,7 +196,7 @@ class ServiceDiscoveryResponse(private val context: Context)
                     val audio0 = Control.Service.newBuilder().also { service ->
                         service.id = Channel.ID_AUD
                         service.mediaSinkService = Control.Service.MediaSinkService.newBuilder().also {
-                            it.availableType = audioType
+                            it.availableType = if (mediaAac) Media.MediaCodecType.MEDIA_CODEC_AUDIO_AAC_LC else audioType // CarLink
                             it.audioType = Media.AudioStreamType.MEDIA
                             it.addAudioConfigs(AudioConfigs.get(Channel.ID_AUD))
                         }.build()

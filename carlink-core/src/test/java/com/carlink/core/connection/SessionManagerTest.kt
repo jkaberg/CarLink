@@ -7,6 +7,8 @@ import android.os.Looper
 import com.carlink.core.core.Engine
 import com.carlink.core.core.LinkStage
 import com.carlink.core.core.LinkProblem
+import com.carlink.core.core.LinkNoticeKind
+import com.carlink.core.core.LinkRecovery
 import com.carlink.core.core.PhoneKind
 import com.carlink.core.core.Transport
 import com.carlink.core.settings.WirelessPath
@@ -126,6 +128,31 @@ class SessionManagerTest {
             if (!hotspotAvailable) return false
             hotspotTries++
             hotspotDone = done
+            return true
+        }
+        var trial = false
+        var trialTries = 0
+        var trialDone: ((Boolean) -> Unit)? = null
+        var trialFellBack = mutableListOf<WirelessPath?>()
+        val trialWhy = mutableListOf<String>()
+        /** The experiment switched the AP on and Wi-Fi is off until [leaveTrialHotspot]'s work is done. */
+        var leaveAsync = false
+        var leaveDone: (() -> Unit)? = null
+        var onLeaveFinished: () -> Unit = {}
+        var abandoned = 0
+        override fun abandonTrialHotspot() { abandoned++ }
+        override fun carHotspotIsTrial(request: SessionRequest) = trial
+        override fun leaveTrialHotspot(why: String, next: WirelessPath?, done: () -> Unit): Boolean {
+            trialWhy += why
+            trialFellBack += next
+            if (!leaveAsync) return false
+            leaveDone = { onLeaveFinished(); done() }
+            return true
+        }
+        override fun turnOnCarHotspotForTrial(done: (Boolean) -> Unit): Boolean {
+            if (!hotspotAvailable) return false
+            trialTries++
+            trialDone = done
             return true
         }
         override fun warmUp(request: SessionRequest, done: () -> Unit): Boolean {
@@ -487,6 +514,178 @@ class SessionManagerTest {
         problems = { _, _ -> emptyList() }
         env.hotspotDone!!(true); idle()
         assertEquals(1, starts.size)
+    }
+
+    // Experiment aa-car-hotspot: the hotspot is first only as a trial, never a block.
+    @Test fun aPhonesGoodWifiDirectRecordDoesNotMoveTheTrialHotspotBack() {
+        val request = SessionRequest(Engine.ANDROID_AUTO, Transport.WIRELESS, "AA:BB", "Pixel")
+        repeat(4) { profiles.recordSuccess(request, WirelessPath.WIFI_DIRECT, 5_000) }
+        paths = listOf(WirelessPath.CAR_HOTSPOT, WirelessPath.WIFI_DIRECT)
+        env.trial = true
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertTrue(starts.single().endsWith("CAR_HOTSPOT"))
+        // Control: without the trial the same record does re-order (today's behaviour).
+        m.stop(); idle(); log.clear()
+        env.trial = false
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertTrue(starts.single().endsWith("WIFI_DIRECT"))
+    }
+
+    @Test fun aRuntimeFailureOnTheTrialHotspotWaitsForTheApToBeUndoneThenUsesWifiDirect() {
+        paths = listOf(WirelessPath.CAR_HOTSPOT, WirelessPath.WIFI_DIRECT)
+        // Starting the AP took the station Wi-Fi down: Wi-Fi Direct's pre-flight blocks until it is back.
+        var stationOff = true
+        problems = { _, path -> if (path == WirelessPath.WIFI_DIRECT && stationOff) listOf(Problem.WIFI_OFF) else emptyList() }
+        env.trial = true
+        env.leaveAsync = true
+        env.onLeaveFinished = { stationOff = false }
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertTrue(starts.single().endsWith("CAR_HOTSPOT"))
+        androidAuto.emit(AdapterEvent.Failed(FailureReason.PHONE_REFUSED_WIFI, "phone did not join")); idle()
+        assertEquals(1, env.trialWhy.size)
+        assertTrue(env.trialWhy.single().startsWith("runtime-"))
+        // Not started, not blocked: waiting for the AP to go and Wi-Fi to come back.
+        assertEquals(1, starts.size)
+        assertFalse(m.state.value is SessionState.Blocked)
+        env.leaveDone!!(); idle()
+        assertEquals(2, starts.size)
+        assertTrue(starts.last().endsWith("WIFI_DIRECT"))
+    }
+
+    @Test fun aRuntimeFailureWithNothingToUndoMovesOnAtOnce() {
+        paths = listOf(WirelessPath.CAR_HOTSPOT, WirelessPath.WIFI_DIRECT)
+        env.trial = true
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        androidAuto.emit(AdapterEvent.Failed(FailureReason.LINK_TOO_WEAK, null)); idle()
+        assertEquals(1, env.trialWhy.size)
+        assertTrue(starts.last().endsWith("WIFI_DIRECT"))
+    }
+
+    @Test fun aFailureOnAnotherPathIsNotTheTrialsBusiness() {
+        paths = listOf(WirelessPath.WIFI_DIRECT, WirelessPath.CAR_HOTSPOT)
+        env.trial = true
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        androidAuto.emit(AdapterEvent.Failed(FailureReason.LINK_TOO_WEAK, null)); idle()
+        assertTrue(env.trialWhy.isEmpty())
+    }
+
+    @Test fun onlyTheHotspotsOwnProblemsTakeTheTrialFallBack() {
+        paths = listOf(WirelessPath.CAR_HOTSPOT, WirelessPath.WIFI_DIRECT)
+        env.trial = true
+        for (other in listOf(Problem.BLUETOOTH_OFF, Problem.LOCATION_OFF)) {
+            problems = { _, path -> if (path == WirelessPath.CAR_HOTSPOT) listOf(Problem.CAR_HOTSPOT_DETAILS, other) else emptyList() }
+            val m = manager()
+            m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+            assertEquals(listOf(Problem.CAR_HOTSPOT_DETAILS, other), (m.state.value as SessionState.Blocked).problems)
+            m.stop(); idle()
+        }
+        assertTrue(env.trialWhy.isEmpty())
+        assertTrue(starts.isEmpty())
+    }
+
+    @Test fun oneExperimentArmPerConnectionAttempt() {
+        paths = listOf(WirelessPath.WIFI_DIRECT)
+        problems = { _, _ -> listOf(Problem.BLUETOOTH_OFF) }
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertEquals(1, perfDecisions)
+        m.retry(); idle()
+        m.onSettingsChanged(); idle()
+        // The same blocked request starting again (Bluetooth or Home re-firing) keeps its arm too.
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertEquals(1, perfDecisions)
+        // Another phone is another attempt.
+        m.connect("CC:DD", PhoneKind.ANDROID, "Other"); idle()
+        assertEquals(2, perfDecisions)
+        // So is the same phone after it connected.
+        problems = { _, _ -> emptyList() }
+        m.connect("CC:DD", PhoneKind.ANDROID, "Other"); idle()
+        androidAuto.emit(AdapterEvent.Connected); idle()
+        m.disconnect(); idle()
+        m.connect("CC:DD", PhoneKind.ANDROID, "Other"); idle()
+        assertEquals(3, perfDecisions)
+    }
+
+    @Test fun aTrialHotspotThatCannotBeUsedFallsBackToTheNextPath() {
+        paths = listOf(WirelessPath.CAR_HOTSPOT, WirelessPath.WIFI_DIRECT)
+        problems = { _, path -> if (path == WirelessPath.CAR_HOTSPOT) listOf(Problem.CAR_HOTSPOT_DETAILS) else emptyList() }
+        env.trial = true
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertEquals(listOf<WirelessPath?>(WirelessPath.WIFI_DIRECT), env.trialFellBack)
+        assertEquals(1, starts.size)
+        assertTrue(starts.single().endsWith("WIFI_DIRECT"))
+    }
+
+    @Test fun aTrialHotspotThatIsOffIsSwitchedOnThenUsedOrFallenBackFrom() {
+        paths = listOf(WirelessPath.CAR_HOTSPOT, WirelessPath.WIFI_DIRECT)
+        var off = true
+        problems = { _, path -> if (path == WirelessPath.CAR_HOTSPOT && off) listOf(Problem.CAR_HOTSPOT_OFF) else emptyList() }
+        env.trial = true
+        env.hotspotAvailable = true
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertEquals(1, env.trialTries)
+        off = false
+        env.trialDone!!(true); idle()
+        assertTrue(starts.single().endsWith("CAR_HOTSPOT"))
+        assertTrue(env.trialFellBack.isEmpty())
+    }
+
+    @Test fun aHotspotSwitchedOnForAnEndedAttemptIsSwitchedOffAgain() {
+        paths = listOf(WirelessPath.CAR_HOTSPOT, WirelessPath.WIFI_DIRECT)
+        problems = { _, path -> if (path == WirelessPath.CAR_HOTSPOT) listOf(Problem.CAR_HOTSPOT_OFF) else emptyList() }
+        env.trial = true
+        env.hotspotAvailable = true
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        m.disconnect(); idle() // the driver stopped while the AP was coming on
+        env.trialDone!!(true); idle()
+        assertEquals(1, env.abandoned)
+        assertTrue(starts.isEmpty())
+    }
+
+    @Test fun whileTheTrialApIsSwitchedOffHomeDoesNotSayTurningOn() {
+        paths = listOf(WirelessPath.CAR_HOTSPOT, WirelessPath.WIFI_DIRECT)
+        problems = { _, path -> if (path == WirelessPath.CAR_HOTSPOT) listOf(Problem.CAR_HOTSPOT_OFF) else emptyList() }
+        env.trial = true
+        env.hotspotAvailable = true
+        env.leaveAsync = true
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertEquals(LinkNoticeKind.TURNING_ON_HOTSPOT, m.state.value.toLinkState().notice?.kind)
+        env.trialDone!!(false); idle() // it did not come on: given up, the AP is switched off
+        val notice = m.state.value.toLinkState().notice
+        assertEquals(LinkNoticeKind.RECOVERING, notice?.kind)
+        assertEquals(LinkRecovery.TRY_WIFI_DIRECT, notice?.recovery)
+        env.leaveDone!!(); idle()
+        assertTrue(starts.last().endsWith("WIFI_DIRECT"))
+    }
+
+    @Test fun aTrialHotspotThatDoesNotComeOnFallsBackToWifiDirect() {
+        paths = listOf(WirelessPath.CAR_HOTSPOT, WirelessPath.WIFI_DIRECT)
+        problems = { _, path -> if (path == WirelessPath.CAR_HOTSPOT) listOf(Problem.CAR_HOTSPOT_OFF) else emptyList() }
+        env.trial = true
+        env.hotspotAvailable = true
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        env.trialDone!!(false); idle()
+        assertEquals(listOf<WirelessPath?>(WirelessPath.WIFI_DIRECT), env.trialFellBack)
+        assertTrue(starts.single().endsWith("WIFI_DIRECT"))
+    }
+
+    @Test fun anExplicitCarHotspotStillBlocksWhenItIsOff() {
+        paths = listOf(WirelessPath.CAR_HOTSPOT, WirelessPath.WIFI_DIRECT)
+        problems = { _, path -> if (path == WirelessPath.CAR_HOTSPOT) listOf(Problem.CAR_HOTSPOT_DETAILS) else emptyList() }
+        env.trial = false
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertTrue(m.state.value is SessionState.Blocked)
+        assertTrue(starts.isEmpty())
     }
 
     @Test fun anOffCarHotspotShowsTurningOnWhileTheSwitchRuns() {

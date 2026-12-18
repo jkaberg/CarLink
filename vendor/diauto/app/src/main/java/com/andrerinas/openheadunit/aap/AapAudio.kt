@@ -315,9 +315,11 @@ internal class AapAudio(
             audioLatencyMultiplier.coerceAtMost(4)
         }
 
-        AppLog.i("AudioDecoder.start: channel=$channel, stream=$stream, gain=$gain, sampleRate=${config.sampleRate}, numberOfBits=${config.numberOfBits}, numberOfChannels=${config.numberOfChannels}, isAac=$useAacAudio, latencyMultiplier=$effectiveMultiplier, queueCapacity=$audioQueueCapacity, attachHwDspEqualizer=$attachHwDspEqualizer")
+        // CarLink: isAac is per stream (SessionExperiments), the user setting or the media-audio experiment
+        AppLog.i("AudioDecoder.start: channel=$channel, stream=$stream, gain=$gain, sampleRate=${config.sampleRate}, numberOfBits=${config.numberOfBits}, numberOfChannels=${config.numberOfChannels}, isAac=${SessionExperiments.isAac(channel, useAacAudio)}, latencyMultiplier=$effectiveMultiplier, queueCapacity=$audioQueueCapacity, attachHwDspEqualizer=$attachHwDspEqualizer")
         if (route != null) AppLog.i("AapAudio: ${Channel.name(channel)} for the car's sliders: usage=${route.usage} streamType=${route.legacyStream ?: "-"} (DiLink $dilink)")
-        audioDecoder.start(channel, stream, config.sampleRate, config.numberOfBits, config.numberOfChannels, useAacAudio, gain, effectiveMultiplier, audioQueueCapacity, staticAudioFocus, attachHwDspEqualizer, route?.usage, route?.contentType, route?.legacyStream)
+        // CarLink: per-stream codec, see above
+        audioDecoder.start(channel, stream, config.sampleRate, config.numberOfBits, config.numberOfChannels, SessionExperiments.isAac(channel, useAacAudio), gain, effectiveMultiplier, audioQueueCapacity, staticAudioFocus, attachHwDspEqualizer, route?.usage, route?.contentType, route?.legacyStream)
         onAudioPlaybackStarted(channel)
     }
 

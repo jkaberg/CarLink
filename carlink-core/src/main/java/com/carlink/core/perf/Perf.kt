@@ -14,8 +14,15 @@ import com.carlink.core.diagnostics.EventLog
  */
 object Perf {
     // Experiment keys, one const per experiment (DiAuto reads them from `HostIntegration.experiments`).
+    const val AA_AAC_MEDIA_AUDIO = "aa-aac-media-audio"
     const val AA_ACK_AFTER_DECODE = "aa-ack-after-decode"
+    const val AA_ACK_BUDGET = "aa-ack-budget"
+    const val AA_CAR_HOTSPOT = "aa-car-hotspot"
     const val AA_PING_FAILFAST = "aa-ping-failfast"
+    const val AA_READER_URGENT_AUDIO = "aa-reader-urgent-audio"
+    const val AA_SOCKET_BUFFER_64K = "aa-socket-buffer-64k"
+    const val AA_VIDEO_CONFIG_BYD = "aa-video-config-byd"
+    const val AA_WIFI_LOW_LATENCY = "aa-wifi-low-latency"
     const val CP_AUDIO_LATENCY = "cp-audio-latency"
     const val CP_KEEPALIVE = "cp-keepalive"
     /** Wireless CarPlay keeps re-dialling the iPhone for 5 minutes after a drop it did not cause. */
@@ -29,10 +36,23 @@ object Perf {
 
     /** Every experiment CarLink knows (docs/perf/LEDGER.md has a row for each). */
     val EXPERIMENTS: List<PerfExperiment> = listOf(
+        PerfExperiment(AA_AAC_MEDIA_AUDIO, "Android Auto, wireless: media audio as AAC-LC 48 kHz stereo instead of PCM (BYD's offer)"),
         PerfExperiment(AA_ACK_AFTER_DECODE,
             "Android Auto: ack each video frame when the decoder releases it (window 16) and show every decoded frame; a keyframe is still requested after a real drop",
             killThreshold = 3),
+        PerfExperiment(AA_ACK_BUDGET, "Android Auto: hold back acks so frames in flight x decode time stay near 250 ms (only has an effect with aa-ack-after-decode on)"),
+        // Gated to a BYD, Android Auto and automatic wireless by `AaCarHotspotPolicy` (it needs the
+        // driver's chosen vehicle, which the device facts do not carry); here it only needs a Wi-Fi AP.
+        PerfExperiment(
+            key = AA_CAR_HOTSPOT,
+            summary = "Android Auto tries the car's own hotspot before Wi-Fi Direct (BYD)",
+        ),
         PerfExperiment(AA_PING_FAILFAST, "Android Auto, wireless: end the session when the phone answers no head unit ping for 3 s (BYD's teardown)"),
+        PerfExperiment(AA_READER_URGENT_AUDIO, "Android Auto: socket reader thread at URGENT_AUDIO (-19) instead of -16"),
+        PerfExperiment(AA_SOCKET_BUFFER_64K, "Android Auto: 64 KB socket receive buffer (BYD's) instead of 256 KB"),
+        PerfExperiment(AA_VIDEO_CONFIG_BYD, "Android Auto: video configuration with real_density and decoder_additional_depth = 1 (BYD's offer)"),
+        PerfExperiment(AA_WIFI_LOW_LATENCY, "Android Auto: Wi-Fi lock WIFI_MODE_FULL_LOW_LATENCY while projecting",
+            gate = { if (it.sdk < 29) "API ${it.sdk} < 29" else null }),
         PerfExperiment(CP_AUDIO_LATENCY,
             "CarPlay: tell the iPhone the output's real delay (derived from the device's audio buffer) instead of 0"),
         PerfExperiment(CP_KEEPALIVE,

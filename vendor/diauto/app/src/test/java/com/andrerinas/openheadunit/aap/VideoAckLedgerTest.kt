@@ -235,4 +235,71 @@ class VideoAckLedgerTest {
         assertEquals(1, acks)
         assertTrue("dup-pts=2" in l.summary(6000)!!)
     }
+
+    private fun budgeted(capacity: Int = 64) =
+        VideoAckLedger(send = { acks++ }, log = { lines += it }, capacity = capacity, budgetEnabled = true)
+
+    @Test fun aSlowDecoderConvergesToTheLatencyBudgetWhenOn() {
+        val l = budgeted()
+        run(l, 60, 50, 0, 1)
+        // 250 ms budget at 50 ms per frame: 5 frames in flight, 11 of the 16 acks held back.
+        assertEquals(60 - 11, acks)
+        val line = l.summary(10_000)!!
+        assertTrue(line, "eff-window-min=5 " in line)
+        assertTrue("the real age of the paid credit is logged: $line", "age-p50=50 age-p95=50 age-max=50" in line)
+    }
+
+    @Test fun aVerySlowDecoderKeepsTheFloor() {
+        val l = budgeted()
+        run(l, 40, 120, 0, 1) // 250/120 = 2 frames, but never below 3
+        assertEquals("floor of 3 in flight: 13 held", 40 - 13, acks)
+    }
+
+    @Test fun aFastDecoderKeepsTheFullWindow() {
+        val l = budgeted()
+        run(l, 100, 10, 0, 1)
+        assertEquals(100, acks)
+        assertTrue("eff-window-min=16 " in l.summary(10_000)!!)
+    }
+
+    @Test fun withTheBudgetASlowPhoneAndAWifiStallDoNotLookLikeASlowDecoder() {
+        val l = budgeted()
+        var now = run(l, 100, 33, 0, 1, serviceMs = 5) // 30 fps phone, decoder takes 5 ms
+        now = run(l, 1, 400, now, 1000, serviceMs = 5) // one 400 ms hiccup on the link
+        run(l, 30, 33, now, 2000, serviceMs = 5)
+        assertEquals("nothing was ever held", 131, acks)
+        assertTrue("eff-window-min=16 " in l.summary(10_000)!!)
+    }
+
+    @Test fun theWindowGrowsBackSlowlyWhenTheDecoderSpeedsUp() {
+        val l = budgeted()
+        var now = run(l, 60, 50, 0, 1)
+        now = run(l, 5, 10, now, 1000)
+        assertTrue("still holding after a few fast frames", 65 - acks >= 5)
+        run(l, 300, 10, now, 2000)
+        assertEquals("all paid once the average caught up", 365, acks)
+    }
+
+    @Test fun aStalledDecoderIsFreedByTheValve() {
+        val l = budgeted()
+        val now = run(l, 60, 50, 0, 1)
+        assertEquals(60 - 11, acks)
+        l.expire(now + 1000)
+        assertEquals("held acks never outlive the valve time", 60, acks)
+        assertEquals(0, l.outstanding)
+        assertTrue("held-valve=" , "held-valve=" in l.summary(now + 6000)!!)
+    }
+
+    @Test fun aFullHoldRingPaysAtOnceInsteadOfLosingAcks() {
+        val l = budgeted(capacity = 4)
+        run(l, 60, 50, 0, 1)
+        assertEquals("only 4 can be held", 60 - 4, acks)
+    }
+
+    @Test fun withoutTheBudgetNothingIsHeld() {
+        val l = ledger()
+        run(l, 60, 50, 0, 1)
+        assertEquals(60, acks)
+        assertTrue("no budget fields on the line", "eff-window" !in l.summary(10_000)!!)
+    }
 }

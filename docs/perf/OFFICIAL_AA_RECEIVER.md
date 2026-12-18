@@ -26,6 +26,19 @@ engine in `vendor/diauto`. V = verified, I = inferred. Measurements are from `Fr
    the official app projects (client mode, AP frequency). DA already has a hotspot transport; a
    non-system app cannot set the AP band on Android 10.
 
+   **What a normal app can do on Android 10 (V from code, not yet on the car; experiment
+   `aa-car-hotspot`).** Start the saved AP: `PlatformTetheringStart` calls
+   `IConnectivityManager.startTethering` with WRITE_SETTINGS (Android 8-10; `CarHotspotTethering.enable`,
+   behind the driver's "Switch the car hotspot on"). Not do: choose or read the band. Writing it needs
+   OVERRIDE_WIFI_CONFIG, a signature permission the app and the shell lack on 8-10
+   (`CarHotspotConfigWrite` header; `CarHotspotConfigRead` is unsupported on 10), and
+   `getWifiApConfiguration` throws for target SDK 29+ (CarLink targets 37). The AP therefore comes up on
+   whatever band the car's saved configuration holds; reading the frequency needs `dumpsys wifi`
+   (shell) or the phone's side. DiAuto's `HotspotManager`/`SoftApConfigCompat` band request is pre-R
+   `setWifiApConfiguration` and is refused the same way. Client Wi-Fi: no public signal says the
+   station drops, so `PERF aahotspot ap` measures it (station before/after). DiAuto with
+   `auto-enable-hotspot` false never switches the AP off, so it stays up across a dropped session.
+
 2. **Head-unit ping (V).** Interval 1 s, timeout 3 s, "high latency" at 200 ms over the last 5
    round trips. Pinging starts after the Service Discovery Response; a ping unanswered for 3 s ends
    the session. High latency only logs a poor-connection note. DA sends no pings of its own.

@@ -39,7 +39,15 @@ override beats A/B and the kill switch, never the capability gate.
 
 | Name | Gate | Status | DiLink 3 | DiLink 5 | low-end | modern |
 |---|---|---|---|---|---|---|
+| `aa-aac-media-audio` | none (wireless only, in the engine) | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
 | `aa-ack-after-decode` | none | ships as an experiment, default off | Tang, S24, Wi-Fi Direct, 60 s map pan: shown 54.0 to 57.6 fps, skipped 2 % to 0 %, credit age p50 about 20 ms, no leak, no valve; render latency p50 62 to 74 ms, p95 82 to 90 ms | no data | no data | no data |
+| `aa-ack-budget` | needs `aa-ack-after-decode` on | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
+| `aa-car-hotspot` | Main process, BYD vehicle (driver's brand or detection), Android Auto, Connection method Automatic, hotspot name and password known, radio not known to lack 5 GHz, saved AP not known to be 2.4 GHz. Kill: 1 fall-back in a treatment session. | built, untested (needs the car) | to test | not tested | n/a | n/a |
+| `aa-ping-failfast` | wireless only (checked in the engine); the ping itself is sent only when this is on or in a debug or field build | ships as an experiment, default off; default-on needs field logs from units other than the Tang with `would-timeout=0` over at least 10 driving hours in total, or the timeout re-tuned (`LinkPing.DEFAULT_TIMING`) | Tang, S24, Wi-Fi Direct: with the phone's Wi-Fi off it fired at gap=4011 ms, picture back about 11 s after the drop (7.1 s after restart); 0 false teardowns in 60 s healthy runs; `would-timeout` is the check before default-on | no data | no data | no data |
+| `aa-reader-urgent-audio` | none | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
+| `aa-socket-buffer-64k` | none | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
+| `aa-video-config-byd` | none | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
+| `aa-wifi-low-latency` | API 29+ | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
 | `cp-audio-latency` | none | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
 | `cp-keepalive` | none | ships as an experiment, default off; not run on a car yet | no data | no data | no data | no data |
 | `cp-reconnect-long` | none | ships as an experiment, default off; not run on a device; each re-dial builds a fresh Wi-Fi Direct group (DiPlay cannot keep one), about 15 in 5 min: on a single-radio unit whose home Wi-Fi is on 2.4 GHz this may disturb the station link, so check `carlink.log` for station drops | no data | no data | no data | no data |
@@ -48,7 +56,6 @@ override beats A/B and the kill switch, never the capability gate.
 | `cp-video-flush` | none | ships as an experiment, default off; not run on a head unit yet | no data | no data | no data | no data |
 | `cp-video-output-thread` | none | ships as an experiment, default off; not run on a head unit yet | no data | no data | no data | no data |
 | *(every other experiment, in key order)* | | | | | | |
-| `aa-ping-failfast` | wireless only (checked in the engine); the ping itself is sent only when this is on or in a debug or field build | ships as an experiment, default off; default-on needs field logs from units other than the Tang with `would-timeout=0` over at least 10 driving hours in total, or the timeout re-tuned (`LinkPing.DEFAULT_TIMING`) | Tang, S24, Wi-Fi Direct: with the phone's Wi-Fi off it fired at gap=4011 ms, picture back about 11 s after the drop (7.1 s after restart); 0 false teardowns in 60 s healthy runs; `would-timeout` is the check before default-on | no data | no data | no data |
 
 ### How an experiment reaches Android Auto
 
@@ -69,12 +76,18 @@ The engine reads `HostIntegration.experiments` once per session and caches it. T
 not wired yet and could not see symptoms counted in `:aa` anyway (the registry lives in the main
 process): the symptom counters are in the PERF summaries and the analyser reads them from the log.
 
+### aa-aac-media-audio and aa-video-config-byd
+
+Both log the offer in every service discovery:
+
+    PERF cfg offer media-audio=aac|pcm video-extras=on|off    (every service discovery: aa-aac-media-audio, aa-video-config-byd)
+
 ### Android Auto flow lines (`:aa`, `PERF` prefix)
 
 Written by `AapTransport` through `AppLog.i("PERF ...")` when `aa-ack-after-decode` is on; the
 analyser sums the counters per session.
 
-    PERF flow ack-after-decode on window=<n> valve=1000ms queue=<n> shown=every-frame keyframe-on-drop=kept
+    PERF flow ack-after-decode on window=<n> valve=1000ms queue=<n> shown=every-frame keyframe-on-drop=kept[ budget=on]
         (once per session: window 16 on wireless, and `queue=` the capacity the feed queue will have,
         `maxOf(its normal depth, 24)`, whatever the decoder; real drops still ask for a keyframe, only
         the pacing and catch-up requests are gone because those no longer drop)
@@ -96,6 +109,66 @@ Every `PERF` line of a session sits between that session's `PERF exp session=<n>
 the next one, so `scripts/perf/analyze.py` groups `video` (FrameTrace) and `flow` lines under the
 session token and the arms compare on `age-p50`, `age-p95` and `age-max` next to FrameTrace's
 phone-to-screen percentiles.
+
+With `aa-ack-budget` on the window line ends with ` eff-window-min=9 eff-window-avg=11.5 held-max=7
+held-valve=0`: eff-window-* = frames the phone may have in flight after the latency budget (16 minus
+the held-back acks; the budget is 250 ms of in-flight frames x the decode interval, floor 3 frames),
+held-max = most acks held at once, held-valve = held acks released by age (at the latest after 1 s).
+The `ack-after-decode on` line then ends ` budget=on`. A slow head unit with the budget on should show
+`age-*` near the 250 ms budget where the control arm's ages grow with its backlog.
+
+### aa-ack-budget
+
+`aa-ack-budget` is its own experiment because the hold changes what `aa-ack-after-decode` means:
+it only has an effect when that one is on (the engine builds the ledger only then), so compare
+the sessions that have both on against those with only the first. The budget cannot be met below
+about 13 fps: 13 held acks take longer than the 1 s release to turn over, so the floor and the
+release win there.
+
+### `aa-car-hotspot` lines (main process, `PERF aahotspot <metric> key=value ...`)
+
+Written by `connection/aa/AaCarHotspotTrial`, only on a BYD with Android Auto on Automatic.
+`analyze.py` prints them under the session. Tokens: `station=N@MHz` is the number of client Wi-Fi
+networks and the first one's frequency (`0@-` = no client Wi-Fi); `band` is the saved AP band
+where a normal app can read it (`5ghz`, `2.4ghz`, `any`, `unknown`).
+
+| Line | When | Keys |
+|---|---|---|
+| `PERF aahotspot decision` | once per start | `first` (true = hotspot tried before Wi-Fi Direct), `why`, `band`, `bandSrc` (`apconfig`/`unreadable`), `radio5`, `apOn`, `canStart`, `station`, `exp=...` |
+| `PERF aahotspot ap` | CarLink switched the hotspot on | `result` (`READY`, `TIMED_OUT`, ...), `upMs` (the start call to AP up), `sinceStartMs`, `stationBefore`, `stationAfter` (right after), `band` |
+| `PERF aahotspot ap-settled` | 3 s after the AP came up | `stationAfter3s`, `apOn` |
+| `PERF aahotspot fallback` | hotspot given up, Wi-Fi Direct next (pre-flight CAR_HOTSPOT_OFF/DETAILS, or `runtime-<reason>`); counts as a kill-switch symptom | `from`, `to`, `why`, `ownAp` (this trial switched the AP on), `sinceStartMs` |
+| `PERF aahotspot released` | after a fall-back with `ownAp=true`: the AP is switched off and Wi-Fi given up to 8 s to return | `apOff`, `offMs`, `wifiBack`, `waitedMs`, `station` |
+| `PERF aahotspot abandoned` | the attempt ended before the AP this trial switched on was used; the AP is switched off (then a `released` line), no symptom | `ownAp`, `sinceStartMs` |
+| `PERF aahotspot adbwifi` | read only `dumpsys wifi` through the already approved local ADB (never prompts; off the main thread, 6 s bound), at `decision`, `ap-up`, `ap+3s`, `joined`, `end`; not in the 5 s link line (each read is a new ADB connection). Format from the AOSP Q sources, not yet checked against a real BYD. The band it finds (only while the AP runs) feeds the next decision as `bandSrc=adb` | `at`, `access`, `apBand`, `apMhz` (real AP frequency), `apBw`, `apClients`, `apIfaceUp`, `stationState`, `stationMhz` |
+| `PERF aahotspot link` | every 5 s on the hotspot path, and `final=true` at the end | `n` samples, `apDown`, `stationUp` (samples with client Wi-Fi), `stationChanges`, `stationMhz` |
+| `PERF aahotspot joined` | the session reached its picture on the hotspot | `sinceStartMs`, `sinceApUpMs`, `station`, `band` |
+
+Reading it: `station` before/after confirms or refutes "client Wi-Fi drops when tethering
+starts" (`stationBefore=1@2437 stationAfter=0@-` confirms). `link` with `stationUp=0` all along
+means the radio serves only the AP. If `stationMhz` stays above 5000 the station is on 5 GHz too.
+An unreadable `band` is expected on Android 10 (see the commit body); the AP's frequency then
+comes from the phone's side (`WIRELESS_TIMING` and DiAuto's journal) and `dumpsys wifi` on the car.
+
+### Network experiments (aa-reader-urgent-audio, aa-socket-buffer-64k, aa-wifi-low-latency)
+
+Each logs one decision line per session (`net` stream, no rolling summary: the
+setting is constant for the session):
+
+    PERF net socket-buffer recv=<bytes the kernel granted> requested=64k|256k     (aa-socket-buffer-64k)
+    PERF net reader-priority nice=-19                                             (aa-reader-urgent-audio)
+    PERF net wifi-lock mode=LOW_LATENCY|HIGH_PERF                                 (aa-wifi-low-latency)
+
+### aa-socket-buffer-64k
+
+`aa-socket-buffer-64k` sets SO_RCVBUF, which turns off the kernel's receive autotuning for that
+socket. On a 20-100 ms Wi-Fi round trip a fixed 64 KB window caps the link at about 5-26 Mbit/s
+(window / RTT), and a 150-300 KB keyframe then takes 3-5 round trips. The kernel reports the doubled
+size (131072) in `PERF net socket-buffer`. It can therefore make things worse on a slow link, which
+is the reason to run it as an experiment: the A/B must compare keyframe-to-display time and the ping
+RTT (`PERF ping window`) per arm, not only the frame rate. (The first commit message said 64 KB
+carries 100 Mbit/s at 5 ms; that holds only at 5 ms.)
+
 ### CarPlay lines (main process, `PERF` prefix)
 
 Written by DiPlay's classes through `HostPerf.emit` (`CarPlayHostIntegration.perfLog`, set in

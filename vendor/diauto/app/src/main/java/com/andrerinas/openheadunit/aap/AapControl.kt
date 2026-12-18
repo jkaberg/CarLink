@@ -345,7 +345,7 @@ internal class AapControlService(
         com.andrerinas.openheadunit.HostIntegration.engineEvent(context, com.andrerinas.openheadunit.HostIntegration.EngineEvent.PHONE_INFO,
             "name=" + java.net.URLEncoder.encode(request.phoneName, "UTF-8") + ";brand=" + java.net.URLEncoder.encode(request.phoneBrand, "UTF-8"))
 
-        val msg = ServiceDiscoveryResponse(context)
+        val msg = ServiceDiscoveryResponse(context, aapTransport.isWireless)
         aapTransport.send(msg)
         return 0
     }
