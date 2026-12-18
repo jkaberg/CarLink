@@ -43,6 +43,16 @@ class CarPlaySettingsTest {
                     profile: VehicleProfile = VehicleProfile.GENERIC, location: Boolean = true) =
         CarPlaySettingsPolicy.map(settings, path, profile, location)
 
+    /** BYD's own CarPlay app drops the iPhone's A2DP link; CarLink asks DiPlay for that only on a real BYD head unit. */
+    @Test fun carMusicLinkDropOnlyOnABydHeadUnitWithCarLinkSound() {
+        val byd = VehicleProfile.BYD_DILINK
+        assertEquals(true, CarPlaySettingsPolicy.map(UnifiedSettings(), null, byd, false, bydHeadUnit = true).carMusicLinkDrop)
+        assertEquals(false, CarPlaySettingsPolicy.map(UnifiedSettings(soundThroughCarBluetooth = true), null, byd, false,
+            bydHeadUnit = true).carMusicLinkDrop)
+        assertEquals(false, CarPlaySettingsPolicy.map(UnifiedSettings(), null, byd, false, bydHeadUnit = false).carMusicLinkDrop)
+        assertEquals(false, map().carMusicLinkDrop)
+    }
+
     @Test fun pathsMapToDiPlayBackends() {
         assertEquals(WirelessHotspotMode.EXISTING_WIFI, map(path = WirelessPath.SAME_WIFI).wirelessMode)
         assertEquals(WirelessHotspotMode.MANUAL, map(path = WirelessPath.CAR_HOTSPOT).wirelessMode)
