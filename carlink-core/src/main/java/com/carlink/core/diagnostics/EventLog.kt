@@ -26,6 +26,8 @@ object EventLog {
     val entries: StateFlow<List<Entry>> = _entries.asStateFlow()
 
     @Volatile private var file: java.io.File? = null
+    /** Every `PERF` entry again, in a file of its own: the connection events above would roll them out within a drive (docs/perf/EVALUATE.md). */
+    @Volatile private var perfFile: java.io.File? = null
     private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "carlink-eventlog").apply { isDaemon = true } }
     private const val FILE_LIMIT_BYTES = 1_000_000L
 
@@ -33,6 +35,7 @@ object EventLog {
     fun attachFile(dir: java.io.File) {
         dir.mkdirs()
         file = java.io.File(dir, "carlink.log")
+        perfFile = java.io.File(dir, "perf.log")
     }
 
     fun add(tag: String, message: String) = add(tag, message, System.currentTimeMillis())
@@ -41,10 +44,15 @@ object EventLog {
     fun add(tag: String, message: String, timeMillis: Long) {
         val entry = Entry(timeMillis, tag, LogMasking.mask(message))
         file?.let { target ->
+            val perf = perfFile.takeIf { isPerf(entry) }
             writer.execute {
                 runCatching {
                     if (target.length() > FILE_LIMIT_BYTES) target.renameTo(java.io.File(target.parentFile, "carlink.previous.log"))
                     target.appendText("${entry.timeMillis} [${entry.tag}] ${entry.message}\n")
+                }
+                if (perf != null) runCatching {
+                    if (perf.length() > FILE_LIMIT_BYTES) perf.renameTo(java.io.File(perf.parentFile, "perf.previous.log"))
+                    perf.appendText("${entry.timeMillis} [${entry.tag}] ${entry.message}\n")
                 }
             }
         }
@@ -54,6 +62,8 @@ object EventLog {
             _entries.value = buffer.toList()
         }
     }
+
+    private fun isPerf(e: Entry) = e.tag == "PERF" || e.message.startsWith("PERF ")
 
     fun clear() = synchronized(lock) {
         buffer.clear()

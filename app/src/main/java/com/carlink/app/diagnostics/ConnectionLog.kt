@@ -236,7 +236,21 @@ object ConnectionLog {
     /** [read], reaching back through the last day's DiPlay runs and keeping [EXPORT_LINES_PER_SOURCE] per source. */
     fun readForExport(context: Context, entries: List<EventLog.Entry> = EventLog.entries.value): List<LogLine> {
         val engines = readEngines(context, diPlayRuns(context), EXPORT_TAIL_BYTES, EXPORT_LINES_PER_SOURCE)
-        return merge(*(engines + listOf(events(withSaved(context, entries), EXPORT_LINES_PER_SOURCE))).toTypedArray())
+        // The PERF lines have files of their own (:aa's perf.log, the main process's perf.log, 2 MB each), so a
+        // drive's measurements are whole even when the noisier journals rolled over them (docs/perf/EVALUATE.md).
+        val (aaPerf, mainPerf) = perfLines(context)
+        val android = (engines[0] + aaPerf).distinct().sortedBy { it.timeMillis }
+        val carlink = (events(withSaved(context, entries), EXPORT_LINES_PER_SOURCE) + mainPerf).distinct().sortedBy { it.timeMillis }
+        return merge(android, engines[1], carlink)
+    }
+
+    /** `:aa`'s and the main process's PERF-only files, oldest first: (Android Auto lines, CarLink lines). */
+    fun perfLines(context: Context): Pair<List<LogLine>, List<LogLine>> {
+        fun files(dir: String) = File(context.filesDir, dir).let { listOf(File(it, "perf.previous.log"), File(it, "perf.log")) }
+        val aa = parseDiAuto(files("diagnostics").flatMap { tail(it, EXPORT_TAIL_BYTES) })
+        val main = files("logs").flatMap { tail(it, EXPORT_TAIL_BYTES) }.mapNotNull(::parseSaved)
+            .map { LogLine(it.timeMillis, LogSource.CARLINK, null, "${it.tag}: ${it.message}") }
+        return aa to main
     }
 
     private fun headerFormat() = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)

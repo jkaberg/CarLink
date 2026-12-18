@@ -9,6 +9,7 @@ import java.util.concurrent.LinkedBlockingDeque
 internal object DiagnosticJournal {
     private const val MAX_FILE_BYTES = 1024 * 1024L
     private const val MAX_LINES = 6000
+    private const val PERF_FILE_BYTES = 1024 * 1024L // CarLink: perf.log and perf.previous.log, 2 MB of PERF lines
     // CarLink: a 1.5 GB-or-less unit keeps a quarter of the in-memory history (about 1 MB at 6000 lines).
     private const val CONSTRAINED_MAX_LINES = 1500
     @Volatile private var maxLines = MAX_LINES
@@ -40,6 +41,16 @@ internal object DiagnosticJournal {
                             if (!current.renameTo(previous)) current.writeText("")
                         }
                         current.appendText(line + "\n", Charsets.UTF_8)
+                        // CarLink: PERF lines also go to their own file, so the noisy journal above cannot push a drive's measurements out.
+                        if (line.contains("] PERF ")) {
+                            val perf = File(dir, "perf.log")
+                            if (perf.length() >= PERF_FILE_BYTES) {
+                                val old = File(dir, "perf.previous.log")
+                                old.delete()
+                                if (!perf.renameTo(old)) perf.writeText("")
+                            }
+                            perf.appendText(line + "\n", Charsets.UTF_8)
+                        }
                     }
                 }
             }

@@ -137,4 +137,34 @@ class ConnectionLogTest {
         org.junit.Assert.assertEquals("start CARPLAY WIRELESS known=true #s1", e.message)
         org.junit.Assert.assertNull(ConnectionLog.parseSaved("  signals=none"))
     }
+
+    @Test fun perfLinesOfBothProcessesComeFromTheirOwnFilesAndDoNotRepeat() {
+        // The :aa journal's PERF file and the main process's: lines the journals also hold are not listed twice.
+        val diag = File(context.filesDir, "diagnostics").apply { mkdirs() }
+        val logs = File(context.filesDir, "logs").apply { mkdirs() }
+        File(diag, "perf.previous.log").writeText("1700000001000 [4] [2] PERF frame window 5.0s phone=58fps shown=57fps\n")
+        File(diag, "perf.log").writeText("1700000006000 [4] [2] PERF ping window 5.0s sent=5 answered=5\n")
+        File(logs, "perf.log").writeText("1700000007000 [CarLink] PERF session android_auto transport=wireless\n1700000008000 [PERF] audio underruns=1\n")
+        val (aa, main) = ConnectionLog.perfLines(context)
+        assertEquals(listOf(1700000001000L, 1700000006000L), aa.map { it.timeMillis })
+        assertTrue(aa.all { it.source == LogSource.ANDROID_AUTO && it.text.startsWith("PERF") })
+        assertEquals(listOf("CarLink: PERF session android_auto transport=wireless", "PERF: audio underruns=1"), main.map { it.text })
+        // And the export's merge keeps one copy when the journal holds the same line.
+        EventLog.add("CarLink", "PERF session android_auto transport=wireless", 1700000007000)
+        val merged = ConnectionLog.readForExport(context, EventLog.entries.value)
+        assertEquals(1, merged.count { it.text == "CarLink: PERF session android_auto transport=wireless" })
+    }
+
+    @Test fun eventLogCopiesPerfEntriesToTheirOwnFile() {
+        val dir = File(context.filesDir, "logs-perf-test")
+        EventLog.attachFile(dir)
+        EventLog.add("CarLink", "PERF ttff aa total-ms=4000")
+        EventLog.add("CarLink", "start CARPLAY WIRELESS")
+        EventLog.add("PERF", "audio underruns=1")
+        Thread.sleep(300) // the writer thread
+        val perf = File(dir, "perf.log").readLines()
+        assertEquals(perf.toString(), 2, perf.size)
+        assertTrue(perf[0].endsWith("[CarLink] PERF ttff aa total-ms=4000"))
+        assertTrue(perf[1].endsWith("[PERF] audio underruns=1"))
+    }
 }
