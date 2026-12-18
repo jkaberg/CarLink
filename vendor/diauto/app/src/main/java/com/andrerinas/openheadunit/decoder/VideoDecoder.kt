@@ -1515,9 +1515,13 @@ class VideoDecoder(
                 )
                 try {
                     codec?.configure(format, mSurface, null, 0)
-                    if (Build.VERSION.SDK_INT >= 23 && com.andrerinas.openheadunit.HostIntegration.videoTrace != null) runCatching { // CarLink: frame trace
-                        codec?.setOnFrameRenderedListener({ _, ptsUs, systemNs -> com.andrerinas.openheadunit.HostIntegration.videoTrace?.onRendered(ptsUs, systemNs) }, // CarLink
-                            android.os.Handler(android.os.Looper.getMainLooper())) // CarLink
+                    if (Build.VERSION.SDK_INT >= 23) runCatching { // CarLink: frame trace, and the first rendered frame (PERF ttff)
+                        codec?.setOnFrameRenderedListener({ rendered, ptsUs, systemNs -> // CarLink
+                            com.andrerinas.openheadunit.aap.TtffMarks.firstRendered() // CarLink: a flag read once written
+                            val trace = com.andrerinas.openheadunit.HostIntegration.videoTrace // CarLink
+                            if (trace != null) trace.onRendered(ptsUs, systemNs) // CarLink
+                            else rendered.setOnFrameRenderedListener(null, null) // CarLink: one-shot, no callback per frame
+                        }, android.os.Handler(android.os.Looper.getMainLooper())) // CarLink
                     } // CarLink
                     try { codec?.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT) } catch (e: Exception) {}
                     codec?.start()
