@@ -35,6 +35,8 @@ enum class CheckId {
     MICROPHONE_PERMISSION,
     NOTIFICATIONS_PERMISSION,
     OVERLAY,
+    /** Quick settings Microphone/Camera access off: Android blocks USB phones (iPhone: audio interface). */
+    SENSOR_PRIVACY,
     BATTERY_OPTIMIZATION,
     USB_HOST,
     WIFI_DIRECT,
@@ -61,10 +63,13 @@ sealed interface CheckFix {
     data object OpenOverlaySettings : CheckFix
     data object OpenBatterySettings : CheckFix
     data object ResumeAutoConnect : CheckFix
+    /** Lets Automatic use Wi-Fi Direct again on a stereo it restarted (WifiDirectCrashGuard.tryAgain). */
+    data object TryWifiDirectAgain : CheckFix
 
     data object OpenStorageSettings : CheckFix
     data object OpenWifiSettings : CheckFix
     data object OpenVpnSettings : CheckFix
+    data object OpenPrivacySettings : CheckFix
 
     /** Android's info screen of [packageName] (disable or force-stop a competing app). */
     data class OpenAppDetails(val packageName: String) : CheckFix
@@ -110,6 +115,8 @@ data class CheckResult(
     val overridden: Boolean = false,
     /** [CheckId.COMPETING_APPS]: the enabled competing apps' labels. */
     val apps: List<String> = emptyList(),
+    /** [CheckId.WIFI_DIRECT]: since when Automatic skips Wi-Fi Direct on this stereo (wall clock); null while it does not. */
+    val skippedSince: Long? = null,
 )
 
 /** What the checks need from CarLink's own state (from CarLinkViewModel.home / .connection). */
@@ -159,6 +166,9 @@ object Checks {
         if (Build.VERSION.SDK_INT >= 33 && Manifest.permission.POST_NOTIFICATIONS in requested) {
             results += permission(app, CheckId.NOTIFICATIONS_PERMISSION, CheckStatus.WARN, Manifest.permission.POST_NOTIFICATIONS)
         }
+        val sensorOff = com.carlink.core.connection.UsbSensorPrivacy.micBlocked(app) || com.carlink.core.connection.UsbSensorPrivacy.cameraBlocked(app)
+        results += CheckResult(CheckId.SENSOR_PRIVACY, if (sensorOff) CheckStatus.WARN else CheckStatus.PASS,
+            fix = CheckFix.OpenPrivacySettings.takeIf { sensorOff })
         results += CheckResult(CheckId.OVERLAY,
             if (Settings.canDrawOverlays(app)) CheckStatus.PASS else CheckStatus.WARN,
             fix = CheckFix.OpenOverlaySettings.takeUnless { Settings.canDrawOverlays(app) })
@@ -171,8 +181,8 @@ object Checks {
             fix = CheckFix.OpenBatterySettings.takeUnless { ignoring })
         results += CheckResult(CheckId.USB_HOST,
             if (pm.hasSystemFeature(PackageManager.FEATURE_USB_HOST)) CheckStatus.PASS else CheckStatus.WARN)
-        results += CheckResult(CheckId.WIFI_DIRECT,
-            if (pm.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)) CheckStatus.PASS else CheckStatus.INFO)
+        results += wifiDirect(pm.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT),
+            com.carlink.core.connection.WifiDirectCrashGuard.blockedSince(context))
         val decoders = Decoders.get()
         results += CheckResult(CheckId.H264_DECODER, if (decoders.avc != null) CheckStatus.PASS else CheckStatus.WARN,
             decoder = decoders.avc)
@@ -260,6 +270,16 @@ object Checks {
     // Android has no public call naming a group's owner, so the installed app is what can be named.
     private val COMPETING_FRAGMENTS = listOf("zlink", "zjinnova", "autokit", "easyconn", "carbit", "tlink.", "phonelink",
         "hpplay", "screenmirror")
+
+    /**
+     * Wi-Fi Direct: there, missing, or there but skipped by Automatic because the stereo's system
+     * restarted under it ([skippedSince], with "Try Wi-Fi Direct again").
+     */
+    fun wifiDirect(hasFeature: Boolean, skippedSince: Long?): CheckResult = when {
+        !hasFeature -> CheckResult(CheckId.WIFI_DIRECT, CheckStatus.INFO)
+        skippedSince != null -> CheckResult(CheckId.WIFI_DIRECT, CheckStatus.INFO, CheckFix.TryWifiDirectAgain, skippedSince = skippedSince)
+        else -> CheckResult(CheckId.WIFI_DIRECT, CheckStatus.PASS)
+    }
 
     /** Problems first (fail, warn), then notes, then passes; the order inside a group is kept. */
     fun sorted(results: List<CheckResult>): List<CheckResult> = results.sortedBy { it.status.rank() }

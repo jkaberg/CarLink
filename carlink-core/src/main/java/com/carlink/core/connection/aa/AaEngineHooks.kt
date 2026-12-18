@@ -44,6 +44,7 @@ object AaEngineHooks {
         HostIntegration.stickyService = false
         HostIntegration.restartOnTaskRemoved = false
         HostIntegration.claimHiddenBottomStrip = false
+        HostIntegration.vehicleEnergy = AaVehicleEnergy // EV routing, issue #115
         refreshScreen(app)
         if (HostIntegration.turningScreen) Thread({ highResDecoder(app) }, "carlink-aa-decoder-probe").start()
         val prefs = app.getSharedPreferences(com.andrerinas.openheadunit.utils.Settings.PREFS_NAME, Context.MODE_PRIVATE)
@@ -68,6 +69,8 @@ object AaEngineHooks {
             val db = prefs.getInt(if (channel == Channel.ID_AUD) AaSessionSettings.MEDIA_BOOST_KEY else AaSessionSettings.NAVIGATION_BOOST_KEY, 0)
             if (db > 0) AudioLevels.scalePcm16(data, 0, length, AudioLevels.linear(db))
         }
+        // Directions on the call stream after a hands-free call left the mode stuck in a call (CallModeGuard).
+        HostIntegration.trackStream = CallModeGuard::trackStream
         val resume = ResumeMusic(app.getSharedPreferences("carlink_resume_music_aa", Context.MODE_PRIVATE), "aa_playing")
         HostIntegration.onPhonePlaying = resume::onPhonePlaying
         HostIntegration.onEngineEvent = { _, kind, detail ->
@@ -82,6 +85,9 @@ object AaEngineHooks {
         scope.launch {
             App.provide(app).commManager.connectionState.collectLatest {
                 if (it is ConnectionState.Disconnected) resume.onSessionEnded()
+                // Directions on the call stream after a hands-free call left the mode in a call (CallModeGuard).
+                if (it is ConnectionState.TransportStarted) CallModeGuard.start(app)
+                if (it is ConnectionState.Disconnected) CallModeGuard.stop()
                 report(app, it)
             }
         }
@@ -119,6 +125,18 @@ object AaEngineHooks {
      */
     fun refreshStream(context: Context) {
         HostIntegration.turningHighResStream = HostIntegration.turningScreen && highResDecoder(context.applicationContext)
+    }
+
+    /**
+     * Per start, in ":aa": the session's experiments (decided in the main process, written with the
+     * session settings) go to the engine, and the session's token is logged once as a PERF line so
+     * a field log of the engine's journal says which variant ran.
+     */
+    fun refreshExperiments(context: Context) {
+        val prefs = context.applicationContext.getSharedPreferences(
+            com.andrerinas.openheadunit.utils.Settings.PREFS_NAME, Context.MODE_PRIVATE)
+        HostIntegration.experiments = prefs.getStringSet(AaSessionSettings.PERF_ON_KEY, null).orEmpty().toSet()
+        com.carlink.core.perf.PerfProbe.emit("exp ${prefs.getString(AaSessionSettings.PERF_TOKEN_KEY, null) ?: "session=0 exp=none"}")
     }
 
     @Volatile private var highResCapable: Boolean? = null

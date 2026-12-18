@@ -783,7 +783,8 @@ class NativeAaHandshakeManager(
             if (initiate) com.andrerinas.openheadunit.aap.WirelessTiming.mark(
                 com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.HFP_SLC_START, "via=$via")
             HfpLink.serve(
-                socket.inputStream, socket.outputStream, initiate,
+                socket.inputStream ?: throw noStream(socket, "input"), // CarLink: #109
+                socket.outputStream ?: throw noStream(socket, "output"), initiate,
                 isOpen = { isRunning && socket.isConnected },
                 progress = progress,
                 log = { AppLog.d("NativeAA: HFP $it ($label)") },
@@ -800,7 +801,7 @@ class NativeAaHandshakeManager(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppLog.d("NativeAA: HFP responder error ($label): ${e.message}")
+            AppLog.i("NativeAA: HFP responder error ($label): ${e.message}") // CarLink: info, so a shared log shows it (#109)
         } finally {
             HfpServiceRecordPolicy.standInRefusalReason(initiate, progress.stage)?.let { why ->
                 com.andrerinas.openheadunit.aap.WirelessTiming.mark(
@@ -1121,13 +1122,14 @@ class NativeAaHandshakeManager(
         var slotTaken = false
         try {
             for (uuid in BluetoothWakePolicy.POKE_TARGETS) {
+                currentCoroutineContext().ensureActive() // CarLink: a cancelled poke (stop, session over) must not dial the next profile; the blocked connect() above cannot be interrupted, so this is the earliest exit
                 val profile = BluetoothWakePolicy.profileName(uuid)
                 var socket: BluetoothSocket? = null
                 try {
                     socket = device.createRfcommSocketToServiceRecord(uuid)
                     AppLog.i("NativeAA: Calling socket.connect() for ${device.name} via $profile ($uuid)...")
                     com.andrerinas.openheadunit.aap.WirelessTiming.mark(com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.POKE_START, "profile=$profile credentials=${credentials != null}") // CarLink
-                    socket.connect()
+                    connectUntilCancelled(socket) // CarLink
                     com.andrerinas.openheadunit.aap.WirelessTiming.mark(com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.POKE_CONNECTED, "profile=$profile") // CarLink
                     // Named, not just the UUID: which record we ended up on is the first thing to
                     // check when a reporter's calls come out of the phone instead of the car.
@@ -1162,6 +1164,20 @@ class NativeAaHandshakeManager(
             // and a link still up afterwards would be read as "it came back".
             if (escalated && slotTaken) armWakeProbe(device, acceptedBefore)
         }
+    }
+
+    /**
+     * CarLink: `BluetoothSocket.connect()` cannot be interrupted, so a cancelled poke (stop, session over)
+     * stayed in its dial until the platform's own timeout, up to 13 s, into the next session. Closing the
+     * socket from the cancelled coroutine makes the blocked `connect()` throw at once; the caller's
+     * `ensureActive()` then ends the loop. A dial that connected is left open (the flag).
+     */
+    private suspend fun connectUntilCancelled(socket: BluetoothSocket) = coroutineScope {
+        val connected = java.util.concurrent.atomic.AtomicBoolean(false)
+        val closer = launch(Dispatchers.IO) {
+            try { awaitCancellation() } finally { if (!connected.get()) try { socket.close() } catch (e: Exception) {} }
+        }
+        try { socket.connect() } finally { connected.set(true); closer.cancel() }
     }
 
     /**

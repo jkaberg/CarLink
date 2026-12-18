@@ -8,7 +8,7 @@ plugins {
 android {
     namespace = "com.carlink.core"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
@@ -36,4 +36,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation("org.robolectric:robolectric:4.17")
+    // EV routing tests parse the sensor batches as DiAuto does (DiAuto keeps protobuf to itself).
+    testImplementation("com.google.protobuf:protobuf-java:3.25.9")
 }
