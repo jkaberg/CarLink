@@ -43,7 +43,7 @@ object Perf {
         PerfExperiment(AA_ACK_AFTER_DECODE,
             "Android Auto: ack each video frame when the decoder releases it (window 16) and show every decoded frame; a keyframe is still requested after a real drop",
             killThreshold = 3, defaultOn = true),
-        PerfExperiment(AA_ACK_BUDGET, "Android Auto: hold back acks so frames in flight x decode time stay near 250 ms (only has an effect with aa-ack-after-decode on)"),
+        PerfExperiment(AA_ACK_BUDGET, "Android Auto: hold back acks so frames in flight x decode time stay near 250 ms (only has an effect with aa-ack-after-decode on)", defaultOn = true),
         // Gated to a BYD, Android Auto and automatic wireless by `AaCarHotspotPolicy` (it needs the
         // driver's chosen vehicle, which the device facts do not carry); here it only needs a Wi-Fi AP.
         PerfExperiment(
