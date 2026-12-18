@@ -23,6 +23,7 @@ The index of CarLink's documentation: what each page covers and who it is for. S
 | [RELEASING.md](RELEASING.md) | Versions, the signing key, `scripts/release.sh`, and what the in-app updater checks |
 | [VENDOR_CHANGES.md](VENDOR_CHANGES.md) | Every change made inside the vendored DiPlay and DiAuto engines, and how to audit them |
 | [LOW_END_PERFORMANCE.md](LOW_END_PERFORMANCE.md) | Measurements and rules for cheap head units: lite rendering, deferred start-up, smaller APK |
+| [perf/EVALUATE.md](perf/EVALUATE.md) | Which log line proves each 1.1.0 change works or regresses, with good and bad values; what a release build records, its cost and log volume; `analyze.py --verdicts` |
 | [perf/LEDGER.md](perf/LEDGER.md) | The performance loop: KPIs per device class, experiments (A/B, kill switch), backlog, field tests. `scripts/perf/analyze.py` reads its logs; it is a dev tool, not part of the app |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | How to build, test and submit a change; engine-edit rules; commit style |
 | [SECURITY.md](../SECURITY.md) | Reporting a vulnerability; the extractable CarPlay identity; update verification |

@@ -5,6 +5,7 @@ CarLink's releases, newest first. Versions follow `major.minor.patch`; each one 
 is what the in-app update popup shows.
 
 ## [Unreleased]
+- Diagnostics now tell whether the 1.1.0 changes help: every build, release included, records the UI, stall, CPU and network probes, CarPlay's and Android Auto's frame traces and the wireless link ping, and writes one `PERF session` line when a connection ends (how long, why it ended, time to the first picture, frames per second, frames lost, audio dropouts, ping times, picture step). The traces run off the main thread, and their lines have files of their own so a long drive is not cut off in the shared log. docs/perf/EVALUATE.md says what each line means.
 
 ## [1.1.0] - 2026-12-18
 - Picture quality now looks after itself when it is on Automatic. After a session where the car could not keep up (frames lost, the decoder behind), the next one starts one step lower (60 to 30 frames a second, then a smaller picture), remembered for that car, phone and connection. After three clean sessions it goes one step back up, never above what the screen can carry. It never reconnects mid-drive to change quality.
