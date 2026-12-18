@@ -98,7 +98,10 @@ internal class AaCommandHandler(
                 if (!stopService()) Log.w(TAG, "AapService did not stop within ${SERVICE_STOP_MILLIS}ms; starting anyway")
                 clearCarPlayLeftover()
             }
-            WirelessStartDecision.START -> clearCarPlayLeftover()
+            WirelessStartDecision.START -> {
+                engine.setEarlyListener(true) // the phone looks only every 5 s; the service needs 0.3 s to listen
+                clearCarPlayLeftover()
+            }
             WirelessStartDecision.ARM, WirelessStartDecision.REARM -> Unit
         }
         monitor.armed(engine.wirelessConfig())
@@ -107,6 +110,7 @@ internal class AaCommandHandler(
         val action = if (decision == WirelessStartDecision.REARM) AapService.ACTION_START_WIRELESS_SCAN
             else AapService.ACTION_START_WIRELESS
         if (!start(action)) {
+            engine.setEarlyListener(false)
             monitor.reset()
             emit(AaProtocol.KIND_START_REFUSED, "action=$action")
             return
@@ -122,6 +126,7 @@ internal class AaCommandHandler(
      */
     fun startSelf(profile: VehicleProfile) {
         engine.setKeepGroupOnStop(false)
+        engine.setEarlyListener(false)
         engine.setUsbOnlySession(true)
         engine.setClaimHiddenBottomStrip(profile == VehicleProfile.BYD_DILINK)
         if (!start(AapService.ACTION_START_SELF_MODE)) emit(AaProtocol.KIND_START_REFUSED, "action=${AapService.ACTION_START_SELF_MODE}")
@@ -146,6 +151,7 @@ internal class AaCommandHandler(
         // No P2P group, poke or wireless server while the phone is on the cable (RELIABILITY_AUDIT
         // K10: the engine pulled a plugged-in phone into wireless Android Auto).
         engine.setKeepGroupOnStop(false)
+        engine.setEarlyListener(false)
         engine.setUsbOnlySession(true)
         engine.setClaimHiddenBottomStrip(profile == VehicleProfile.BYD_DILINK)
         if (address != null) engine.setPokeTargets(address)
@@ -320,13 +326,16 @@ internal class AaCommandHandler(
      * retry), so Android Auto's own group stays up for it to read: no ~0.6 s create, and the phone
      * finds the network (name, passphrase and BSSID) it just used. The flag holds until the next start,
      * because the engine's teardown calls WifiDirectManager.stop() more than once, asynchronously.
+     * [restart]: a start follows at once (not a driver's Disconnect), so the phone may call back already.
      */
-    fun stop(token: Long, keepGroup: Boolean = false, graceMillis: Long = 0L) {
+    fun stop(token: Long, keepGroup: Boolean = false, graceMillis: Long = 0L, restart: Boolean = false) {
         engine.setKeepGroupOnStop(keepGroup)
+        if (!restart) engine.setEarlyListener(false)
         // A plain stop ends a running grace: the group goes below.
         if (!keepGroup && monitor.keptGroup.cancel()) Log.i(TAG, "releasing kept group (reason=stop)")
         val wasRunning = engine.isServiceRunning()
         val serviceStopped = !wasRunning || stopService()
+        if (restart) engine.setEarlyListener(true) // the phone looks about 0.9 s after its channel closed
         // AapService.onDestroy → WifiDirectManager.stop() removes the group asynchronously; give
         // it its own time first, then remove a group that is still ours. A kept group reads as
         // "could not tell" (null), never as released.

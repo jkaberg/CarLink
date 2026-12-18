@@ -101,6 +101,8 @@ class AaCommandHandlerTest {
         override fun setUsbOnlySession(usbOnly: Boolean) { this.usbOnly = usbOnly }
         var keepGroup = false
         override fun setKeepGroupOnStop(keep: Boolean) { keepGroup = keep }
+        var earlyListener = false
+        override fun setEarlyListener(open: Boolean) { earlyListener = open }
         override fun sleep(millis: Long) { clock += millis }
         override fun now() = clock
     }
@@ -260,6 +262,28 @@ class AaCommandHandlerTest {
         assertEquals(Triple(5L, true, null as Boolean?), acks.single())
         handler.startWireless(phone, VehicleProfile.GENERIC)
         assertFalse("the next start clears it, so a later exit removes the group", engine.keepGroup)
+    }
+
+    // The phone looks for the listener about 0.9 s after its channel closed and again 5 s later (Tang, 2026-12-18).
+    @Test fun aRestartListensForThePhoneBeforeTheServiceIsBack() {
+        engine.running = true
+        handler.stop(5L, keepGroup = true, graceMillis = 600_000L, restart = true)
+        assertTrue(engine.earlyListener)
+        handler.stop(6L)
+        assertFalse("a plain stop closes it", engine.earlyListener)
+    }
+
+    @Test fun aDriverDisconnectDoesNotListenForThePhone() {
+        engine.running = true
+        handler.stop(5L, keepGroup = true, graceMillis = 30_000L)
+        assertFalse(engine.earlyListener)
+    }
+
+    @Test fun aWirelessStartListensForThePhoneAndAUsbStartDoesNot() {
+        handler.startWireless(phone, VehicleProfile.GENERIC)
+        assertTrue(engine.earlyListener)
+        handler.startUsb(null, null, VehicleProfile.GENERIC)
+        assertFalse(engine.earlyListener)
     }
 
     @Test fun aDriverDisconnectKeepsTheGroupForTheGraceAndTheTimerRemovesIt() {

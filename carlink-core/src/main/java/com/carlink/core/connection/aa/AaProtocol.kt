@@ -100,6 +100,8 @@ internal object AaProtocol {
     const val EXTRA_GROUP_RELEASED = "group_released"
     /** On [COMMAND_STOP]: leave Android Auto's own Wi-Fi Direct group up for the restart that follows. */
     const val EXTRA_KEEP_GROUP = "keep_group"
+    /** With [EXTRA_KEEP_GROUP]: the same session starts again at once, so the phone may already call back. */
+    const val EXTRA_RESTART = "restart"
     /** With [EXTRA_KEEP_GROUP]: release the kept group after this many ms (a driver Disconnect's grace); absent or 0: until the next start or stop. */
     const val EXTRA_GRACE_MILLIS = "grace_millis"
 

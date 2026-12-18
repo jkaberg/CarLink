@@ -341,6 +341,7 @@ class AndroidAutoAdapter internal constructor(
         send(AaProtocol.COMMAND_STOP) {
             putExtra(AaProtocol.EXTRA_TOKEN, token)
             putExtra(AaProtocol.EXTRA_KEEP_GROUP, keep)
+            putExtra(AaProtocol.EXTRA_RESTART, keep && !grace)
             putExtra(AaProtocol.EXTRA_GRACE_MILLIS, graceMillis)
         }
         handler.postDelayed(stopTimeout, stopTimeoutMillis)

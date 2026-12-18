@@ -46,7 +46,7 @@ class NativeAaHandshakeManager(
     private val scope: CoroutineScope
 ) {
     companion object {
-        private val AA_UUID = UUID.fromString("4de17a00-52cb-11e6-bdf4-0800200c9a66")
+        internal val AA_UUID = UUID.fromString("4de17a00-52cb-11e6-bdf4-0800200c9a66")
         private val HFP_UUID = UUID.fromString("0000111e-0000-1000-8000-00805f9b34fb")
         // The phone-wake targets, and the rules for when a poke may run at all, live in
         // BluetoothWakePolicy — one of those records is also the one a phone call rides on.
@@ -488,7 +488,8 @@ class NativeAaHandshakeManager(
         scope.launch(Dispatchers.IO + CoroutineName("NativeAa-RfcommServer")) {
             var server: BluetoothServerSocket? = null
             try {
-                server = adapter.listenUsingRfcommWithServiceRecord("AA BT Listener", AA_UUID)
+                server = AaListenerHandover.take() // CarLink: opened before this service, so the phone's first look finds it
+                    ?: adapter.listenUsingRfcommWithServiceRecord("AA BT Listener", AA_UUID)
                 if (generation != listenerGeneration) {
                     // Stopped or restarted while the listener was opening: not ours to serve.
                     try { server?.close() } catch (e: Exception) {}

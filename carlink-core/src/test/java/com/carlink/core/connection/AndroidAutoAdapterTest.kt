@@ -280,6 +280,7 @@ class AndroidAutoAdapterTest {
         val stop = commands.last { command(it) == P.COMMAND_STOP }
         assertTrue(stop.getBooleanExtra(P.EXTRA_KEEP_GROUP, false))
         assertEquals(P2pKeep.IDLE_MILLIS, stop.getLongExtra(P.EXTRA_GRACE_MILLIS, 0L))
+        assertTrue(stop.getBooleanExtra(P.EXTRA_RESTART, false))
         assertTrue(a.hasKeptGroup("AA:BB:CC:DD:EE:FF"))
     }
 
@@ -297,5 +298,6 @@ class AndroidAutoAdapterTest {
         a.stopForDriver {}
         val stop = commands.last { command(it) == P.COMMAND_STOP }
         assertEquals(AndroidAutoAdapter.GROUP_GRACE_MILLIS, stop.getLongExtra(P.EXTRA_GRACE_MILLIS, 0L))
+        assertFalse(stop.getBooleanExtra(P.EXTRA_RESTART, false))
     }
 }

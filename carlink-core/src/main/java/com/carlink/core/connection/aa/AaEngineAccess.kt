@@ -78,6 +78,8 @@ internal interface AaEngineAccess {
     fun setUsbOnlySession(usbOnly: Boolean)
     /** DiAuto's `HostIntegration.keepWifiDirectGroupOnStop`: the engine's stop leaves its group up. */
     fun setKeepGroupOnStop(keep: Boolean)
+    /** Opens (or closes) the Bluetooth listener the phone calls, ahead of the service that serves it (`AaListenerHandover`). */
+    fun setEarlyListener(open: Boolean)
     fun sleep(millis: Long)
     fun now(): Long
 }
@@ -259,6 +261,11 @@ internal class DiAutoEngineAccess(context: Context) : AaEngineAccess {
 
     override fun setKeepGroupOnStop(keep: Boolean) {
         HostIntegration.keepWifiDirectGroupOnStop = keep
+    }
+
+    override fun setEarlyListener(open: Boolean) {
+        if (open) com.andrerinas.openheadunit.connection.AaListenerHandover.open(app)
+        else com.andrerinas.openheadunit.connection.AaListenerHandover.close()
     }
 
     override fun sleep(millis: Long) = Thread.sleep(millis)
