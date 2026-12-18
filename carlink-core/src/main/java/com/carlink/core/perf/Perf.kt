@@ -116,6 +116,8 @@ object Perf {
                     .append(" killed=").append(registry.killedBecause(e.key)?.replace(' ', '_') ?: "no")
             }
         }
+        // What was learned on this car and why (learn/Learned), so a shared log says why the picture is what it is.
+        runCatching { com.carlink.core.learn.Learned.reasons(context) }.getOrNull()?.forEach { append("\nLEARNED ").append(it) }
     }
 
     private class PrefsStore(private val prefs: SharedPreferences) : PerfStore {

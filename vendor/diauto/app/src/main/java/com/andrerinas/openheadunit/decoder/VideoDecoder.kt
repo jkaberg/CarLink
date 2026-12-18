@@ -1860,6 +1860,7 @@ class VideoDecoder(
                 "inputWait=${inputWait}ms, codec=$currentCodecName"
         )
         reportBackpressure(elapsed, inputWait, dropped)
+        com.andrerinas.openheadunit.HostIntegration.onVideoWindow?.invoke(elapsed, rendered, fed, dropped, skipped, inputWait) // CarLink
     }
 
     /**

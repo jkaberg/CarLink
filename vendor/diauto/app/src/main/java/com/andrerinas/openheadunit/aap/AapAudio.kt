@@ -309,10 +309,11 @@ internal class AapAudio(
         val gain = (1.0f + (offset / 100.0f)).coerceIn(0.0f, 2.0f)
 
         // Voice and Navigation benefit from lower latency. Cap the multiplier for those channels.
+        val configuredMultiplier = com.andrerinas.openheadunit.HostIntegration.audioBufferMultiplier?.invoke(channel, audioLatencyMultiplier) ?: audioLatencyMultiplier // CarLink
         val effectiveMultiplier = if (channel == Channel.ID_AUD) {
-            audioLatencyMultiplier
+            configuredMultiplier
         } else {
-            audioLatencyMultiplier.coerceAtMost(4)
+            configuredMultiplier.coerceAtMost(4)
         }
 
         // CarLink: isAac is per stream (SessionExperiments), the user setting or the media-audio experiment

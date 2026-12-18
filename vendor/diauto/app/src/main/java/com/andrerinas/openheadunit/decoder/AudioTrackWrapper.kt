@@ -497,6 +497,15 @@ class AudioTrackWrapper(
         this.interrupt()
     }
 
+    /** CarLink: the track's underrun count and playing time to the host, once, as the stream ends. */
+    private fun reportUnderruns(track: AudioTrack?) {
+        val hook = com.andrerinas.openheadunit.HostIntegration.onAudioStreamEnd ?: return
+        track ?: return
+        val underruns = runCatching { track.underrunCount }.getOrNull() ?: return
+        val playedMs = if (track.sampleRate > 0) framesWritten * 1000L / track.sampleRate else 0L
+        runCatching { hook(channelId, underruns, playedMs) }
+    }
+
     private fun cleanup() {
         drainQueuedAudio()
         audioBufferPool.clear()
@@ -528,6 +537,7 @@ class AudioTrackWrapper(
 
         // 3. Gracefully stop the AudioTrack – stop() plays remaining buffer data
         val track = audioTrack
+        reportUnderruns(track) // CarLink
         if (track != null && track.playState == AudioTrack.PLAYSTATE_PLAYING) {
             try {
                 track.stop()

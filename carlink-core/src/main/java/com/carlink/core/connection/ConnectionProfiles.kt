@@ -128,6 +128,13 @@ class ConnectionProfiles(
         if (Engine.entries.map { profiles.remove("${it.name}:$id") }.any { it != null }) save()
     }
 
+    /** "Reset learned": every phone's history goes, so every phase deadline and path rank starts afresh. */
+    fun clear() {
+        profiles.clear()
+        save()
+        publish()
+    }
+
     // --- Recording ----------------------------------------------------------------------------
 
     /** [stage] took [millis] on [path] (a phase that was left forward, not one cut short). */

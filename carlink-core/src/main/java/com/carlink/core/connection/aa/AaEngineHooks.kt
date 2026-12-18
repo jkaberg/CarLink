@@ -71,12 +71,14 @@ object AaEngineHooks {
         }
         // Directions on the call stream after a hands-free call left the mode stuck in a call (CallModeGuard).
         HostIntegration.trackStream = CallModeGuard::trackStream
+        AaAdaptive.install(app) // video windows and the audio underrun ladder (docs/perf/ADAPTIVE.md)
         val resume = ResumeMusic(app.getSharedPreferences("carlink_resume_music_aa", Context.MODE_PRIVATE), "aa_playing")
         HostIntegration.onPhonePlaying = resume::onPhonePlaying
         HostIntegration.onEngineEvent = { _, kind, detail ->
             if (kind == HostIntegration.EngineEvent.FIRST_VIDEO_FRAME) {
                 resume.scheduleAfterFirstPicture(prefs.getBoolean(AaSessionSettings.RESUME_MUSIC_KEY, false), { pressPlay(app) }, TAG)
             }
+            if (kind == HostIntegration.EngineEvent.SESSION_ENDED) AaAdaptive.flush(app)
             AaEngineMonitor.shared.onEngineEvent(kind.name)
             sendEvent(app, kind.name, detail)
             // The first frame also flips the state report's flag; send it so the two agree.
@@ -150,6 +152,7 @@ object AaEngineHooks {
     fun refreshExperiments(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(
             com.andrerinas.openheadunit.utils.Settings.PREFS_NAME, Context.MODE_PRIVATE)
+        AaAdaptive.begin(context)
         HostIntegration.experiments = prefs.getStringSet(AaSessionSettings.PERF_ON_KEY, null).orEmpty().toSet()
         com.carlink.core.perf.PerfProbe.emit("exp ${prefs.getString(AaSessionSettings.PERF_TOKEN_KEY, null) ?: "session=0 exp=none"}")
     }

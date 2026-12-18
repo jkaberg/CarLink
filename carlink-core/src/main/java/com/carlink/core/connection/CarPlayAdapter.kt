@@ -55,11 +55,14 @@ class CarPlayAdapter internal constructor(
     private val onFailure: (String?) -> Unit = {},
     /** Whether a perf experiment is on for the running connection request (docs/perf/LEDGER.md). */
     private val perfOn: (String) -> Boolean = { Perf.experiments?.current?.isOn(it) == true },
+    /** The session is being stopped: the learning loop judges its video and audio windows. */
+    private val onSessionEnd: () -> Unit = {},
 ) : EngineAdapter {
 
     constructor(context: Context) : this(DiPlayEngineHooks(context.applicationContext), {
         com.carlink.core.detect.ExternalBluetoothProbe.current(context.applicationContext).classification.hasSignals
-    }, { WifiDirectSupport.noteFailure(context.applicationContext, it) })
+    }, { WifiDirectSupport.noteFailure(context.applicationContext, it) },
+        onSessionEnd = { com.carlink.core.learn.Adaptive.finish(context.applicationContext) })
 
     override val engine: Engine = Engine.CARPLAY
 
@@ -150,6 +153,7 @@ class CarPlayAdapter internal constructor(
     override fun stop(onStopped: () -> Unit) {
         // The caller asked: no more events for this session, only the completion.
         listener = null
+        onSessionEnd() // the session's windows are judged off the main thread (learn/Adaptive)
         Log.i(TAG, "stop requested hasSession=${hooks.hasSession()}")
         // A DiPlay teardown that never calls back held the next start behind it with Home on
         // "Starting…" for good; like Android Auto's, the stop ends after STOP_TIMEOUT_MILLIS.
@@ -298,6 +302,11 @@ class CarPlayAdapter internal constructor(
                 marks.edit().putBoolean("forget_ipv6_guess", true).apply()
             }
             CarPlayHostIntegration.vehicleIntegrations = profile == VehicleProfile.BYD_DILINK
+            // Learning windows (learn/Adaptive): DiPlay's own 5 s statistics, once per window, nothing per frame or buffer.
+            com.shilapi.xcertplay.media.HostStats.onVideoWindow = { seconds, rx, shown, p90, _, recoveries ->
+                com.carlink.core.learn.Adaptive.onCarPlayVideoWindow(seconds, rx, shown, p90, recoveries)
+            }
+            com.shilapi.xcertplay.media.HostStats.onAudioWindow = com.carlink.core.learn.Adaptive::onCarPlayAudioWindow
             CarPlayHostIntegration.onHostState = HostStates::dispatch
             // The engine's PERF lines (docs/perf/LEDGER.md) join CarLink's own log, which the export carries.
             CarPlayHostIntegration.perfLog = { com.carlink.core.diagnostics.EventLog.add(com.carlink.core.perf.Perf.TAG, it) }

@@ -186,6 +186,8 @@ object CarPlaySettingsPolicy {
         audioStreams: Map<String, Int> = emptyMap(),
         /** This screen is a BYD DiLink head unit ([VehicleProfile.detect]), not just set to the BYD brand. */
         bydHeadUnit: Boolean = profile == VehicleProfile.BYD_DILINK,
+        /** Audio delay Normal: the learned music buffer step on wireless ([com.carlink.core.learn.AudioBufferLadder.CARPLAY]); 0 = DiPlay's default. */
+        audioStep: Int = 0,
     ): CarPlayEngineSettings {
         // Picture and size: v1's settings mapping (verified correct, F17); Automatic follows the
         // device's decoder ([PicturePolicy]: DiPlay's own 100 % / 30 fps unless the decoder needs less).
@@ -236,7 +238,8 @@ object CarPlaySettingsPolicy {
                 AudioDelay.HIGH -> 500
             },
             wirelessMediaBufferMillis = when (settings.audioDelay) {
-                AudioDelay.LOW, AudioDelay.NORMAL -> MediaAudioBuffer.DEFAULT_MILLIS
+                AudioDelay.LOW -> MediaAudioBuffer.DEFAULT_MILLIS
+                AudioDelay.NORMAL -> if (audioStep >= 1) MediaAudioBuffer.MOST_STABLE_MILLIS else MediaAudioBuffer.DEFAULT_MILLIS
                 AudioDelay.HIGH -> MediaAudioBuffer.MOST_STABLE_MILLIS
             },
             // F17: CarLink defaults this on, DiPlay off; without the permission the host would ask
