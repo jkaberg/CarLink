@@ -25,7 +25,7 @@ class UpdateVerifierTest {
     @Test fun pinnedFingerprintNormalizes() {
         assertEquals(64, pin.length)
         assertEquals("42e4bf519521b37bee35bdd235c7e69bb7d7e4a67596e3b354493f1a0e26e02c", pin)
-        assertEquals(pin, ReleaseKey.normalize("03 74 68 ca 5b eb 70 ea 5f 68 54 33 29 b0 33 68 24 7d fb 39 3d 3f 62 6a 6b 47 2d 10 e5 65 7d 21"))
+        assertEquals(pin, ReleaseKey.normalize("42 e4 bf 51 95 21 b3 7b ee 35 bd d2 35 c7 e6 9b b7 d7 e4 a6 75 96 e3 b3 54 49 3f 1a 0e 26 e0 2c"))
     }
 
     @Test fun passesWhenAllThreeChecksPass() {
