@@ -32,6 +32,8 @@ object Perf {
     const val CP_SIGNAL_AWARE_DROP = "cp-signal-aware-drop"
     const val CP_VIDEO_FLUSH = "cp-video-flush"
     const val CP_VIDEO_OUTPUT_THREAD = "cp-video-output-thread"
+    /** The Wi-Fi Direct group stays up for the drive and retries re-dial over Bluetooth only. */
+    const val P2P_KEEP_GROUP = "p2p-keep-group"
     // In key order.
 
     /** Every experiment CarLink knows (docs/perf/LEDGER.md has a row for each). */
@@ -65,6 +67,9 @@ object Perf {
             "CarPlay: clear a video backlog by flushing the decoder instead of releasing and rebuilding it; falls back to the rebuild if the flush fails"),
         PerfExperiment(CP_VIDEO_OUTPUT_THREAD,
             "CarPlay: decoded frames are released on a dedicated output thread, without the vendor decoder keys of the experimental low-latency decoder"),
+        PerfExperiment(P2P_KEEP_GROUP,
+            "Wi-Fi Direct, either engine: keep the group up for the drive (removed after 10 min idle, screen off, Disconnect or another engine), retries re-dial over Bluetooth only, and ask for 5 GHz channel 36 while the car's own Wi-Fi is not joined",
+            gate = { if (it.sdk < 29) "API ${it.sdk} < 29" else null }),
         // In key order.
     )
 

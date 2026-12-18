@@ -35,4 +35,22 @@ class NativeGroupFrequencyPolicyTest {
         assertEquals(true, NativeGroupFrequencyPolicy.keepsLiveGroup(2437, 0, false, band5Supported = false))
         assertEquals(false, NativeGroupFrequencyPolicy.keepsLiveGroup(2437, 0, false, band5Supported = true))
     }
+
+    // CarLink: experiment p2p-keep-group asks for one fixed channel while the car's own Wi-Fi is not joined.
+    @Test fun asksForTheFixedChannelOnlyWithoutAJoinedStation() {
+        assertEquals(5180, NativeGroupFrequencyPolicy.preferredFrequency(0, false, false, 0, 0, fixedMhz = 5180))
+        assertEquals("a joined station keeps its own channel", 5200, NativeGroupFrequencyPolicy.preferredFrequency(5200, true, false, 0, 0, fixedMhz = 5180))
+        assertEquals("a joined 2.4 GHz station: the band request", 0, NativeGroupFrequencyPolicy.preferredFrequency(2437, true, false, 0, 0, fixedMhz = 5180))
+        assertEquals("not asked: as before", 0, NativeGroupFrequencyPolicy.preferredFrequency(0, false, false, 0, 0))
+    }
+    @Test fun theFixedChannelFallsBackToTheBandRequestOnRetryAndOnDebug24() {
+        assertEquals(0, NativeGroupFrequencyPolicy.preferredFrequency(0, false, false, 1, 0, fixedMhz = 5180))
+        assertEquals(0, NativeGroupFrequencyPolicy.preferredFrequency(0, false, false, 0, 1, fixedMhz = 5180))
+        assertEquals(0, NativeGroupFrequencyPolicy.preferredFrequency(0, false, true, 0, 0, fixedMhz = 5180))
+        assertEquals(0, NativeGroupFrequencyPolicy.preferredFrequency(0, false, false, 0, 0, fixedMhz = 5260))
+    }
+    @Test fun aKeptGroupOnTheFixedChannelIsKept() {
+        assertEquals(true, NativeGroupFrequencyPolicy.keepsLiveGroup(5180, 5180, false))
+        assertEquals(false, NativeGroupFrequencyPolicy.keepsLiveGroup(5745, 5180, false))
+    }
 }

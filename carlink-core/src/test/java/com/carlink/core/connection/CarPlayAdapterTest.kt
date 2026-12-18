@@ -65,6 +65,13 @@ class CarPlayAdapterTest {
         override fun phoneLinked(address: String) = linked
         var wifiHeld = false
         override fun holdWifi(on: Boolean) { wifiHeld = on }
+        var keepOnClose = false
+        var fixedMhz = -1
+        override fun setP2pKeep(keepOnClose: Boolean, fixedMhz: Int) { this.keepOnClose = keepOnClose; this.fixedMhz = fixedMhz }
+        @Volatile var keptGroup = false
+        @Volatile var released = 0
+        override fun keptWifiDirectGroup() = keptGroup
+        override fun releaseKeptWifiDirectGroup(): Boolean { released++; keptGroup = false; return true }
     }
 
     private val hooks = FakeHooks()
@@ -250,5 +257,58 @@ class CarPlayAdapterTest {
     @Test fun otherPathsAreNotWatched() {
         adapter.start(wirelessPlan) { events += it }; idle()
         assertEquals(null, hooks.clients)
+    }
+
+    // --- Experiment p2p-keep-group ---------------------------------------------------------------
+
+    private val keepDirectPlan = wirelessPlan.copy(path = WirelessPath.WIFI_DIRECT)
+    private fun keeping(station: Boolean = false, armed: Boolean = true, sdk: Int = 29) =
+        CarPlayAdapter(hooks, perfOn = { armed && it == com.carlink.core.perf.Perf.P2P_KEEP_GROUP }, sdk = sdk, stationConnected = { station })
+
+    @Test fun keepGroupAsksForTheFixedChannelWhileTheCarsWifiIsNotJoined() {
+        keeping(station = false).start(keepDirectPlan) { events += it }
+        assertTrue(hooks.keepOnClose)
+        assertEquals(P2pKeep.FIXED_MHZ, hooks.fixedMhz)
+    }
+
+    @Test fun keepGroupLeavesAJoinedStationsChannelAlone() {
+        keeping(station = true).start(keepDirectPlan) { events += it }
+        assertTrue(hooks.keepOnClose)
+        assertEquals(0, hooks.fixedMhz)
+    }
+
+    @Test fun keepGroupIsOffWithoutTheExperimentBelowApi29AndOffWifiDirect() {
+        keeping(armed = false).start(keepDirectPlan) { events += it }
+        assertFalse(hooks.keepOnClose); assertEquals(0, hooks.fixedMhz)
+        keeping(sdk = 28).start(keepDirectPlan) { events += it }
+        assertFalse(hooks.keepOnClose)
+        keeping().start(wirelessPlan) { events += it }
+        assertFalse(hooks.keepOnClose)
+    }
+
+    @Test fun aKeepingStopLeavesTheGroupAndAPlainStopRemovesIt() {
+        val a = keeping()
+        a.start(keepDirectPlan) { events += it }
+        a.stop(true) {}
+        assertTrue("the close of this stop leaves the group", hooks.keepOnClose)
+        hooks.finishTeardown(); idle()
+        hooks.keptGroup = true
+        assertTrue(a.hasKeptGroup("AA:BB:CC:DD:EE:FF"))
+        assertFalse(a.hasKeptGroup("11:22:33:44:55:66"))
+        var stopped = false
+        a.stop(false) { stopped = true }
+        repeat(100) { idle(); if (stopped) return@repeat; Thread.sleep(20) }
+        assertTrue(stopped)
+        assertEquals("a stop with nothing running removes the kept group", 1, hooks.released)
+        assertFalse(hooks.keepOnClose)
+        assertFalse(a.hasKeptGroup())
+    }
+
+    @Test fun aPlainStopOfARunningSessionRemovesTheGroupOnClose() {
+        val a = keeping()
+        a.start(keepDirectPlan) { events += it }
+        a.stop(false) {}
+        assertFalse(hooks.keepOnClose)
+        hooks.finishTeardown(); idle()
     }
 }

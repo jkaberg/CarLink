@@ -59,12 +59,14 @@ class SessionManagerTest {
 
         override fun stop(keepWirelessNetwork: Boolean, onStopped: () -> Unit) {
             log += "$engine stop" + if (keepWirelessNetwork) " keep" else ""
-            kept = false
+            kept = keepWirelessNetwork && keepsOnKeepStop
             if (stopsAtOnce) { session = false; onStopped() } else pendingStops += { session = false; onStopped() }
         }
 
         /** A group kept after a driver stop (Android Auto's grace). */
         var kept = false
+        /** A keeping stop leaves a group up (experiment `p2p-keep-group`). */
+        var keepsOnKeepStop = false
         override fun stopForDriver(onStopped: () -> Unit) { log += "$engine stop driver"; kept = true; session = false; onStopped() }
         override fun hasKeptGroup(phoneAddress: String?) = kept
         override fun hasSession() = session
@@ -171,6 +173,12 @@ class SessionManagerTest {
         applySettings = { applied += it }, worker = { it.run() }, profiles = profiles,
         startPerfSession = { perfDecisions++ }, perfOn = perfOn,
     )
+
+    private fun keepManager(sdk: Int = 29) = SessionManager(
+        mapOf(Engine.CARPLAY to carPlay, Engine.ANDROID_AUTO to androidAuto), env,
+        applySettings = { applied += it }, worker = { it.run() }, profiles = profiles,
+        startPerfSession = { perfDecisions++ }, perfOn = { it == com.carlink.core.perf.Perf.P2P_KEEP_GROUP }, sdk = sdk,
+    ).also { carPlay.keepsOnKeepStop = true; androidAuto.keepsOnKeepStop = true }
 
     private fun redialManager() = manager { it == com.carlink.core.perf.Perf.CP_RECONNECT_LONG }
 
@@ -2098,5 +2106,99 @@ class SessionManagerTest {
         carPlay.completeStop(); idle()
         assertEquals(2, starts.size)
         assertTrue(carPlay.plan?.usbAttach === back)
+    }
+
+    // --- Experiment p2p-keep-group -----------------------------------------------------------
+
+    @Test fun keepGroupRetriesCarPlayWithoutRebuildingTheGroup() {
+        val m = keepManager()
+        connectedCarPlay(m)
+        carPlay.emit(AdapterEvent.Failed(FailureReason.LINK_TOO_WEAK, "stream timeout")); idle()
+        assertTrue("the retry keeps the group", log.contains("CARPLAY stop keep"))
+        assertTrue(notes.any { "PERF p2pkeep event=kept engine=carplay" in it })
+        advance(10_000)
+        assertTrue(notes.any { "PERF p2pkeep event=retry engine=carplay" in it && "reused=yes" in it })
+        assertEquals(2, starts.size)
+    }
+
+    @Test fun keepGroupRetriesAndroidAutoWithoutRebuildingEveryTime() {
+        paths = listOf(WirelessPath.WIFI_DIRECT)
+        val m = keepManager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        androidAuto.emit(AdapterEvent.Connected); idle()
+        repeat(3) {
+            androidAuto.emit(AdapterEvent.Failed(FailureReason.LINK_TOO_WEAK, "stream timeout")); idle()
+            advance(10_000)
+            androidAuto.emit(AdapterEvent.Connected); idle()
+        }
+        assertEquals(3, log.count { it == "ANDROID_AUTO stop keep" })
+    }
+
+    @Test fun withoutTheExperimentCarPlayRetriesRebuildTheGroup() {
+        val m = manager { false }
+        connectedCarPlay(m)
+        carPlay.emit(AdapterEvent.Failed(FailureReason.LINK_TOO_WEAK, "stream timeout")); idle()
+        assertTrue(log.contains("CARPLAY stop"))
+        assertFalse(log.contains("CARPLAY stop keep"))
+        assertTrue(notes.none { "p2pkeep" in it })
+    }
+
+    @Test fun keepGroupDoesNothingBelowApi29() {
+        val m = keepManager(sdk = 28)
+        connectedCarPlay(m)
+        carPlay.emit(AdapterEvent.Failed(FailureReason.LINK_TOO_WEAK, "stream timeout")); idle()
+        assertFalse(log.contains("CARPLAY stop keep"))
+        assertTrue(notes.none { "p2pkeep" in it })
+    }
+
+    @Test fun aWifiSetupFailureBuildsAFreshGroup() {
+        val m = keepManager()
+        connectedCarPlay(m)
+        carPlay.emit(AdapterEvent.Failed(FailureReason.WIFI_SETUP_FAILED, "no group")); idle()
+        assertFalse(log.contains("CARPLAY stop keep"))
+    }
+
+    @Test fun aKeptGroupGoesAfterTenIdleMinutes() {
+        val m = keepManager()
+        connectedCarPlay(m)
+        m.stop(); idle()
+        assertTrue(log.contains("CARPLAY stop keep"))
+        advance(P2pKeep.IDLE_MILLIS - 1_000)
+        assertEquals("CARPLAY stop keep", log.last { "stop" in it })
+        advance(1_000)
+        assertEquals("CARPLAY stop", log.last { "stop" in it })
+        assertTrue(notes.any { "PERF p2pkeep event=removed engine=carplay reason=idle" in it })
+    }
+
+    @Test fun theDriversDisconnectRemovesTheGroup() {
+        val m = keepManager()
+        connectedCarPlay(m)
+        m.disconnect(); idle()
+        assertEquals("CARPLAY stop", log.last { "stop" in it })
+        assertTrue(notes.any { "event=removed engine=carplay reason=driver-disconnect" in it })
+    }
+
+    @Test fun screenOffRemovesAKeptGroup() {
+        val m = keepManager()
+        connectedCarPlay(m)
+        m.stop(); idle()
+        m.onScreenOff(); idle()
+        assertEquals("CARPLAY stop", log.last { "stop" in it })
+        assertTrue(notes.any { "reason=screen-off" in it })
+    }
+
+    @Test fun theSameEngineReusesTheKeptGroupAndAnotherEngineClearsIt() {
+        val m = keepManager()
+        connectedCarPlay(m)
+        m.stop(); idle()
+        m.connect("AA:CC", PhoneKind.IPHONE, "iPhone"); idle()
+        assertTrue(notes.any { "event=reuse-start engine=carplay" in it })
+        assertFalse("reuse does not stop the kept group first", log.takeLast(3).contains("CARPLAY stop"))
+        carPlay.emit(AdapterEvent.Connected); idle()
+        m.stop(); idle()
+        advance(1_000)
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertEquals("CARPLAY stop", log.last { "stop" in it })
+        assertTrue(notes.any { "event=removed engine=carplay" in it && "Wi-Fi" !in it })
     }
 }

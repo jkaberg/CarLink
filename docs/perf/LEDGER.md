@@ -55,7 +55,37 @@ override beats A/B and the kill switch, never the capability gate.
 | `cp-signal-aware-drop` | none | ships as an experiment, default off; not run on a device | no data | no data | no data | no data |
 | `cp-video-flush` | none | ships as an experiment, default off; not run on a head unit yet | no data | no data | no data | no data |
 | `cp-video-output-thread` | none | ships as an experiment, default off; not run on a head unit yet | no data | no data | no data | no data |
+| `p2p-keep-group` | API 29+ (Android 9 and older unchanged) | ships as an experiment, default off; not verified on a device | no data | no data | no data | no data |
 | *(every other experiment, in key order)* | | | | | | |
+
+### `p2p-keep-group` (Wi-Fi Direct group kept for the drive, both engines)
+
+BYD's own receivers keep one 5 GHz hotspot up for the whole drive and retry by re-dialling Bluetooth
+only. CarLink built a Wi-Fi Direct group per session (CarPlay removed it at every session end, Android
+Auto kept it 30 s after Disconnect), so each retry cost a new group (10-20 s) that could land on
+another band. With the experiment on (API 29+, Wi-Fi Direct, not self mode):
+
+- A session that ends without the driver's Disconnect leaves its group up (`SessionManager.stopSession`
+  and the recovery paths pass `keepWirelessNetwork`; DiPlay: `P2pKeepGroup.keepOnClose`; DiAuto:
+  `keepWifiDirectGroupOnStop` plus a 10 min grace in `:aa`). The next session reads it (same name and
+  passphrase). A retry re-dials Bluetooth only (`cp-reconnect-long` and wireless recovery included),
+  except after a Wi-Fi set-up failure.
+- It goes after 10 min with no session or retry, at screen off, on the driver's Disconnect (Android Auto
+  still has its 30 s grace), when the other engine or a non-Wi-Fi-Direct path starts, (Home's
+  Wi-Fi recovery removes any group too). Not done: removal when the app is stopped or killed; the next
+  start reclaims or resets a group left by a dead process.
+- While the head unit's own Wi-Fi is not joined, the first group request is channel 36 (5180 MHz,
+  5 GHz, non-DFS); a driver that refuses falls back to the engine's ladder. A joined station keeps the
+  follow-the-station-channel behaviour. CarLink never touches the station.
+
+Log lines (CarLink log, `PERF p2pkeep key=value`, never a name or passphrase):
+`event=kept|removed|retry|reuse-start|driver-stop` from `SessionManager` (`reason`, `keptFor`, `reused=yes|no`
+per retry), `event=created|reused|kept engine=carplay|aa band= freq= station=yes|no stationMhz=` from the
+engines (DiPlay in the CarLink log, DiAuto in `:aa`'s journal).
+
+Check on the car: with the experiment on, drop the phone's Bluetooth or Wi-Fi mid-drive and compare
+the retry's time to picture against off; `event=retry ... reused=yes`, one `created` for the drive,
+`freq=5180` while the car's Wi-Fi is off. Kill-switch not wired.
 
 ### How an experiment reaches Android Auto
 

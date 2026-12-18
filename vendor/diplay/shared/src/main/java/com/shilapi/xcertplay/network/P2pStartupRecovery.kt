@@ -52,7 +52,8 @@ internal object P2pStartupRecovery {
     fun plan(stationFrequency: Int?, preferred: P2pCreationRequest? = null,
              preferredChannel: Int = WifiP2pChannels.AUTO,
              bandRequests: Boolean = true,
-             fiveGhz: Boolean = true): List<P2pCreationRequest> = buildList {
+             fiveGhz: Boolean = true,
+             softFrequency: Int? = null): List<P2pCreationRequest> = buildList { // CarLink: softFrequency
         WifiP2pChannels.frequencyMhz(preferredChannel)?.let {
             add(P2pCreationRequest(P2pCreationMode.PREFERRED_CHANNEL, it))
             return@buildList
@@ -67,6 +68,10 @@ internal object P2pStartupRecovery {
         val frequencies = mutableSetOf<Int>()
         fun channel(mode: P2pCreationMode, frequency: Int) {
             if (frequencies.add(frequency)) add(P2pCreationRequest(mode, frequency))
+        }
+        // CarLink: the host's fixed 5 GHz channel goes first (no joined station, Auto); a refusal walks on.
+        if (fiveGhz && preferredChannel == WifiP2pChannels.AUTO && stationFrequency == null) {
+            softFrequency?.let { channel(P2pCreationMode.FIXED_5_GHZ, it) }
         }
         // A station on 5 GHz shares the radio with the group: another 5 GHz channel makes the radio
         // switch between the two, which on a BYD Tang (station 5200, group 5745) stalled video
@@ -121,9 +126,10 @@ internal object P2pStartupRecovery {
         bandRequests: Boolean = true,
         fiveGhz: Boolean = true,
         busyCause: (P2pCreateRejected) -> IOException? = { null },
+        softFrequency: Int? = null, // CarLink
         request: (P2pCreationRequest) -> Unit,
     ): P2pCreationRequest {
-        val modes = plan(stationFrequency, preferred, preferredChannel, bandRequests, fiveGhz)
+        val modes = plan(stationFrequency, preferred, preferredChannel, bandRequests, fiveGhz, softFrequency)
         var lastRejection: P2pCreateRejected? = null
         for ((index, mode) in modes.withIndex()) {
             var retriedBusy = false

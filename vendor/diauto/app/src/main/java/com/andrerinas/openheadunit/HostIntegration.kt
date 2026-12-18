@@ -251,6 +251,15 @@ object HostIntegration {
     var keepWifiDirectGroupOnStop: Boolean = false
 
     /**
+     * CarLink: the 5 GHz non-DFS frequency (MHz) to ask the group for first while the car's own Wi-Fi
+     * is not joined (experiment `p2p-keep-group`); 0: the band request as before. A refusal falls back
+     * to the band request. A joined station's channel still wins. The host sets it per start.
+     */
+    @Volatile
+    @JvmStatic
+    var p2pFixedFrequencyMhz: Int = 0
+
+    /**
      * CarLink: on a turning screen, ask for the 1440p (H.265) stream below a 2560-pixel panel too.
      * The host sets it when the hardware HEVC decoder carries 2560x1440 at 60 fps: the zoomed sizes
      * show a region of the stream scaled up, so a larger stream keeps them sharp. Default false.
