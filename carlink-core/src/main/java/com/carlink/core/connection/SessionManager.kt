@@ -866,11 +866,12 @@ class SessionManager(
 
     /**
      * [sameAttempt]: a retry of the request that just ran. The experiment arm is kept for it, as it
-     * is for the same request starting again before it ever connected (Bluetooth or Home re-firing).
+     * is for the same request starting again (Bluetooth or Home re-firing), until the phone connected.
      */
     private fun start(request: SessionRequest, sameAttempt: Boolean = false) {
         _pendingChoice.value = null // a phone is starting: an open "Which phone?" is answered
-        val keepArm = sameAttempt || (request == perfRequest && !everConnected)
+        // A retry after the phone had connected is a new attempt, as main's reviewed rule has it.
+        val keepArm = (sameAttempt || request == perfRequest) && !everConnected
         sessionId++
         note("start ${request.engine} ${request.transport} known=${request.phoneAddress != null}")
         usbLeftWhileProjecting = false
