@@ -26,8 +26,8 @@ class ReleaseParserTest {
         assertEquals("v1.1.0", release.tag)
         assertEquals(AppVersion(1, 1, 0), release.version)
         assertEquals("CarLink 1.1.0", release.title)
-        assertEquals("https://github.com/F-e-n-y-x/CarLink/releases/download/v1.1.0/CarLink-1.1.0.apk", release.apkUrl)
-        assertEquals("https://github.com/F-e-n-y-x/CarLink/releases/download/v1.1.0/CarLink-1.1.0.apk.sha256", release.checksumUrl)
+        assertEquals("https://github.com/jkaberg/CarLink/releases/download/v1.1.0/CarLink-1.1.0.apk", release.apkUrl)
+        assertEquals("https://github.com/jkaberg/CarLink/releases/download/v1.1.0/CarLink-1.1.0.apk.sha256", release.checksumUrl)
         assertEquals(48_234_567L, release.apkSize)
         assertTrue(release.notes.contains("Faster"))
     }
@@ -53,7 +53,7 @@ class ReleaseParserTest {
     /** release_ok.json (universal pair) plus per-ABI assets: [apks] with a checksum, [apkOnly] without one. */
     private fun withAbiAssets(apks: List<String>, apkOnly: List<String> = emptyList(), base: String = fixture("release_ok.json")): String {
         fun asset(name: String, size: Long) =
-            """{"name": "$name", "size": $size, "browser_download_url": "https://github.com/F-e-n-y-x/CarLink/releases/download/v1.1.0/$name"}"""
+            """{"name": "$name", "size": $size, "browser_download_url": "https://github.com/jkaberg/CarLink/releases/download/v1.1.0/$name"}"""
         val extra = (apks + apkOnly).map { asset("CarLink-1.1.0-$it.apk", 1_000L + it.length) } +
             apks.map { asset("CarLink-1.1.0-$it.apk.sha256", 83) }
         return base.replace("\"assets\": [", "\"assets\": [" + extra.joinToString(",") + ",")
@@ -65,8 +65,8 @@ class ReleaseParserTest {
     @Test fun takesTheApkForThePrimaryAbi() {
         val all = withAbiAssets(listOf("arm64-v8a", "armeabi-v7a", "x86"))
         val arm64 = picked(all, "arm64-v8a", "armeabi-v7a", "armeabi")
-        assertEquals("https://github.com/F-e-n-y-x/CarLink/releases/download/v1.1.0/CarLink-1.1.0-arm64-v8a.apk", arm64.apkUrl)
-        assertEquals("https://github.com/F-e-n-y-x/CarLink/releases/download/v1.1.0/CarLink-1.1.0-arm64-v8a.apk.sha256", arm64.checksumUrl)
+        assertEquals("https://github.com/jkaberg/CarLink/releases/download/v1.1.0/CarLink-1.1.0-arm64-v8a.apk", arm64.apkUrl)
+        assertEquals("https://github.com/jkaberg/CarLink/releases/download/v1.1.0/CarLink-1.1.0-arm64-v8a.apk.sha256", arm64.checksumUrl)
         assertEquals(1_009L, arm64.apkSize) // the chosen asset's size, not the universal one's
         assertTrue(picked(all, "armeabi-v7a", "armeabi").apkUrl.endsWith("/CarLink-1.1.0-armeabi-v7a.apk"))
         assertTrue(picked(all, "x86", "armeabi-v7a").apkUrl.endsWith("/CarLink-1.1.0-x86.apk"))

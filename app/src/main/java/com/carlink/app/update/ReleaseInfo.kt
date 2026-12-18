@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 /** Where CarLink's releases are published (built locally and uploaded; docs/RELEASING.md). */
 object ReleaseRepo {
-    const val OWNER_REPO = "F-e-n-y-x/CarLink"
+    const val OWNER_REPO = "jkaberg/CarLink"
     const val LATEST_URL = "https://api.github.com/repos/$OWNER_REPO/releases/latest"
     /** The newest releases, pre-releases included (drafts are visible only when signed in): "Get test versions". */
     const val LIST_URL = "https://api.github.com/repos/$OWNER_REPO/releases?per_page=20"

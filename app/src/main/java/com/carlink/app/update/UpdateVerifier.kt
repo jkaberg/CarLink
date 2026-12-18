@@ -6,7 +6,7 @@ import java.security.MessageDigest
 /** CarLink's release signing key. An update is installed only when its APK is signed by it. */
 object ReleaseKey {
     /** SHA-256 of the release certificate (`apksigner verify --print-certs`, scripts/release.sh). */
-    const val CERT_SHA256 = "03:74:68:CA:5B:EB:70:EA:5F:68:54:33:29:B0:33:68:24:7D:FB:39:3D:3F:62:6A:6B:47:2D:10:E5:65:7D:21"
+    const val CERT_SHA256 = "42:E4:BF:51:95:21:B3:7B:EE:35:BD:D2:35:C7:E6:9B:B7:D7:E4:A6:75:96:E3:B3:54:49:3F:1A:0E:26:E0:2C"
 
     /** Lower-case hex without separators, so `03:74:…` and `0374…` compare equal. */
     fun normalize(fingerprint: String): String = fingerprint.filter { it.isLetterOrDigit() }.lowercase()

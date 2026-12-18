@@ -59,7 +59,7 @@ refuses to publish a page that still contains a `{{placeholder}}`.
 | `~/.carlink-private/offline-mfi/` | the CarPlay accessory identity (`identity.pk8`, `certificate.p7b`) |
 
 The certificate's SHA-256 is
-`03:74:68:CA:5B:EB:70:EA:5F:68:54:33:29:B0:33:68:24:7D:FB:39:3D:3F:62:6A:6B:47:2D:10:E5:65:7D:21`.
+`42:E4:BF:51:95:21:B3:7B:EE:35:BD:D2:35:C7:E6:9B:B7:D7:E4:A6:75:96:E3:B3:54:49:3F:1A:0E:26:E0:2C`.
 It is pinned in `app/src/main/java/com/carlink/app/update/UpdateVerifier.kt` (`ReleaseKey`), and
 `scripts/release.sh` reads it from there.
 
@@ -123,7 +123,7 @@ Never commit any of these files. `.gitignore` blocks `*.jks`, `*.keystore`, `*.p
 
 A test version is an ordinary release (same `vX.Y.Z` tag, same assets, same key and checks)
 that GitHub marks as a pre-release. Only copies with Settings › About › **Get test versions** on
-see it: they read `GET /repos/F-e-n-y-x/CarLink/releases?per_page=20` instead of
+see it: they read `GET /repos/jkaberg/CarLink/releases?per_page=20` instead of
 `releases/latest` and take the highest usable version, pre-release or not
 (`ReleaseParser.newest`). Every other copy keeps reading `releases/latest`, which GitHub never
 points at a pre-release. The download is verified exactly as for a release.
@@ -157,7 +157,7 @@ The updater lives in `app/src/main/java/com/carlink/app/update/` (logic, no UI) 
 
 - Only the release package `com.carlink.app`, signed with the pinned key, checks for updates.
   Debug builds (`com.carlink.app.hudtest`) and builds signed with any other key never do.
-- `GET https://api.github.com/repos/F-e-n-y-x/CarLink/releases/latest` (with "Get test versions"
+- `GET https://api.github.com/repos/jkaberg/CarLink/releases/latest` (with "Get test versions"
   on, `releases?per_page=20`, pre-releases included; turning it on makes a check due), at most every 6 hours
   (Home in front, setup finished, "Automatically check for updates" on, and no projection
   session starting, running or asking to switch), or when the driver taps Check for updates.

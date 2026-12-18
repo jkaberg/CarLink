@@ -28,7 +28,7 @@ import java.util.TimeZone
  * while the text inputs always kept what CarLink filled in.
  */
 object GitHubIssueReport {
-    const val NEW_ISSUE = "https://github.com/F-e-n-y-x/CarLink/issues/new"
+    const val NEW_ISSUE = "https://github.com/jkaberg/CarLink/issues/new"
     const val TEMPLATE = "bug_report.yml"
 
     /**
