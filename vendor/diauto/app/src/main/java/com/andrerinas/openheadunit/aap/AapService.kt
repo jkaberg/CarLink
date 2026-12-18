@@ -2300,7 +2300,7 @@ class AapService : Service(), UsbReceiver.Listener {
             isSwitchingToAccessory.set(true)
             serviceScope.launch(Dispatchers.IO) {
                 try {
-                    if (usbMode.connectAndSwitch(accessoryDevice, settings.useLibusb)) {
+                    if (usbMode.connectAndSwitch(accessoryDevice, settings.useLibusb, switchAccessory = /* CarLink: the stale device is switched again */ true)) {
                         AppLog.i("AOA re-enumeration requested for stale device $deviceName")
                     } else {
                         AppLog.w("AOA re-enumeration failed for $deviceName")
