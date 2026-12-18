@@ -44,6 +44,8 @@ object SettingsBackup {
         Field(UNIFIED, "car_hotspot_password", Type.STRING, secret = true),
         Field(UNIFIED, "home_wifi_ssid", Type.STRING),
         Field(UNIFIED, "home_wifi_password", Type.STRING, secret = true),
+        // Every saved Same Wi-Fi network (home_wifi_* above is the first); only with passwords.
+        Field(UNIFIED, "home_wifis", Type.STRING, secret = true),
         Field(UNIFIED, "picture", Type.STRING, names<Picture>()),
         Field(UNIFIED, "interface_size", Type.STRING, names<InterfaceSize>()),
         Field(UNIFIED, "day_night", Type.STRING, names<DayNight>()),
@@ -59,6 +61,9 @@ object SettingsBackup {
         Field(UNIFIED, "lab_unlocked", Type.BOOL),
         Field(UNIFIED, "wheel_keys", Type.STRING),
         Field(UNIFIED, "android_auto_back", Type.BOOL),
+        Field(UNIFIED, "share_battery", Type.BOOL),
+        Field(UNIFIED, "ev_model", Type.STRING),
+        Field(UNIFIED, "charging_plugs", Type.STRING),
         Field(CARLINK, "auto_connect_usb", Type.BOOL),
         Field(CARLINK, "auto_connect_bluetooth", Type.BOOL),
         Field(CARLINK, "start_on_boot", Type.BOOL),

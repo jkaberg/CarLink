@@ -46,6 +46,18 @@ object Connection {
             override fun onReceive(context: Context, intent: android.content.Intent) {
                 // Wi-Fi's state is a sticky broadcast: registering replays the current one, which is not a change.
                 if (isInitialStickyBroadcast) return
+                // Android Auto's kept Wi-Fi Direct group (grace after Disconnect) goes with its radios and phone.
+                when (intent.action) {
+                    android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED ->
+                        if (intent.getIntExtra(android.bluetooth.BluetoothAdapter.EXTRA_STATE, -1) == android.bluetooth.BluetoothAdapter.STATE_TURNING_OFF)
+                            sessions.releaseKeptGroup("Bluetooth off")
+                    android.net.wifi.WifiManager.WIFI_STATE_CHANGED_ACTION ->
+                        if (intent.getIntExtra(android.net.wifi.WifiManager.EXTRA_WIFI_STATE, -1) == android.net.wifi.WifiManager.WIFI_STATE_DISABLING)
+                            sessions.releaseKeptGroup("Wi-Fi off")
+                    android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED ->
+                        androidx.core.content.IntentCompat.getParcelableExtra(intent, android.bluetooth.BluetoothDevice.EXTRA_DEVICE, android.bluetooth.BluetoothDevice::class.java)
+                            ?.address?.let { sessions.releaseKeptGroup("phone Bluetooth disconnected", it) }
+                }
                 val turnedOn = when (intent.action) {
                     android.location.LocationManager.MODE_CHANGED_ACTION ->
                         app.getSystemService(android.location.LocationManager::class.java)
@@ -63,8 +75,18 @@ object Connection {
             addAction(android.location.LocationManager.MODE_CHANGED_ACTION)
             addAction(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(android.net.wifi.WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED)
         }
         androidx.core.content.ContextCompat.registerReceiver(app, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        // The Microphone/Camera switch changes the app-op of this package; shortcut: not verified on a device, Home's resume re-checks too.
+        runCatching {
+            val ops = app.getSystemService(android.app.AppOpsManager::class.java)
+            val listener = android.app.AppOpsManager.OnOpChangedListener { _, _ ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post { sessions.onPrivacyMayHaveChanged() }
+            }
+            listOf(android.app.AppOpsManager.OPSTR_RECORD_AUDIO, android.app.AppOpsManager.OPSTR_CAMERA)
+                .forEach { ops?.startWatchingMode(it, app.packageName, listener) }
+        }
     }
 
     /**
@@ -86,6 +108,7 @@ object Connection {
                 }
                 val started = android.os.SystemClock.uptimeMillis()
                 runCatching { com.carlink.core.engine.AndroidAutoSettings.read(app, listOf("wifi-connection-mode")) }
+                    .onFailure { com.carlink.core.diagnostics.EventLog.add("CarLink", "Android Auto engine warm-up failed: ${it.javaClass.simpleName}: ${it.message}") }
                 val took = android.os.SystemClock.uptimeMillis() - started
                 if (took > 300) com.carlink.core.diagnostics.EventLog.add("CarLink", "Android Auto engine process warmed in $took ms")
             } finally {
@@ -109,6 +132,7 @@ object Connection {
     fun onHomeShown(context: Context) {
         val app = context.applicationContext
         afterProbe(app) { homeShown(app) }
+        get(app).onPrivacyMayHaveChanged() // the driver comes back from Quick settings
     }
 
     /**
@@ -117,6 +141,7 @@ object Connection {
      */
     fun onCarStarted(context: Context) {
         val app = context.applicationContext
+        com.carlink.core.entry.UsbWatcher.get(app).start() // a phone left on the cable can be listed seconds late
         val main = Handler(Looper.getMainLooper())
         val deadline = android.os.SystemClock.uptimeMillis() + CAR_START_BLUETOOTH_WAIT_MILLIS
         main.post(object : Runnable {
@@ -153,6 +178,7 @@ object Connection {
         if (com.carlink.core.detect.ExternalBluetoothProbe.settled()) return then()
         Thread({
             runCatching { com.carlink.core.detect.ExternalBluetoothProbe.await(app) }
+                .onFailure { com.carlink.core.diagnostics.EventLog.add("CarLink", "stereo Bluetooth probe failed (${it.javaClass.simpleName}: ${it.message}); deciding without it") }
             android.os.Handler(android.os.Looper.getMainLooper()).post(then)
         }, "carlink-home-probe").start()
     }
@@ -168,7 +194,7 @@ object Connection {
         // on every Home (issue #18), so only paired phones are candidates there.
         val viaModule = DeviceEnvironment.moduleCarriesBluetooth(app)
         val options = known.all().filterKeys { viaModule || it in bonded }.map { (address, kind) ->
-            PhoneOption(address, bonded[address] ?: known.nameOf(address), kind,
+            PhoneOption(address, known.label(address, bonded[address]) ?: known.nameOf(address), kind,
                 present = address in bonded && BluetoothWarmup.linked(app, address))
         }
         get(app).onHomeShown(options, DeviceEnvironment.lastPhoneAddress(app))
@@ -223,13 +249,15 @@ object Connection {
             worker = Executors.newSingleThreadExecutor { Thread(it, "carlink-session") },
             main = Handler(Looper.getMainLooper()),
             profiles = ConnectionProfiles.sharedPreferences(app),
-            startPerfSession = { Perf.experiments?.startSession(Perf.facts(app)) },
+            startPerfSession = { Perf.experiments?.startSession { Perf.facts(app) } },
         )
     }
 
     /** Settings with the car's own hotspot filled in where the firmware lets CarLink read it. */
     fun effectiveSettings(settings: UnifiedSettings, wifi: WifiEnvironment): UnifiedSettings =
-        if (!settings.carHotspot.isValid() && wifi.systemHotspot != null) settings.copy(carHotspot = wifi.systemHotspot) else settings
+        com.carlink.core.settings.SameWifiNetworks.forJoined(settings, wifi.joinedSsid).let {
+            if (!it.carHotspot.isValid() && wifi.systemHotspot != null) it.copy(carHotspot = wifi.systemHotspot) else it
+        }
 
     /** Writes the session's settings into its engine (worker thread; IPC to ":aa" for Android Auto). */
     private fun applySession(app: Context, plan: SessionPlan) {
@@ -264,9 +292,9 @@ object Connection {
         val profile = vehicleProfile(app)
         // Every start, so the HEVC fallback knows whether this attempt sends HEVC (presets: never).
         val picture = CarPlayHevcMemory(app).apply(automaticPicture(app, settings))
-        // The session's performance experiments (docs/perf/): decided once per start, here in the main
-        // process, then handed to the engine with its other settings.
-        // Decided once per connection request in SessionManager.start; every attempt of it reuses the set.
+        // The session's performance experiments (docs/perf/): decided once per connection request in
+        // SessionManager.start (every attempt of it reuses the set), handed to the engine with its
+        // other settings.
         val perf = Perf.experiments?.current
         when (plan.engine) {
             Engine.CARPLAY -> {

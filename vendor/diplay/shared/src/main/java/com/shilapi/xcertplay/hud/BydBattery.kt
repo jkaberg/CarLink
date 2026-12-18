@@ -141,6 +141,7 @@ internal object BydBatteryStatus : VehicleStatusProvider {
     private var probePublicationGeneration = 0L
     @Volatile internal var readBattery: (Context) -> BydBatteryReading? = { app ->
         BydBattery.read(app) { shell.run(app, it) }
+            ?.also { BydNavigationOutputs.onBatteryRead?.let { hook -> runCatching { hook { shell.run(app, it) } } } } // CarLink (#115)
     }
     private val executor = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "diplay-battery").apply { isDaemon = true }
@@ -194,6 +195,7 @@ internal object BydBatteryStatus : VehicleStatusProvider {
     /** Caller holds [publicationLock]; neither the field store nor ADB is consulted here. */
     private fun acceptReading(appContext: Context, reading: BydBatteryReading?) {
         context = appContext.applicationContext
+        reading?.let { r -> BydNavigationOutputs.onBatteryPercent?.let { hook -> runCatching { hook(r.percent, r.charging) } } } // CarLink
         if (cache.accept(reading) && reading != null) {
             Log.i(TAG, "battery ${reading.percent} % range ${reading.rangeKm} km ${reading.remainingKwh} kWh charging=${reading.charging} protocol=${reading.protocol}")
         }

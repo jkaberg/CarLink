@@ -21,6 +21,8 @@ internal object AaProtocol {
     const val EXTRA_COMMAND = "command"
     /** Correlates a stop with its acknowledgement. */
     const val EXTRA_TOKEN = "token"
+    /** The ":aa" stop epoch a self-sent command (the USB permission reply) was issued under; a later stop makes it stale. */
+    const val EXTRA_EPOCH = "epoch"
     const val EXTRA_ADDRESS = "address"
     const val EXTRA_USB_DEVICE = "usb_device"
     /** [com.carlink.core.settings.VehicleProfile] name; gates BYD-only engine behaviour. */
@@ -85,6 +87,31 @@ internal object AaProtocol {
     const val EXTRA_GROUP_RELEASED = "group_released"
     /** On [COMMAND_STOP]: leave Android Auto's own Wi-Fi Direct group up for the restart that follows. */
     const val EXTRA_KEEP_GROUP = "keep_group"
+    /** With [EXTRA_KEEP_GROUP]: release the kept group after this many ms (a driver Disconnect's grace); absent or 0: until the next start or stop. */
+    const val EXTRA_GRACE_MILLIS = "grace_millis"
+
+    // ---- EV routing (issue #115, design/EV_ROUTING_ANDROID_AUTO.md) ----
+    /**
+     * A battery reading for the running session ([EXTRA_BATTERY_PERCENT] …). Handled at once in
+     * `onReceive`, not on the command queue, which a USB start blocks for seconds.
+     */
+    const val COMMAND_BATTERY = "battery"
+    /** On every start: the pack to announce (Wh). Absent: the car is not announced as an EV. */
+    const val EXTRA_EV_CAPACITY_WH = "ev_capacity_wh"
+    /** On every start: [com.carlink.core.ev.EvCarModel] name, for the energy model's body. */
+    const val EXTRA_EV_MODEL = "ev_model"
+    /** On every start: the charging inlets, Android Auto wire numbers. */
+    const val EXTRA_EV_PLUGS = "ev_plugs"
+    /** On every start: the % at and below which the phone is told the battery is low. */
+    const val EXTRA_EV_LOW_PERCENT = "ev_low_percent"
+    /** A reading (on [COMMAND_BATTERY], and on a start when one is at hand). */
+    const val EXTRA_BATTERY_PERCENT = "battery_percent"
+    const val EXTRA_BATTERY_RANGE_KM = "battery_range_km"
+    const val EXTRA_BATTERY_CHARGING = "battery_charging"
+    /** `SystemClock.elapsedRealtime()` of the reading: the same clock in both processes. */
+    const val EXTRA_BATTERY_TAKEN_AT = "battery_taken_at"
+    /** With a battery reading, when the car reports it: outside °C (int). */
+    const val EXTRA_OUTSIDE_C = "outside_c"
 
     /** CommManager.ConnectionState names, in session order. */
     const val CONNECTION_DISCONNECTED = "Disconnected"

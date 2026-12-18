@@ -92,19 +92,20 @@ def summarise_perf(rows):
     maxes = [int(r["max"]) for r in rows if r.get("max", "").lstrip("-").isdigit()]
     if maxes:
         out["max"] = max(maxes)
-    # Counters of the flow (ack after decode) and ping summaries: summed over the session, and the
-    # "...-max" gauges (outstanding-max, gap-max) take their worst value.
+    # Any other number on a PERF line (a flow or ping counter, a gap in ms): summed over the session.
+    # "...-max" gauges take their worst value, "...-min" their lowest, and averages, "...-ms" times and
+    # per-window percentiles ("...-p50", "...-p95") their mean. A trailing "ms" on the value is ignored.
     keys = {k for r in rows for k in r} - {"p50", "p95", "p99", "max", "n", "s"}
-    number = re.compile(r"^\d+(\.\d+)?$")
+    number = re.compile(r"^(\d+(?:\.\d+)?)(?:ms)?$")
     for key in sorted(keys):
-        values = [float(r[key]) for r in rows if number.match(r.get(key, ""))]
+        values = [float(m.group(1)) for r in rows if (m := number.match(r.get(key, "")))]
         if not values:
             continue
         if key.endswith("-max"):
             out[key] = max(values)
         elif key.endswith("-min"):
             out[key] = min(values)
-        elif key.endswith("-avg") or key.endswith("-ms") or key in ("age-p50", "age-p95"):
+        elif key.endswith(("-avg", "-ms", "-p50", "-p95")):
             out[key] = round(statistics.mean(values), 1)
         else:
             out[key] = int(sum(values))

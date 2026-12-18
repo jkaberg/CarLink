@@ -258,6 +258,7 @@ internal class AapControlSensor(
 
         aapTransport.send(msg)
         aapTransport.startSensor(request.type.number)
+        runCatching { com.andrerinas.openheadunit.HostIntegration.vehicleEnergy?.onSensorStarted(request.type.number) { type, bytes -> aapTransport.send(com.andrerinas.openheadunit.aap.protocol.messages.SensorEvent(type, Sensors.SensorBatch.parseFrom(bytes))) } } // CarLink: EV routing (#115)
 
         if (request.type == Sensors.SensorType.NIGHT) {
             AppLog.i("Night sensor requested. Triggering immediate update.")
@@ -340,6 +341,9 @@ internal class AapControlService(
 
     private fun serviceDiscoveryRequest(request: Control.ServiceDiscoveryRequest): Int {
         AppLog.i("Service Discovery Request: %s brand=%s", request.phoneName, request.phoneBrand) // CarLink: the phone's make and model for issue reports
+        // CarLink: the same two fields to the host (PHONE_INFO), URL-encoded so ';' and '=' in a name survive.
+        com.andrerinas.openheadunit.HostIntegration.engineEvent(context, com.andrerinas.openheadunit.HostIntegration.EngineEvent.PHONE_INFO,
+            "name=" + java.net.URLEncoder.encode(request.phoneName, "UTF-8") + ";brand=" + java.net.URLEncoder.encode(request.phoneBrand, "UTF-8"))
 
         val msg = ServiceDiscoveryResponse(context, aapTransport.isWireless)
         aapTransport.send(msg)

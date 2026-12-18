@@ -4,20 +4,21 @@ package com.carlink.core.perf
  * Every behaviour change in connection, audio or video ships behind a named experiment here until
  * field logs from real cars show it helps (docs/perf/LEDGER.md). An experiment is off by default,
  * gated by what the device can do (never by its make or model), switched per session on field
- * builds so one car compares both variants in the same conditions, and switches itself off on a
- * device where it showed the symptom it was meant to fix (the kill switch). The driver can force
- * it either way under Show advanced.
+ * builds so one car compares both variants in the same conditions, and can switch itself off on a
+ * device where it showed the symptom it was meant to fix (the kill switch; nothing reports a symptom
+ * yet). A debug-build preference can force it either way; there is no driver-facing override.
  *
  * Pure Kotlin: the store is an interface, so the whole policy runs in host tests.
  */
 enum class PerfVariant { CONTROL, TREATMENT }
 
-/** The driver's choice under Show advanced: AUTO follows the default, A/B and the kill switch. */
+/** A debug-build preference: AUTO follows the default, A/B and the kill switch. */
 enum class PerfOverride { AUTO, ON, OFF }
 
 /**
  * @param key stable name, written in logs and in the store; never rename a shipped one.
- * @param gate null when this device can run the treatment, else why not ("API 29 < 30").
+ * @param gate null when the experiment has no capability gate; else it returns null when this device
+ *   can run the treatment, or why not ("API 29 < 30"). The device facts are read only for a gated one.
  * @param killThreshold symptoms in one treatment session that switch it off on this device.
  */
 class PerfExperiment(
@@ -25,7 +26,7 @@ class PerfExperiment(
     val summary: String,
     val defaultOn: Boolean = false,
     val killThreshold: Int = 1,
-    val gate: (PerfDeviceFacts) -> String? = { null },
+    val gate: ((PerfDeviceFacts) -> String?)? = null,
 ) {
     init {
         require(KEY.matches(key)) { "experiment key must be lower-kebab-case: $key" }
@@ -100,7 +101,10 @@ class PerfExperiments(
     }
 
     /** Decides every experiment for a new session; call once per session start. */
-    fun startSession(facts: PerfDeviceFacts): PerfSession {
+    fun startSession(facts: PerfDeviceFacts): PerfSession = startSession { facts }
+
+    /** [facts] is called only when an experiment has a gate, so an ungated list never scans the codecs. */
+    fun startSession(facts: () -> PerfDeviceFacts): PerfSession {
         val number = (store.getString(SESSION_KEY)?.toLongOrNull() ?: 0L) + 1
         store.putString(SESSION_KEY, number.toString())
         val session = PerfSession(number, experiments.map { decide(it, facts, number) })
@@ -126,8 +130,8 @@ class PerfExperiments(
         }
     }
 
-    internal fun decide(experiment: PerfExperiment, facts: PerfDeviceFacts, session: Long): PerfDecision {
-        val gated = experiment.gate(facts)
+    internal fun decide(experiment: PerfExperiment, facts: () -> PerfDeviceFacts, session: Long): PerfDecision {
+        val gated = experiment.gate?.invoke(facts())
         val forced = override(experiment.key)
         fun d(on: Boolean, why: String) = PerfDecision(experiment.key, if (on) PerfVariant.TREATMENT else PerfVariant.CONTROL, why)
         return when {

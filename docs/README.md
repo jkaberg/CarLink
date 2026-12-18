@@ -23,7 +23,7 @@ The index of CarLink's documentation: what each page covers and who it is for. S
 | [RELEASING.md](RELEASING.md) | Versions, the signing key, `scripts/release.sh`, and what the in-app updater checks |
 | [VENDOR_CHANGES.md](VENDOR_CHANGES.md) | Every change made inside the vendored DiPlay and DiAuto engines, and how to audit them |
 | [LOW_END_PERFORMANCE.md](LOW_END_PERFORMANCE.md) | Measurements and rules for cheap head units: lite rendering, deferred start-up, smaller APK |
-| [perf/LEDGER.md](perf/LEDGER.md) | The performance loop: KPIs per device class, experiments (A/B, kill switch), backlog, field tests |
+| [perf/LEDGER.md](perf/LEDGER.md) | The performance loop: KPIs per device class, experiments (A/B, kill switch), backlog, field tests. `scripts/perf/analyze.py` reads its logs; it is a dev tool, not part of the app |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | How to build, test and submit a change; engine-edit rules; commit style |
 | [SECURITY.md](../SECURITY.md) | Reporting a vulnerability; the extractable CarPlay identity; update verification |
 | [dissection/DIPLAY.md](dissection/DIPLAY.md), [dissection/DIAUTO.md](dissection/DIAUTO.md) | How each engine works and fails (cited elsewhere as DP§… and DA§…) |
@@ -40,6 +40,7 @@ Each note says at the top whether it is current or superseded.
 | [HOME_V2_RATIONALE.md](../design/HOME_V2_RATIONALE.md) | current | The "Instrument" UI: Home, Settings, Diagnostics, About |
 | [RESEARCH_HOME_V2.md](../design/RESEARCH_HOME_V2.md) | current | Research behind the UI |
 | [RESEARCH_2026-10_R8_PLATFORM.md](../design/RESEARCH_2026-10_R8_PLATFORM.md) | current | R8 shrinking, platform changes, other receiver projects |
+| [RESEARCH_2026-11_BYD_CAR_DATA.md](../design/RESEARCH_2026-11_BYD_CAR_DATA.md) | current | BYD car models and what CarLink reads from the car over local ADB (#115) |
 | [RESEARCH_README.md](../design/RESEARCH_README.md) | current | Research behind this documentation and the README |
 | [logo/LOGO_RESEARCH.md](../design/logo/LOGO_RESEARCH.md) | current | Logo research, the four concepts and the chosen "Cast" mark |
 | [RESEARCH_PREMIUM_UX.md](../design/RESEARCH_PREMIUM_UX.md) | superseded (visual direction) | Earlier in-car UX research |

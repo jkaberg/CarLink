@@ -12,8 +12,8 @@ on your phone. The steps, and how to check the download, are in the
 SDK's build-tools:
 
 ```sh
-sha256sum -c CarLink-X.Y.Z.apk.sha256          # prints "CarLink-X.Y.Z.apk: OK"
-apksigner verify --print-certs CarLink-X.Y.Z.apk
+sha256sum -c CarLink-X.Y.Z-arm64-v8a.apk.sha256    # prints "CarLink-X.Y.Z-arm64-v8a.apk: OK"
+apksigner verify --print-certs CarLink-X.Y.Z-arm64-v8a.apk
 ```
 
 `apksigner` must show exactly one signer, with
@@ -107,8 +107,10 @@ public API (with CarLink's version in the user agent).
 - **Native settings.** Every screen is CarLink's own, never an engine's settings app. Settings
   shared by both engines (picture, interface size, day/night, driving side, sound routing,
   location, connection method) are one setting written into each engine before each session.
-  **Show advanced** adds every engine-only option inside its category; **Lab** (seven taps on the
-  version) holds experimental and debug options.
+  Each category ends in **Advanced**, every engine-only option with a CarPlay | Android Auto tab;
+  **Display › Resolution, frame rate and video** holds the picture settings (resolution, 60 fps,
+  HEVC, interface width). **Lab** (seven taps on the version in About) adds experimental and
+  debug options at the end of each Advanced view.
 - **A floating switcher** over CarPlay and Android Auto: a small bubble that opens a panel to
   switch to another paired phone or open CarLink's Home.
 - **Diagnostics.** Device checks with one-tap fixes, the live session, and a connection log
@@ -127,6 +129,24 @@ reaches the phone (the name the phone shows for the car stays "CarLink"). Choosi
 on the DiLink extras the engines were written for: head-up display, instrument cluster and
 steering-wheel keys. The picker shows what CarLink detected about the screen (for example "Detected:
 Generic"); until you choose, **Other / Generic** applies.
+
+## Share battery (BYD)
+
+On a BYD, **Settings › Car › Share battery with the phone** tells the phone the car's charge.
+In CarPlay, Apple Maps warns when the charge is low and offers chargers on the way (it does not show
+the battery %). Google Maps in Android Auto treats the car as electric: it shows the charge on
+arrival, suggests charging stops with charging time, and updates the plan while you drive. Google
+Maps receives the battery level and the car model's data (weight, battery size, charging speed).
+It is off by default.
+
+- Tap **Battery reading** once: the car may ask to allow CarLink; choose Allow.
+- **Car model** sets the battery size and how much energy the car uses. With **Automatic**, CarLink
+  learns the battery size from the car, and Android Auto shows the car as electric from the
+  connection after it has read a charge of 50 % or more. Cars that report only a percentage need a
+  chosen model.
+- **Charging plugs** decides which chargers the maps suggest (CCS2 and Type 2 in Europe).
+- The model's figures are estimates from published data, and the outside temperature is not read
+  yet, so in winter the predicted charge on arrival is too high.
 
 ## Steering-wheel buttons
 
