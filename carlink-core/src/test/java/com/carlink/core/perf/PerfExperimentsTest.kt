@@ -114,4 +114,12 @@ class PerfRegistryTest {
         assertEquals(keys.toSet().size, keys.size)
         assertTrue(Perf.AA_PING_FAILFAST in keys)
     }
+
+    @Test fun sessionListsTheKeysThatAreOn() {
+        val session = PerfSession(3, listOf(
+            PerfDecision("a", PerfVariant.TREATMENT, "ab"), PerfDecision("b", PerfVariant.CONTROL, "ab"),
+            PerfDecision("c", PerfVariant.TREATMENT, "forced")))
+        assertEquals(setOf("a", "c"), session.onKeys())
+        assertEquals(emptySet<String>(), PerfSession(1, emptyList()).onKeys())
+    }
 }

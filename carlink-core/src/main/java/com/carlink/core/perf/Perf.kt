@@ -16,6 +16,15 @@ object Perf {
     // Experiment keys, one const per experiment (DiAuto reads them from `HostIntegration.experiments`).
     const val AA_ACK_AFTER_DECODE = "aa-ack-after-decode"
     const val AA_PING_FAILFAST = "aa-ping-failfast"
+    const val CP_AUDIO_LATENCY = "cp-audio-latency"
+    const val CP_KEEPALIVE = "cp-keepalive"
+    /** Wireless CarPlay keeps re-dialling the iPhone for 5 minutes after a drop it did not cause. */
+    const val CP_RECONNECT_LONG = "cp-reconnect-long"
+    const val CP_SCREEN_SOCKET = "cp-screen-socket"
+    /** An iPhone that left the car's Wi-Fi is judged weak-signal or driver-left from the link evidence. */
+    const val CP_SIGNAL_AWARE_DROP = "cp-signal-aware-drop"
+    const val CP_VIDEO_FLUSH = "cp-video-flush"
+    const val CP_VIDEO_OUTPUT_THREAD = "cp-video-output-thread"
     // In key order.
 
     /** Every experiment CarLink knows (docs/perf/LEDGER.md has a row for each). */
@@ -24,6 +33,18 @@ object Perf {
             "Android Auto: ack each video frame when the decoder releases it (window 16) and show every decoded frame; a keyframe is still requested after a real drop",
             killThreshold = 3),
         PerfExperiment(AA_PING_FAILFAST, "Android Auto, wireless: end the session when the phone answers no head unit ping for 3 s (BYD's teardown)"),
+        PerfExperiment(CP_AUDIO_LATENCY,
+            "CarPlay: tell the iPhone the output's real delay (derived from the device's audio buffer) instead of 0"),
+        PerfExperiment(CP_KEEPALIVE,
+            "CarPlay: advertise the low-power UDP keepalive (keepAliveLowPower, stats as body) so the iPhone sends beacons; TCP liveness stays the backstop"),
+        PerfExperiment(CP_RECONNECT_LONG, "CarPlay: wireless CarPlay re-dials the iPhone for up to 5 min after a drop"),
+        PerfExperiment(CP_SCREEN_SOCKET,
+            "CarPlay: TCP_NODELAY, a receive buffer of at least 176 KB and IP_TOS 0x80 on the video socket; the log says what the kernel granted"),
+        PerfExperiment(CP_SIGNAL_AWARE_DROP, "CarPlay: an iPhone leaving the car's Wi-Fi: weak signal or driver left, from link evidence"),
+        PerfExperiment(CP_VIDEO_FLUSH,
+            "CarPlay: clear a video backlog by flushing the decoder instead of releasing and rebuilding it; falls back to the rebuild if the flush fails"),
+        PerfExperiment(CP_VIDEO_OUTPUT_THREAD,
+            "CarPlay: decoded frames are released on a dedicated output thread, without the vendor decoder keys of the experimental low-latency decoder"),
         // In key order.
     )
 
