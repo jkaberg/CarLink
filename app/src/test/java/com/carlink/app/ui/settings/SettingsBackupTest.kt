@@ -41,6 +41,7 @@ class SettingsBackupTest {
         audioDelay = AudioDelay.HIGH, mediaLevelDb = -6, navigationLevelDb = 9, callLevelDb = 3, micGainDb = 6, resumeMusic = true,
         callAudioAsMedia = true, customSizePercent = 140, shareCarData = true, safePicture = SafePicture.SOFTWARE, voiceProcessing = true,
         audioFocus = AudioFocusMode.PHONE, wifiDirectBand = WifiDirectBand.GHZ_2_4, soundOnPhone = true,
+        pauseHomeWifi = true,
     )
 
     private fun setUp() {

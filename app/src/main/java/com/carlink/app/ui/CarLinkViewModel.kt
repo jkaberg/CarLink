@@ -557,12 +557,29 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
                 com.carlink.core.connection.CarPlaySettingsPolicy.applyBattery(app, next.shareBattery, next.chargingPlugs)
             }
         }
+        if (_vehicle.value.profile == com.carlink.core.settings.VehicleProfile.BYD_DILINK && connectedEngine()?.let { next.needsReconnect(before, it) } == true) {
+            // A moment later, so several changes in a row make one reconnect.
+            reconnectHandler.removeCallbacks(reconnectForCarData)
+            reconnectHandler.postDelayed(reconnectForCarData, RECONNECT_DELAY_MILLIS)
+        }
         // Read at each navigation prompt, so it applies to a running CarPlay session at once (#83).
         com.shilapi.xcertplay.media.HostAudio.duckMediaForPrompts = next.duckMusicForDirections
         // Engines read their settings at the start of each session (SessionManager writes them).
         refreshNetwork()
         session.onSettingsChanged()
     }
+
+    private val reconnectHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val reconnectForCarData = Runnable {
+        if (connectedEngine() == null) return@Runnable // the next connection takes the change anyway
+        android.widget.Toast.makeText(app, app.getString(com.carlink.app.R.string.carlink_settings_reconnecting), android.widget.Toast.LENGTH_LONG).show()
+        session.retry()
+    }
+
+    /** The engine whose phone is connected now, or null. */
+    private fun connectedEngine(): com.carlink.core.core.Engine? =
+        (session.state.value as? com.carlink.core.connection.SessionState.Active)
+            ?.takeIf { it.phase == com.carlink.core.connection.SessionState.Phase.Connected }?.request?.engine
 
     /** Share battery's check: may show the car's ADB approval dialog, then reads the battery once. */
     fun checkCarBattery(done: (com.shilapi.xcertplay.hud.BydAdbAccess.Status?) -> Unit) {
@@ -727,6 +744,22 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /**
+     * "Leave the car's Wi-Fi while connected" (HomeWifiPause) works through the car's own ADB, so
+     * turning it on may show the car's approval dialog; without approval it goes off again.
+     */
+    fun setPauseHomeWifi(on: Boolean) {
+        updateSettings { it.copy(pauseHomeWifi = on) }
+        if (!on) return
+        Thread({
+            val state = runCatching { com.shilapi.xcertplay.hud.BydAdbAccess.checkState(app, mayAsk = true) }.getOrNull()
+            if (state != com.shilapi.xcertplay.hud.BydAdbAccess.State.READY) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                updateSettings { it.copy(pauseHomeWifi = false) }
+                android.widget.Toast.makeText(app, app.getString(com.carlink.app.R.string.carlink_settings_pause_home_wifi_no_adb), android.widget.Toast.LENGTH_LONG).show()
+            }
+        }, "carlink-home-wifi-check").start()
+    }
+
     /** Root mode: turning it on asks the root manager once and grants everything setup asks for. */
     fun setRootMode(on: Boolean) {
         preferences.rootMode = on
@@ -831,6 +864,9 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private companion object {
+        /** Settings changed in a row make one reconnect. */
+        private const val RECONNECT_DELAY_MILLIS = 2_000L
+
         const val ANDROID_AUTO_PACKAGE = "com.google.android.projection.gearhead"
     }
 }

@@ -181,6 +181,7 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
             override fun setBluetoothChoice(choice: com.carlink.core.settings.BluetoothChoice) = vm.setBluetoothChoice(choice)
             override fun setRootMode(on: Boolean) = vm.setRootMode(on)
             override fun setAutoCarHotspot(on: Boolean) = vm.setAutoCarHotspot(on)
+            override fun setPauseHomeWifi(on: Boolean) = vm.setPauseHomeWifi(on)
             override fun setAndroidAutoOnScreen(on: Boolean) = vm.setAndroidAutoOnScreen(on)
             override fun resetLearned() {
                 com.carlink.core.learn.Learned.resetAll(context) // main thread: the connection history lives there

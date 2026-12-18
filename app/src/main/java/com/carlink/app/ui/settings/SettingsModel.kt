@@ -92,6 +92,8 @@ interface SettingsActions {
     fun setRootMode(on: Boolean) {}
     /** "Switch the car hotspot on" (CarLinkPreferences.autoCarHotspot). */
     fun setAutoCarHotspot(on: Boolean) {}
+    /** "Leave the car's Wi-Fi while connected" (UnifiedSettings.pauseHomeWifi); turning it on may show the car's ADB dialog. */
+    fun setPauseHomeWifi(on: Boolean) {}
     /** "Android Auto on this screen (experimental)" (CarLinkPreferences.androidAutoOnScreen). */
     fun setAndroidAutoOnScreen(on: Boolean) {}
     /** Android's "Display over other apps" screen for CarLink. */

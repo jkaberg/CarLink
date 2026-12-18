@@ -269,6 +269,9 @@ object Connection {
             profiles = ConnectionProfiles.sharedPreferences(app),
             startPerfSession = { Perf.experiments?.startSession { Perf.facts(app) } },
         )
+        HomeWifiPause.install(app, manager) {
+            unified.load().let { it.wifiDirectBand != com.carlink.core.settings.WifiDirectBand.GHZ_2_4 && it.pausesHomeWifi(vehicleProfile(app)) }
+        }
         // A stereo sleeping at ignition off ends a CarPlay re-dial (cp-reconnect-long); runtime-only broadcast.
         runCatching {
             androidx.core.content.ContextCompat.registerReceiver(app, object : android.content.BroadcastReceiver() {

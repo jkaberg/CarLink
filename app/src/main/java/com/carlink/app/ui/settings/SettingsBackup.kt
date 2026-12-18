@@ -75,6 +75,7 @@ object SettingsBackup {
         Field(UNIFIED, "voice_processing", Type.BOOL),
         Field(UNIFIED, "audio_focus", Type.STRING, names<AudioFocusMode>()),
         Field(UNIFIED, "wifi_direct_band", Type.STRING, names<WifiDirectBand>()),
+        Field(UNIFIED, "pause_home_wifi", Type.BOOL),
         Field(UNIFIED, "sound_on_phone", Type.BOOL),
         // What the unified settings held that earlier backups left out.
         Field(UNIFIED, "audio_delay", Type.STRING, names<AudioDelay>()),

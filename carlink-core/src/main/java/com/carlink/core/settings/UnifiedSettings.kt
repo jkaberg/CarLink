@@ -72,11 +72,24 @@ data class UnifiedSettings(
     val audioFocus: AudioFocusMode = AudioFocusMode.AUTOMATIC,
     /** Wi-Fi Direct's radio band for both engines ([WifiDirectBand]). */
     val wifiDirectBand: WifiDirectBand = WifiDirectBand.AUTOMATIC,
+    /** Leave the car's 2.4 GHz Wi-Fi while a phone is connected (HomeWifiPause): the driver's choice, null = on for a BYD only. */
+    val pauseHomeWifi: Boolean? = null,
     /** Android Auto sound stays on the phone (DiAuto's media sink off); the third value of the Sound row. */
     val soundOnPhone: Boolean = false,
 ) {
     /** The car's battery is shared: the driver's choice, else on for a DiLink whose ADB is approved. */
     val shareBattery: Boolean get() = shareCarData ?: CarDataSharing.defaultOn
+
+    /**
+     * Whether [engine]'s running session must start again for what changed since [before]: a phone is told
+     * about the car's battery only when it connects. The car model is Android Auto's alone.
+     */
+    fun needsReconnect(before: UnifiedSettings, engine: com.carlink.core.core.Engine): Boolean =
+        shareBattery != before.shareBattery || (shareBattery && (chargingPlugs != before.chargingPlugs ||
+            (engine == com.carlink.core.core.Engine.ANDROID_AUTO && evModel != before.evModel)))
+
+    /** [pauseHomeWifi] in effect on a car with [profile]. */
+    fun pausesHomeWifi(profile: VehicleProfile): Boolean = pauseHomeWifi ?: (profile == VehicleProfile.BYD_DILINK)
 
     /** The car's wheel speed and gear are shared (the same switch as [shareBattery]). */
     val shareMotion: Boolean get() = shareBattery
@@ -165,6 +178,7 @@ class UnifiedSettingsStore(context: Context) {
         voiceProcessing = prefs.getBoolean("voice_processing", false),
         audioFocus = enumOr(prefs.getString("audio_focus", null), AudioFocusMode.AUTOMATIC),
         wifiDirectBand = enumOr(prefs.getString("wifi_direct_band", null), WifiDirectBand.AUTOMATIC),
+        pauseHomeWifi = if (prefs.contains("pause_home_wifi")) prefs.getBoolean("pause_home_wifi", false) else null,
         soundOnPhone = prefs.getBoolean("sound_on_phone", false),
     )
     }
@@ -212,6 +226,7 @@ class UnifiedSettingsStore(context: Context) {
             .putBoolean("voice_processing", settings.voiceProcessing)
             .putString("audio_focus", settings.audioFocus.name)
             .putString("wifi_direct_band", settings.wifiDirectBand.name)
+            .apply { settings.pauseHomeWifi?.let { putBoolean("pause_home_wifi", it) } ?: remove("pause_home_wifi") }
             .putBoolean("sound_on_phone", settings.soundOnPhone)
             .apply()
     }

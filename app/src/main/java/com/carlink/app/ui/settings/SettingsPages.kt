@@ -447,6 +447,11 @@ internal fun LazyListScope.advancedPage(category: SettingsCategory, engine: Engi
                         u.wifiDirectBand, { band -> actions.update { it.copy(wifiDirectBand = band) } },
                         description = stringResource(R.string.carlink_settings_wifi_direct_band_detail))
                 }
+                if (com.carlink.core.connection.HomeWifiPause.supported()) add {
+                    SwitchRow(stringResource(R.string.carlink_settings_pause_home_wifi),
+                        u.pausesHomeWifi(ui.carBrand?.profile ?: com.carlink.core.settings.VehicleProfile.GENERIC), actions::setPauseHomeWifi,
+                        description = stringResource(R.string.carlink_settings_pause_home_wifi_detail))
+                }
                 if (hotspotShown) add {
                     SwitchRow(stringResource(R.string.carlink_settings_auto_hotspot), c.autoCarHotspot, actions::setAutoCarHotspot,
                         description = stringResource(R.string.carlink_settings_auto_hotspot_detail))

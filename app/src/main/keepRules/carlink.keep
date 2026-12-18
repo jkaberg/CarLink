@@ -45,3 +45,8 @@
     public static int v(...);
     public static int d(...);
 }
+
+# Started by class name from the head unit's adb shell (app_process), never called in-app.
+-keep class com.carlink.core.connection.HomeWifiPauseTool {
+    public static void main(java.lang.String[]);
+}

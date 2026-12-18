@@ -5,6 +5,9 @@ CarLink's releases, newest first. Versions follow `major.minor.patch`; each one 
 is what the in-app update popup shows.
 
 ## [Unreleased]
+- Wireless CarPlay and Android Auto no longer stutter and drop because the car is on a 2.4 GHz Wi-Fi network: the car has one radio for that network and the phone, so CarLink now leaves the network while a phone is connected and joins it again about 30 seconds after the phone has gone. On by default on a BYD with Android 10 whose ADB is approved; Settings › Connection › Show advanced › Leave the car’s Wi-Fi while connected. A 5 GHz network is left alone.
+- Google Maps in Android Auto now plans with the car’s charge on older BYDs too (DiLink 3 Tang): with Car model on Automatic, CarLink never learned the battery size there, so Maps was not told the car is electric. It works from the connection after CarLink has read a charge of 50 % or more; choosing your model under Settings › Car works at once.
+- Changing the car model, Share battery or the charging plugs while a phone is connected now reconnects it by itself: the phone is only told about the car’s battery when it connects, so the change used to do nothing until then.
 
 ## [1.1.1] - 2026-12-18
 - Diagnostics now tell whether the 1.1.0 changes help: every build, release included, records the UI, stall, CPU and network probes, CarPlay's and Android Auto's frame traces and the wireless link ping, and writes one `PERF session` line when a connection ends (how long, why it ended, time to the first picture, frames per second, frames lost, audio dropouts, ping times, picture step). The traces run off the main thread, and their lines have files of their own so a long drive is not cut off in the shared log. docs/perf/EVALUATE.md says what each line means.
