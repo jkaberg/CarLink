@@ -184,7 +184,8 @@ object AaSessionSettings {
             // Behaviours that were switches and are experiments now (docs/perf/LEDGER.md): written from this
             // session's decision, so no old switch value lingers. Quick reconnect needs a wireless session.
             put(QuickReconnectPolicy.HOST_KEY, transport == Transport.WIRELESS && perf?.isOn(Perf.AA_QUICK_RECONNECT) == true)
-            put("debug-video-low-latency", perf?.isOn(Perf.AA_LOW_LATENCY_DECODER) == true)
+            // On a BYD always: its Qualcomm decoder may hold each frame until a later one is queued.
+            put("debug-video-low-latency", profile == VehicleProfile.BYD_DILINK || perf?.isOn(Perf.AA_LOW_LATENCY_DECODER) == true)
             // The old "AAC audio" Lab switch; the aa-aac-media-audio experiment decides alone now.
             put("use-aac-audio", false)
             // Voice processing: the microphone effects of Android Auto's own mic (one switch with CarPlay's call filters).
