@@ -167,6 +167,9 @@
     <string name="carlink_settings_resume_music_detail">If music was playing when the phone disconnected, press play once it is back</string>
     <string name="carlink_settings_aa_back">Back button goes back in Android Auto</string>
     <string name="carlink_settings_aa_back_detail">Off: Back opens the menu to leave Android Auto. Either way, swipe in from the left edge with two fingers for that menu.</string>
+    <string name="carlink_settings_navi_volume">Directions on the car\'s navigation volume</string>
+    <string name="carlink_settings_navi_volume_detail">Spoken directions get their own volume, apart from the music. From the next connection.</string>
+    <string name="carlink_notice_navi_volume_zero">The car\'s navigation volume is 0, so directions are silent. Turn it up in the car\'s sound settings.</string>
     <string name="carlink_settings_duck_directions">Lower music during directions</string>
     <string name="carlink_settings_duck_directions_detail">CarPlay turns its music down while a navigation prompt speaks</string>
     <string name="carlink_settings_group_microphone">Microphone</string>

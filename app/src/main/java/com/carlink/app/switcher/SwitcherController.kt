@@ -137,6 +137,7 @@ object SwitcherController {
             ProjectionVisibility.front.collect { state ->
                 front = state
                 CarCallScreen.onFront(application, state.projections.isNotEmpty())
+                if (state.projections.isNotEmpty()) NaviVolumeNotice.onProjection(application)
                 // Any CarLink or projection activity means a session can exist; only then is the
                 // session layer touched (creating it early would change its start-up behaviour).
                 if (state.projections.isNotEmpty() || state.carLinkScreenInFront) observeSession()

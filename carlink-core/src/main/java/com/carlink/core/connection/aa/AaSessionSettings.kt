@@ -119,6 +119,8 @@ object AaSessionSettings {
             // over Bluetooth the music stayed on the phone whenever its A2DP link was not up. There
             // the driver's Sound setting decides, CarLink by default.
             put("music-via-bluetooth", musicViaBluetooth(settings, profile, bydHeadUnit, bydDiLink5))
+            // Directions on the car's navigation slider (DiAuto's CarVolumeGroups knows BYD's streams); music stays on Media.
+            put("car-volume-groups", settings.usesNaviVolume(profile))
             // BYD's HUD/cluster outputs only on a BYD (DA§12.2).
             put("byd-navigation-enabled", profile == VehicleProfile.BYD_DILINK && settings.bydDirections)
             // DiAuto 0.3.12's BYD dashboard map (a second video stream announced to the phone and a

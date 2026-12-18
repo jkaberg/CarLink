@@ -125,6 +125,9 @@ public API (with CarLink's version in the user agent).
 - **Calls on a BYD.** While CarPlay or Android Auto is on screen, the car's own call screen stays
   away and you answer and hang up on the phone's screen. **Settings › Car › Answer calls in CarPlay
   or Android Auto**.
+- **Directions on the navigation volume (BYD).** Spoken directions follow the car's own navigation
+  volume, not the music's. If you hear none, turn that volume up in the car's sound settings.
+  **Settings › Sound › Directions on the car's navigation volume**.
 - **Screen dimmer.** **Settings › Display › Screen dimmer**, while a phone is connected.
 - **Diagnostics.** Device checks with one-tap fixes, the live session, and a connection log
   that merges CarPlay, Android Auto and CarLink's own decisions (addresses hidden), shareable.

@@ -79,6 +79,7 @@ object SettingsBackup {
         Field(UNIFIED, "keep_bottom_bar", Type.BOOL),
         Field(UNIFIED, "dashboard_cards", Type.BOOL),
         Field(UNIFIED, "hide_car_call_screen", Type.BOOL),
+        Field(UNIFIED, "directions_navi_volume", Type.BOOL),
         Field(UNIFIED, "sound_on_phone", Type.BOOL),
         // What the unified settings held that earlier backups left out.
         Field(UNIFIED, "audio_delay", Type.STRING, names<AudioDelay>()),

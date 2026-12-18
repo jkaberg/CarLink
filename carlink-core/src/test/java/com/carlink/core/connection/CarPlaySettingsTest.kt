@@ -53,6 +53,14 @@ class CarPlaySettingsTest {
         assertEquals(false, map().carMusicLinkDrop)
     }
 
+    @Test fun directionsLeaveTheNavigationSliderOnlyWhenTheDriverSaysSo() {
+        fun streams(on: Boolean?, profile: VehicleProfile) =
+            CarPlaySettingsPolicy.map(UnifiedSettings(directionsOnNaviVolume = on), null, profile, true).legacyStreamTypes
+        assertEquals(emptyMap<String, Int>(), streams(null, VehicleProfile.BYD_DILINK))
+        assertEquals(mapOf("NAVIGATION" to 3), streams(false, VehicleProfile.BYD_DILINK))
+        assertEquals(emptyMap<String, Int>(), streams(false, VehicleProfile.GENERIC))
+    }
+
     @Test fun pathsMapToDiPlayBackends() {
         assertEquals(WirelessHotspotMode.EXISTING_WIFI, map(path = WirelessPath.SAME_WIFI).wirelessMode)
         assertEquals(WirelessHotspotMode.MANUAL, map(path = WirelessPath.CAR_HOTSPOT).wirelessMode)

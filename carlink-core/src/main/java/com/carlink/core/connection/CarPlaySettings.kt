@@ -299,7 +299,10 @@ object CarPlaySettingsPolicy {
             resumeMusic = settings.resumeMusic,
             duckMusicForDirections = settings.duckMusicForDirections,
             sameWifiWired = settings.sameWifiWired,
-            legacyStreamTypes = audioStreams,
+            // DiPlay labels directions as navigation, which a BYD puts on its own slider; off sends them with the music.
+            legacyStreamTypes = if (byd && !settings.usesNaviVolume(profile)) {
+                audioStreams + ("NAVIGATION" to android.media.AudioManager.STREAM_MUSIC)
+            } else audioStreams,
         )
     }
 

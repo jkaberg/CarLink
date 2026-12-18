@@ -278,6 +278,11 @@ private fun LazyListScope.soundPage(ui: SettingsUi, actions: SettingsActions, op
             SwitchRow(stringResource(R.string.carlink_settings_duck_directions), u.duckMusicForDirections,
                 { on -> actions.update { it.copy(duckMusicForDirections = on) } },
                 description = stringResource(R.string.carlink_settings_duck_directions_detail))
+            if (ui.isByd) {
+                GroupDivider()
+                SwitchRow(stringResource(R.string.carlink_settings_navi_volume), u.usesNaviVolume(com.carlink.core.settings.VehicleProfile.BYD_DILINK),
+                    { on -> actions.update { it.copy(directionsOnNaviVolume = on) } }, description = stringResource(R.string.carlink_settings_navi_volume_detail))
+            }
         }
     }
     item("levels") {
