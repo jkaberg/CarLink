@@ -33,6 +33,10 @@
 -keep class com.shilapi.xcertplay.network.CarHotspotStartMain {
     public static void main(java.lang.String[]);
 }
+# CarLink: the car reader that stays (BydAutoReader), same app_process pattern.
+-keep class com.shilapi.xcertplay.hud.BydAutoReaderTool {
+    public static void main(java.lang.String[]);
+}
 # CarLink (0.2.21+): the car music rhythm helper, same app_process pattern.
 -keep class com.shilapi.xcertplay.hud.BydCarMusicRhythmTool {
     public static void main(java.lang.String[]);

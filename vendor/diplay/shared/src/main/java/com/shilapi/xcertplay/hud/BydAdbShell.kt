@@ -10,7 +10,7 @@ import com.shilapi.xcertplay.adb.LocalAdb
  * A lazily opened adb shell on the head unit for background reads. It never asks for approval, so
  * the car's dialog cannot appear while driving; a refused or missing adbd is retried every 30 s.
  */
-internal class BydAdbShell(private val tag: String) {
+internal class BydAdbShell(private val tag: String, private val reader: BydAutoReader? = BydAutoReader.shared) { // CarLink: reader
     private var adb: LocalAdb? = null
     private var retryAtMillis = 0L
     private var unavailableLogged = false
@@ -27,6 +27,8 @@ internal class BydAdbShell(private val tag: String) {
     fun run(context: Context, command: String, readTimeoutMillis: Int?): String? {
         val now = SystemClock.elapsedRealtime()
         if (now < retryAtMillis) return null
+        // CarLink: once this shell has had access, plain car reads go through the helper that stays.
+        if (lastAccess == LocalAdb.Access.READY) reader?.read(context, command)?.let { return it }
         val client = adb ?: LocalAdb(AdbKeys.load(context)).also { adb = it }
         val access = client.connect(mayAsk = false)
         lastAccess = access
