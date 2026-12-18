@@ -327,6 +327,7 @@ object Connection {
                     carName = CarLinkCore.config.accessoryName, panelDensityDpi = app.resources.displayMetrics.densityDpi, wifi = wifi,
                     picture = picture, moduleRoute = moduleRoute,
                     bydHeadUnit = VehicleProfile.detect(app) == VehicleProfile.BYD_DILINK,
+                    bydDiLink5 = android.os.Build.MODEL == "DiLink5.1",
                     stereoLights = HeadUnitSignals.lightsNight(app) != null, audioStreams = QzdHeadUnit.audioStreams(app),
                     perf = perf)
                 values.problem?.let { Log.w(TAG, "Android Auto settings: $it") }

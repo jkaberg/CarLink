@@ -5,6 +5,7 @@ CarLink's releases, newest first. Versions follow `major.minor.patch`; each one 
 is what the in-app update popup shows.
 
 ## [Unreleased]
+- Android Auto on a BYD DiLink 3 head unit now plays music through CarLink, as BYD's own Android Auto does, instead of over the car's Bluetooth. Over Bluetooth the music stayed on the phone whenever the phone's Bluetooth music link to the car was not up. While Android Auto runs there, CarLink also disconnects the phone's Bluetooth music link to the car (calls stay on Bluetooth) and connects it again afterwards, as BYD's own Android Auto and CarPlay do, so the car's radio or Bluetooth music no longer plays alongside. To keep the old way, pick Bluetooth under Settings › Sound. DiLink 5.1 head units still send music over the car's Bluetooth.
 - The floating CarLink button now goes all the way to the left or right edge where you drop it. It used to stop well short of the driver's side to keep clear of CarPlay's dock, so a button you had parked next to the dock may now sit at the very edge; drag it back if it covers an icon (#130, reported by gongloo).
 - The floating panel's Dimmer levels (Off · 1 · 2 · 3) no longer spill out of their buttons on stereos with a larger font size (#130).
 - Settings opened from CarPlay's or Android Auto's CarLink tile: Back now goes to CarLink's Home (to disconnect or switch phones) instead of straight back to the picture. "Return to CarPlay" on Settings and on Home still goes back in one tap (#130).

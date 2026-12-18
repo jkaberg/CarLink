@@ -22,8 +22,10 @@ class AaSessionSettingsTest {
 
     private fun values(settings: UnifiedSettings = base, transport: Transport = Transport.WIRELESS,
                        path: WirelessPath? = WirelessPath.WIFI_DIRECT, profile: VehicleProfile = VehicleProfile.GENERIC,
-                       wifi: WifiEnvironment? = null, bydHeadUnit: Boolean = profile == VehicleProfile.BYD_DILINK) =
-        AaSessionSettings.values(settings, transport, path, profile, "My Car", 320, wifi, bydHeadUnit = bydHeadUnit)
+                       wifi: WifiEnvironment? = null, bydHeadUnit: Boolean = profile == VehicleProfile.BYD_DILINK,
+                       bydDiLink5: Boolean = false) =
+        AaSessionSettings.values(settings, transport, path, profile, "My Car", 320, wifi, bydHeadUnit = bydHeadUnit,
+            bydDiLink5 = bydDiLink5)
 
     @Test fun everySessionWritesTheHostOwnedKeys() {
         for (path in listOf(WirelessPath.WIFI_DIRECT, WirelessPath.CAR_HOTSPOT)) {
@@ -126,7 +128,7 @@ class AaSessionSettingsTest {
         assertEquals(true, values(settings = base.copy(soundThroughCarBluetooth = true)).values["music-via-bluetooth"])
 
         val byd = values(settings = base.copy(bydDirections = true), profile = VehicleProfile.BYD_DILINK).values
-        assertEquals(true, byd["music-via-bluetooth"])
+        assertEquals(false, byd["music-via-bluetooth"])
         assertEquals(true, byd["byd-navigation-enabled"])
         assertEquals(false, values(settings = base.copy(bydDirections = false), profile = VehicleProfile.BYD_DILINK).values["byd-navigation-enabled"])
     }
@@ -242,11 +244,30 @@ class AaSessionSettingsTest {
         assertEquals(InterfaceSize.entries.filter { it != InterfaceSize.CUSTOM }, AaSessionSettings.sizesThatGrow(sideways))
     }
 
-    /** A phone or tablet set to BYD keeps Android Auto's music; a real DiLink sends it over the car's Bluetooth. */
-    @Test fun bydBluetoothMusicOnlyOnARealDiLink() {
-        val tablet = values(profile = VehicleProfile.BYD_DILINK, bydHeadUnit = false).values
+    /**
+     * A phone or tablet set to BYD keeps Android Auto's music, and so does a DiLink 3 head unit (as BYD's own
+     * receiver does) unless the driver picks Bluetooth; only a DiLink 5.1 head unit sends it over the car's Bluetooth.
+     */
+    /** The phone's A2DP link to a BYD head unit is dropped exactly when Android Auto's music plays on the head unit. */
+    @Test fun bydCarMusicLinkDropsOnlyWhenMusicPlaysOnTheHeadUnit() {
+        val byd = VehicleProfile.BYD_DILINK
+        assertEquals(true, AaSessionSettings.dropsCarMusicLink(base, byd, bydHeadUnit = true, bydDiLink5 = false))
+        assertEquals(false, AaSessionSettings.dropsCarMusicLink(base.copy(soundThroughCarBluetooth = true), byd,
+            bydHeadUnit = true, bydDiLink5 = false))
+        assertEquals(false, AaSessionSettings.dropsCarMusicLink(base, byd, bydHeadUnit = true, bydDiLink5 = true))
+        assertEquals(false, AaSessionSettings.dropsCarMusicLink(base, byd, bydHeadUnit = false, bydDiLink5 = false))
+        assertEquals(false, AaSessionSettings.dropsCarMusicLink(base, VehicleProfile.GENERIC, bydHeadUnit = false, bydDiLink5 = false))
+    }
+
+    @Test fun bydBluetoothMusicOnlyOnADiLink5() {
+        val tablet = values(profile = VehicleProfile.BYD_DILINK, bydHeadUnit = false, bydDiLink5 = true).values
         assertEquals(false, tablet["music-via-bluetooth"])
-        val dilink = values(profile = VehicleProfile.BYD_DILINK, bydHeadUnit = true).values
-        assertEquals(true, dilink["music-via-bluetooth"])
+        val dilink3 = values(profile = VehicleProfile.BYD_DILINK, bydHeadUnit = true).values
+        assertEquals(false, dilink3["music-via-bluetooth"])
+        val dilink3Bluetooth = values(settings = base.copy(soundThroughCarBluetooth = true),
+            profile = VehicleProfile.BYD_DILINK, bydHeadUnit = true).values
+        assertEquals(true, dilink3Bluetooth["music-via-bluetooth"])
+        val dilink5 = values(profile = VehicleProfile.BYD_DILINK, bydHeadUnit = true, bydDiLink5 = true).values
+        assertEquals(true, dilink5["music-via-bluetooth"])
     }
 }

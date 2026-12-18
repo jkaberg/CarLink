@@ -49,13 +49,16 @@ class AndroidAutoAdapter internal constructor(
     private val ev: com.carlink.core.connection.aa.EvBatteryFeed? = null,
     /** Whether the screen is on; a start while it is off waits for the screen, not the phone ([AaSessionTracker.onScreen]). */
     private val screenOn: () -> Boolean = { true },
+    /** Drops the phone's Bluetooth music link to a BYD head unit for the session; null: never (tests). */
+    private val carMusicLink: com.carlink.core.connection.aa.AaCarMusicLink? = null,
 ) : EngineAdapter {
 
     /** [vehicleProfile] gates BYD-only engine behaviour per session (DA§12). */
     constructor(context: Context, vehicleProfile: () -> VehicleProfile = { VehicleProfile.GENERIC }) :
         this(context, vehicleProfile, null, null, SystemClock::elapsedRealtime, AaSessionTracker.Limits(), STOP_TIMEOUT_MILLIS,
             ev = com.carlink.core.connection.aa.EvBatteryFeed(context, { com.carlink.core.settings.UnifiedSettingsStore(context).load() }, vehicleProfile),
-            screenOn = { context.applicationContext.getSystemService(android.os.PowerManager::class.java)?.isInteractive != false })
+            screenOn = { context.applicationContext.getSystemService(android.os.PowerManager::class.java)?.isInteractive != false },
+            carMusicLink = com.carlink.core.connection.aa.AaCarMusicLink(context.applicationContext, vehicleProfile))
 
     override val engine = Engine.ANDROID_AUTO
 
@@ -256,6 +259,10 @@ class AndroidAutoAdapter internal constructor(
             }
         }
         ev?.start { extras -> send(AaProtocol.COMMAND_BATTERY, extras) }
+        if (!plan.selfMode) {
+            runCatching { carMusicLink?.start(plan.phoneAddress) { session === s && stopToken == null } }
+                .onFailure { Log.w(TAG, "car music link: $it") }
+        }
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, TICK_MILLIS)
     }
@@ -295,6 +302,7 @@ class AndroidAutoAdapter internal constructor(
         Log.i(TAG, "stop requested${if (graceMillis > 0) " (keeping Wi-Fi Direct group for ${graceMillis / 1000} s after Disconnect)"
             else if (keep) " (keeping Wi-Fi Direct for the restart)" else ""}")
         ev?.stop() // before the stop: a later battery broadcast would start ":aa" again
+        runCatching { carMusicLink?.stop() }.onFailure { Log.w(TAG, "car music link: $it") }
         send(AaProtocol.COMMAND_STOP) {
             putExtra(AaProtocol.EXTRA_TOKEN, token)
             putExtra(AaProtocol.EXTRA_KEEP_GROUP, keep)

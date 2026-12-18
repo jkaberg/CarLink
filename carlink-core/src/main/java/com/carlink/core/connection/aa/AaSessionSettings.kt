@@ -43,8 +43,22 @@ object AaSessionSettings {
      * @param wifi the car's Wi-Fi right now; Same Wi-Fi needs its client interface and the router's BSSID.
      * @param moduleRoute the stereo's Bluetooth module route the driver opted into (DeviceEnvironment.moduleRoute).
      * @param bydHeadUnit this screen is a BYD DiLink head unit ([VehicleProfile.detect]), not just set to the BYD brand.
+     * @param bydDiLink5 that head unit is a DiLink 5.1 (`Build.MODEL`), where DiAuto sends music over the car's Bluetooth.
      * @param stereoLights an FYT/Joying stereo reports its headlights ([com.carlink.core.connection.HeadUnitSignals]).
      */
+    /** Android Auto's music goes over the car's Bluetooth (no media sink); see the `music-via-bluetooth` key. */
+    fun musicViaBluetooth(settings: UnifiedSettings, profile: VehicleProfile, bydHeadUnit: Boolean, bydDiLink5: Boolean) =
+        settings.soundThroughCarBluetooth || (profile == VehicleProfile.BYD_DILINK && bydHeadUnit && bydDiLink5)
+
+    /**
+     * Drop the phone's Bluetooth music link (A2DP) to a BYD head unit for the Android Auto session, as BYD's own
+     * receiver does before each audio-focus request: Android Auto's music plays on the head unit then, and a live
+     * A2DP link would keep DiAuto from taking audio focus (PlaybackFocusPolicy), so the car's radio or Bluetooth
+     * music could play alongside. Never while the music itself goes over Bluetooth.
+     */
+    fun dropsCarMusicLink(settings: UnifiedSettings, profile: VehicleProfile, bydHeadUnit: Boolean, bydDiLink5: Boolean) =
+        profile == VehicleProfile.BYD_DILINK && bydHeadUnit && !musicViaBluetooth(settings, profile, bydHeadUnit, bydDiLink5)
+
     fun values(
         settings: UnifiedSettings,
         transport: Transport,
@@ -56,6 +70,7 @@ object AaSessionSettings {
         picture: PictureChoice = PicturePolicy.ENGINE_DEFAULTS,
         moduleRoute: ExternalBtTransportPolicy.Route? = null,
         bydHeadUnit: Boolean = profile == VehicleProfile.BYD_DILINK,
+        bydDiLink5: Boolean = false,
         stereoLights: Boolean = false,
         audioStreams: Map<String, Int> = emptyMap(),
         perf: com.carlink.core.perf.PerfSession? = null,
@@ -85,10 +100,12 @@ object AaSessionSettings {
             put("wifi-direct-stable-identity", true)
             put("vehicle-display-name", carName)
             // A tablet or generic head unit is no A2DP sink: true omits Android Auto's media sink
-            // and leaves no music at all (DA§4.5 item 4). DiLink's own default is true (DA§12 #9).
-            // Only on a real DiLink head unit ([bydHeadUnit], VehicleProfile.detect): a phone or tablet whose
-            // car brand is set to BYD kept its music on the phone (tablet, 2026-11-18).
-            put("music-via-bluetooth", (profile == VehicleProfile.BYD_DILINK && bydHeadUnit) || settings.soundThroughCarBluetooth)
+            // and leaves no music at all (DA§4.5 item 4). Forced only on a real DiLink 5.1 head unit,
+            // DiAuto's own default there (DA§12 #9). BYD's own receiver on DiLink 3 keeps the media
+            // sink and plays music on the head unit (it never sends Android Auto music over A2DP);
+            // over Bluetooth the music stayed on the phone whenever its A2DP link was not up. There
+            // the driver's Sound setting decides, CarLink by default.
+            put("music-via-bluetooth", musicViaBluetooth(settings, profile, bydHeadUnit, bydDiLink5))
             // BYD's HUD/cluster outputs only on a BYD (DA§12.2).
             put("byd-navigation-enabled", profile == VehicleProfile.BYD_DILINK && settings.bydDirections)
             // DiAuto 0.3.12's BYD dashboard map (a second video stream announced to the phone and a
