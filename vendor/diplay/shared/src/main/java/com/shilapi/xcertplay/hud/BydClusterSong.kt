@@ -477,21 +477,25 @@ object BydClusterSongTool {
     @JvmStatic
     fun main(args: Array<String>) {
         try {
-            write(args)
-        } catch (error: Throwable) {
-            println("write=ERR ${describe(error)}")
+            handle(args)
         } finally {
             // ActivityThread leaves threads behind; without this the shell command would not return.
             System.exit(0)
         }
     }
 
+    /** CarLink: one write without ending the process, also for [BydAutoReaderTool]. */
+    internal fun handle(args: Array<String>) {
+        try {
+            write(args)
+        } catch (error: Throwable) {
+            println("write=ERR ${describe(error)}")
+        }
+    }
+
     @SuppressLint("PrivateApi")
     private fun write(args: Array<String>) {
-        runCatching { android.os.Looper.prepareMainLooper() }
-        val thread = Class.forName("android.app.ActivityThread")
-        val main = thread.getMethod("systemMain").invoke(null)
-        val context = thread.getMethod("getSystemContext").invoke(main)
+        val context = BydAutoReaderTool.systemContext // CarLink: once per process
         val deviceClass = Class.forName("android.hardware.bydauto.instrument.BYDAutoInstrumentDevice")
         // getInstance checks BYDAUTO_INSTRUMENT_COMMON on the caller's side only; autoservice itself
         // accepts the shell user, so build the device the way getInstance does.

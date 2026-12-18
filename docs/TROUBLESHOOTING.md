@@ -183,6 +183,11 @@ goes off, so nothing of CarLink is left to wake. The reliable fix is to make Car
 home screen: press Home, choose CarLink and **Always** (or set it under Android's **Settings ›
 Apps › Default apps › Home app**).
 
+**CarLink does not start by itself on a BYD.** BYD has its own list of apps with background start
+disabled, and puts CarLink back on it after every install or update. Open **Settings › Connection ›
+Background start on this BYD**, switch CarLink **off** in the list and confirm. CarLink then starts
+in the background when your phone's Bluetooth connects, without **Start when the car turns on**.
+
 **FYT stereos (UIS7862/8581, "Car Link" built in).** At ignition off the FYT firmware stops every
 app that is not on its own list (CarLink is not), and its power manager then refuses to start an
 app from the boot or "ACC on" signal. What it does do is reopen the app that was **on screen**

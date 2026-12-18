@@ -58,6 +58,30 @@ class BydAutoReaderTest {
         assertEquals(1, closed)
     }
 
+    private val song = "CLASSPATH=/data/app/a==/base.apk app_process /system/bin ${BydClusterSongTool::class.java.name} 11 1 U29uZw=="
+    private val watch = "CLASSPATH='/data/app/a==/base.apk' app_process /system/bin ${BydCarPlayCallTool::class.java.name} watch /data/local/tmp/t com.carlink.app 42"
+
+    @Test fun `the song and call tools go through the helper`() {
+        assertEquals("song 11 1 U29uZw==", BydAutoReader.request(song))
+        assertEquals("call watch /data/local/tmp/t com.carlink.app 42", BydAutoReader.request(watch))
+        assertNull(BydAutoReader.request("setsid nohup sh -c '$song' &"))
+        assertNull(BydAutoReader.request("$song; reboot"))
+        assertNull(BydAutoReader.request(song.replace("BydClusterSongTool", "Other")))
+        answer = "source=0\nstate=0\ntext=0"
+        assertEquals(answer, reader.read(context, song))
+        answer = ""
+        assertNull("an empty reply is a failure", reader.read(context, song))
+    }
+
+    @Test fun `a helper that watches a call is kept`() {
+        answer = BydAutoReader.WATCH_STARTED
+        reader.read(context, watch)
+        clock += 10 * BydAutoReader.IDLE_MILLIS
+        answer = "write=0"
+        reader.read(context, song)
+        assertEquals(1, opened)
+    }
+
     @Test fun `the reply reads like service call's`() {
         val reply = BydAutoReaderTool.format(intArrayOf(0, java.lang.Float.floatToIntBits(36f)))
         assertEquals(10.0, BydWheelSpeed.metersPerSecond(reply)!!, 0.001)

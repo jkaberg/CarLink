@@ -70,6 +70,10 @@ data class SettingsUi(
     val ethernetPresent: Boolean = false,
     /** Skipped or refused setup items; 0 hides "Finish setup". */
     val finishCount: Int = 0,
+    /** BYD's "Background start disabled" list exists here. */
+    val backgroundStartList: Boolean = false,
+    /** What the quiet check of the BYD's ADB found when Settings opened; null while unknown or not a BYD. */
+    val carAccess: com.shilapi.xcertplay.hud.BydAdbAccess.State? = null,
     /** The screen dimmer's step (0 = off), offered while a phone's picture runs. */
     val dimmer: Int = 0,
 )
@@ -134,6 +138,8 @@ interface SettingsActions {
     fun restoreSettings() {}
     /** Android's app info of the first of [SettingsUi.otherProjectionApps], to disable or stop it. */
     fun openOtherProjectionApp() {}
+    /** BYD's own "Background start disabled" list. */
+    fun openBackgroundStartList() {}
     /** An Advanced view is open (true) or closed: the engines' values are read only while one is. */
     fun engineRowsVisible(visible: Boolean) {}
 }

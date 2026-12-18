@@ -29,6 +29,8 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <!-- BYD's "Background start disabled" list (BydBackgroundStart). -->
+        <package android:name="com.byd.appstartmanagement" />
     </queries>
 
     <application

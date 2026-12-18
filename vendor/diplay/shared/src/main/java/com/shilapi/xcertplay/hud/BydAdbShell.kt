@@ -44,6 +44,11 @@ internal class BydAdbShell(private val tag: String, private val reader: BydAutoR
         return if (readTimeoutMillis == null) client.shell(command) else client.shell(command, readTimeoutMillis)
     }
 
+    /** CarLink: [command] through the helper that stays, or null when it must be started the old way. */
+    @Synchronized
+    fun helper(context: Context, command: String): String? =
+        if (lastAccess == LocalAdb.Access.READY) reader?.read(context, command) else null
+
     @Synchronized
     fun close() {
         adb?.close()

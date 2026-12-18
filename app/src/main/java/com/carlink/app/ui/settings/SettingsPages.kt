@@ -108,6 +108,11 @@ private fun LazyListScope.connectionPage(ui: SettingsUi, actions: SettingsAction
             GroupDivider()
             SwitchRow(stringResource(R.string.carlink_settings_start_boot), c.startOnBoot, actions::setStartOnBoot,
                 description = stringResource(R.string.carlink_settings_start_boot_detail))
+            if (ui.backgroundStartList) {
+                GroupDivider()
+                LinkRow(stringResource(R.string.carlink_settings_background_start), actions::openBackgroundStartList,
+                    stringResource(R.string.carlink_settings_background_start_detail), external = true)
+            }
         }
     }
     // A vendor projection app that takes the phone first (ZLink, FYT's Car Link): the way to turn it off.
@@ -320,7 +325,28 @@ private fun LazyListScope.carPage(ui: SettingsUi, actions: SettingsActions, open
             }
         }
     }
+    if (ui.carAccess != null && ui.carAccess != com.shilapi.xcertplay.hud.BydAdbAccess.State.READY) item("car-access") {
+        CarAccessGroup(ui.carAccess, actions)
+    }
     if (ui.isByd) item("battery") { BatteryGroup(ui, actions, openSheet) }
+}
+
+/** Shown only while CarLink cannot reach the BYD's ADB, as everything that needs it then stops without a word. */
+@Composable
+private fun CarAccessGroup(state: com.shilapi.xcertplay.hud.BydAdbAccess.State, actions: SettingsActions) {
+    val texts = batteryCheckTexts()
+    val checking = stringResource(R.string.carlink_settings_battery_checking)
+    var value by rememberSaveable { mutableStateOf<String?>(null) }
+    SettingsGroup(null) {
+        ChoiceRow(stringResource(R.string.carlink_settings_car_access_off), value ?: texts(com.shilapi.xcertplay.hud.BydAdbAccess.Status(state)),
+            {
+                if (value != checking) {
+                    value = checking
+                    actions.checkCarBattery { status -> value = texts(status) }
+                }
+            },
+            description = stringResource(R.string.carlink_settings_car_access_off_detail))
+    }
 }
 
 /**

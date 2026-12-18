@@ -10,7 +10,9 @@ is what the in-app update popup shows.
 - A phone that connects over Bluetooth now starts CarPlay or Android Auto in the background: CarLink comes to the front only once the phone is in, and never when it does not get through. (Android Auto on Android 14 and newer still opens CarLink first; Android requires it.)
 - New: the playing song and who is calling show on a BYD’s dashboard, for CarPlay and Android Auto (#2). Settings › Car › Song and calls on dashboard; on once the car’s ADB is approved.
 - Faster reconnects after a dropped session: CarLink tries again after 2 s instead of 10, and at once when the phone’s Bluetooth comes back.
-- BYD: the car’s speed, gear and battery are read by one helper that stays, instead of about eight new processes a second.
+- BYD: one helper that stays reads the car’s speed, gear and battery and shows the song and caller, instead of about eight new processes a second.
+- BYD: after every update the car stops CarLink from starting by itself. Home now says so once and opens the car’s own list; Settings › Connection has it too.
+- BYD: Settings › Car says when CarLink has no access to the car (ADB off or not approved), instead of features stopping without a word.
 - BYD, wireless Android Auto: music is sent uncompressed to spare the car’s processor. If it keeps breaking up, CarLink reconnects once with compressed music for the rest of the drive.
 - New: the car’s own AC bar stays on screen below CarPlay and Android Auto, on black. On by default on a BYD; Settings › Display › Show the car’s AC bar.
 - Wireless CarPlay and Android Auto no longer stutter and drop because the car is on a 2.4 GHz Wi-Fi network: the car has one radio for that network and the phone, so CarLink now leaves the network while a phone is connected and joins it again about 30 seconds after the phone has gone. On by default on a BYD with Android 10 whose ADB is approved; Settings › Connection › Show advanced › Leave the car’s Wi-Fi while connected. A 5 GHz network is left alone.

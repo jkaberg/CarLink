@@ -320,6 +320,11 @@ object BydCarPlayCall {
         if (watcherRunning && probe(app, token, appPid)) return true
         watcherRunning = false
         val tool = toolCommand(app, "watch $token ${app.packageName} $appPid")
+        // CarLink: a thread of the helper that stays, when it runs; else its own process as before.
+        if (shell.helper(app, tool)?.contains(BydAutoReader.WATCH_STARTED) == true && probe(app, token, appPid)) {
+            watcherRunning = true
+            return true
+        }
         // adbd's legacy shell: stream kills its process group when the command returns, which
         // takes a plain nohup child with it before it initializes; setsid moves it out of that
         // group. The parent reply/exit status says nothing about child initialization.
@@ -395,6 +400,42 @@ object BydCarPlayCallTool {
     @JvmStatic
     fun main(args: Array<String>) {
         try {
+            handle(args)
+        } finally {
+            // ActivityThread leaves threads behind; without this the shell command would not return.
+            System.exit(0)
+        }
+    }
+
+    private const val WATCH_THREAD = "carlink-call-watch"
+    private val watches = java.util.concurrent.CopyOnWriteArrayList<Thread>()
+
+    /** CarLink: whether a watch runs as a thread of this process ([BydAutoReaderTool]). */
+    internal fun watching(): Boolean = watches.any { it.isAlive }
+
+    /** CarLink: as [handle], but `watch` runs beside the helper's other work instead of holding it up. */
+    internal fun handleInHelper(args: Array<String>) {
+        if (args.getOrNull(0) != "watch") return handle(args)
+        try {
+            val (token, packageName, appPid) = args.drop(1)
+            val device = device()
+            val ready = java.util.concurrent.CountDownLatch(1)
+            watches.removeAll { !it.isAlive }
+            watches += Thread({ runCatching { watch(device, token, packageName, appPid, ready::countDown) } }, WATCH_THREAD).apply { start() }
+            println(if (ready.await(3, TimeUnit.SECONDS)) BydAutoReader.WATCH_STARTED else "watch=ERR")
+        } catch (error: Throwable) {
+            println("watch=ERR ${describe(error)}")
+        }
+    }
+
+    // CarLink: the watch thread shares stdout with the helper's replies, so it stays silent.
+    private fun println(line: String) {
+        if (Thread.currentThread().name != WATCH_THREAD) kotlin.io.println(line)
+    }
+
+    /** CarLink: one command without ending the process. */
+    internal fun handle(args: Array<String>) {
+        try {
             when (args.getOrNull(0)) {
                 "prepare" -> check(ownership.prepare(args.getOrNull(2) ?: return, args.getOrNull(3) ?: return, ::appMayBeAlive)) {
                     "another call still owns recovery"
@@ -421,9 +462,6 @@ object BydCarPlayCallTool {
             println("write=0")
         } catch (error: Throwable) {
             println("write=ERR ${describe(error)}")
-        } finally {
-            // ActivityThread leaves threads behind; without this the shell command would not return.
-            System.exit(0)
         }
     }
 
@@ -462,12 +500,13 @@ object BydCarPlayCallTool {
         check(CarPlayCallWrites.Result.REFUSED !in results) { "the car refused a call end write" }
     }
 
-    private fun watch(device: Device, tokenPath: String, packageName: String, processId: String) {
+    private fun watch(device: Device, tokenPath: String, packageName: String, processId: String, onReady: () -> Unit = {}) {
         val token = java.io.File(tokenPath)
         val watcherPid = android.os.Process.myPid().toString()
         // Reaching here proves device initialization succeeded in the child. Marking
         // readiness still requires the pristine/dirty record owned by this exact app PID.
         if (!ownership.markWatcherReady(tokenPath, processId, watcherPid)) return
+        onReady()
         try {
             val started = System.currentTimeMillis()
             var cleanupWanted = false
@@ -513,6 +552,9 @@ object BydCarPlayCallTool {
     }
 
     private fun running(packageName: String, processId: String): Boolean = runCatching {
+        // CarLink: /proc first, so that a watch does not start a pidof process every second.
+        val name = runCatching { java.io.File("/proc/$processId/cmdline").readText().substringBefore('\u0000') }.getOrNull()
+        if (name == packageName) return true
         val process = ProcessBuilder("pidof", packageName).redirectErrorStream(true).start()
         val pid = process.inputStream.bufferedReader().readText().trim()
         process.waitFor()
@@ -521,10 +563,7 @@ object BydCarPlayCallTool {
 
     @SuppressLint("PrivateApi")
     private fun device(): Device {
-        runCatching { android.os.Looper.prepareMainLooper() }
-        val thread = Class.forName("android.app.ActivityThread")
-        val main = thread.getMethod("systemMain").invoke(null)
-        val context = thread.getMethod("getSystemContext").invoke(main)
+        val context = BydAutoReaderTool.systemContext // CarLink: once per process
         val deviceClass = Class.forName("android.hardware.bydauto.instrument.BYDAutoInstrumentDevice")
         // getInstance checks a BYD permission on the caller's side only; autoservice accepts the shell
         // user, so build the device the way getInstance does. Its setMediaState/setMediaInfo write any

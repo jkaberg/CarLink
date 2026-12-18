@@ -188,6 +188,10 @@
     <string name="carlink_settings_battery_checking">Checking…</string>
     <string name="carlink_settings_battery_ready">Ready: %1$d %%</string>
     <string name="carlink_settings_battery_no_reading">Connected, no reading yet</string>
+    <string name="carlink_settings_background_start">Background start on this BYD</string>
+    <string name="carlink_settings_background_start_detail">BYD blocks it after every CarLink update. In the car\'s list, switch CarLink off, then confirm.</string>
+    <string name="carlink_settings_car_access_off">No access to the car</string>
+    <string name="carlink_settings_car_access_off_detail">Battery, speed, and song and calls on the dashboard are off, and CarLink can\'t leave a slow Wi-Fi network. Tap to check again.</string>
     <string name="carlink_settings_battery_approve">Allow CarLink on the car\'s screen</string>
     <string name="carlink_settings_battery_adb_off">Turn on ADB over network</string>
     <string name="carlink_settings_battery_pairing">This car needs ADB pairing</string>

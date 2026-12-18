@@ -208,6 +208,11 @@ fun HomeScreen(vm: CarLinkViewModel, navigate: (Route) -> Unit,
     pendingChoice?.let { phones -> ChoosePhoneDialog(phones, onPick = vm::choosePhone, onDismiss = vm::dismissChoice) }
     if (choosingBluetooth) BluetoothSheet(effectiveStereo?.blocksWireless != true, onPick = vm::setUseAndroidBluetooth,
         onSettings = vm::openBluetoothSettings, onDismiss = { choosingBluetooth = false })
+    var backgroundStart by remember { mutableStateOf(com.carlink.app.entry.BydBackgroundStart.reminderDue(context)) }
+    if (backgroundStart && !home.link.isActive) BackgroundStartDialog(
+        onOpen = { backgroundStart = false; com.carlink.app.entry.BydBackgroundStart.open(context) },
+        onLater = { backgroundStart = false; com.carlink.app.entry.BydBackgroundStart.reminderDone(context) },
+    )
     // The stereo's system died under a Wi-Fi Direct session (WifiDirectCrashGuard): offer the car hotspot once.
     var directRestarted by remember { mutableStateOf(com.carlink.core.connection.WifiDirectCrashGuard.noticePending(context)) }
     if (directRestarted) WifiDirectRestartedDialog(
@@ -222,6 +227,19 @@ fun HomeScreen(vm: CarLinkViewModel, navigate: (Route) -> Unit,
             directRestarted = false
             com.carlink.core.connection.WifiDirectCrashGuard.dismissNotice(context)
         },
+    )
+}
+
+/** After an install on a BYD: its own list keeps CarLink from starting with the car or with a phone. */
+@Composable
+internal fun BackgroundStartDialog(onOpen: () -> Unit, onLater: () -> Unit) = com.carlink.app.ui.flow.FlowMaterial {
+    AlertDialog(
+        onDismissRequest = onLater,
+        title = { Text(stringResource(R.string.carlink_home_background_start_title)) },
+        text = { Text(stringResource(R.string.carlink_home_background_start_body), style = MaterialTheme.typography.bodyLarge) },
+        confirmButton = { IonButton(stringResource(R.string.carlink_home_background_start_open), onOpen) },
+        dismissButton = { GlassButton(stringResource(R.string.carlink_home_direct_restarted_later), onLater) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
 }
 

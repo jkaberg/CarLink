@@ -213,6 +213,7 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
             override fun openOtherProjectionApp() {
                 (otherApps?.fix as? CheckFix.OpenAppDetails)?.let { vm.openAppDetails(it.packageName) }
             }
+            override fun openBackgroundStartList() = com.carlink.app.entry.BydBackgroundStart.open(context)
             override fun engineRowsVisible(visible: Boolean) { wantsEngineValues = visible }
             override fun restoreSettings() = runCatching { openBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
                 .getOrElse { toast(R.string.carlink_backup_failed) }
@@ -237,7 +238,16 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
     val ethernetPresent by androidx.compose.runtime.produceState(false) {
         value = withContext(Dispatchers.IO) { com.carlink.core.connection.WiredNetwork.interfaceName(context) != null }
     }
+    val bydCar = vehicle.profile == com.carlink.core.settings.VehicleProfile.BYD_DILINK
+    val backgroundStartList = remember { com.carlink.app.entry.BydBackgroundStart.present(context) }
+    // A quiet handshake: the car never asks the driver because Settings was opened.
+    val carAccess by androidx.compose.runtime.produceState<com.shilapi.xcertplay.hud.BydAdbAccess.State?>(null, bydCar) {
+        value = if (!bydCar) null else withContext(Dispatchers.IO) {
+            runCatching { com.shilapi.xcertplay.hud.BydAdbAccess.checkState(context, mayAsk = false) }.getOrNull()
+        }
+    }
     val ui = SettingsUi(
+        backgroundStartList = backgroundStartList, carAccess = carAccess,
         ethernetPresent = ethernetPresent,
         finishCount = finishCount, dimmer = dimmer,
         unified = unified, connection = connection, display = display,
