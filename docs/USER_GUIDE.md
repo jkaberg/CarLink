@@ -122,6 +122,9 @@ public API (with CarLink's version in the user agent).
 - **Song and calls on the dashboard (BYD).** The artist and song, and who is calling, show on the
   instrument cluster for CarPlay and Android Auto. On once the car's ADB is approved; **Settings ›
   Car › Song and calls on dashboard**.
+- **Calls on a BYD.** While CarPlay or Android Auto is on screen, the car's own call screen stays
+  away and you answer and hang up on the phone's screen. **Settings › Car › Answer calls in CarPlay
+  or Android Auto**.
 - **Screen dimmer.** **Settings › Display › Screen dimmer**, while a phone is connected.
 - **Diagnostics.** Device checks with one-tap fixes, the live session, and a connection log
   that merges CarPlay, Android Auto and CarLink's own decisions (addresses hidden), shareable.

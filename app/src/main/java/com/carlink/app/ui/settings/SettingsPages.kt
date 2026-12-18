@@ -322,6 +322,9 @@ private fun LazyListScope.carPage(ui: SettingsUi, actions: SettingsActions, open
                 GroupDivider()
                 SwitchRow(stringResource(R.string.carlink_settings_dashboard_cards), u.showsDashboardCards(com.carlink.core.settings.VehicleProfile.BYD_DILINK),
                     { on -> actions.update { it.copy(dashboardCards = on) } }, description = stringResource(R.string.carlink_settings_dashboard_cards_detail))
+                GroupDivider()
+                SwitchRow(stringResource(R.string.carlink_settings_call_screen), u.hidesCarCallScreen(com.carlink.core.settings.VehicleProfile.BYD_DILINK),
+                    { on -> actions.update { it.copy(hideCarCallScreen = on) } }, description = stringResource(R.string.carlink_settings_call_screen_detail))
             }
         }
     }

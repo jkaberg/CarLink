@@ -30,7 +30,7 @@ internal class BydAutoReader(
     private var usedAt = 0L
     private var failures = 0
     private var retryAt = 0L
-    private var watching = false // a helper with a call watch does not end itself when idle
+    private var watching = false // a helper with a call watch or a hidden call screen does not end itself when idle
 
     @Synchronized
     fun read(context: Context, command: String): String? {
@@ -47,7 +47,7 @@ internal class BydAutoReader(
             close()
             return failed(at)
         }
-        if (request.startsWith("call watch ") && WATCH_STARTED in reply) watching = true
+        if (WATCH_STARTED in reply || (request == "popup hide" || request == "popup retake") && "popup=0" in reply) watching = true
         usedAt = at
         failures = 0
         return reply
@@ -71,6 +71,7 @@ internal class BydAutoReader(
         private const val TAG = "DiPlay-BYD-Reader"
         private val READ = Regex("service call autoservice ([57]) i32 (-?\\d{1,11}) i32 (-?\\d{1,11})")
         private val TOOL = Regex("CLASSPATH=\\S+ app_process /system/bin (\\S+) ([A-Za-z0-9+/=_. -]{1,900})")
+        private val POPUP = setOf(BydCarCallScreen.HIDE, BydCarCallScreen.RETAKE, BydCarCallScreen.SHOW)
         internal const val WATCH_STARTED = "watch=started"
         internal const val REPLY = "Result: Parcel("
         internal const val IDLE_MILLIS = 120_000L
@@ -81,6 +82,7 @@ internal class BydAutoReader(
 
         /** `5 1011 555745336` for a plain read of one value, `song …` or `call …` for those tools, null for anything else. */
         internal fun request(command: String): String? {
+            if (command in POPUP) return command.removePrefix("carlink ")
             TOOL.matchEntire(command.trim())?.destructured?.let { (tool, args) ->
                 return when (tool) {
                     BydClusterSongTool::class.java.name -> "song $args"
@@ -120,19 +122,20 @@ internal class BydAutoReader(
 
 /**
  * CarLink: runs under the head unit's adb shell through app_process. Each input line is a read, "code
- * device id", or "song"/"call" with that tool's arguments; the reply is what the command would print
+ * device id", or "song"/"call"/"popup" with that tool's arguments; the reply is what the command would print
  * (a read without its text column), then "done". Ends with its input, or after [BydAutoReader.IDLE_MILLIS]
  * without a request, but never before a running call watch has cleared the dashboard: started with setsid,
  * it outlives the connection (without, adbd's hang-up kills it; DiLink 3 Tang, 2026-12-18).
  */
 object BydAutoReaderTool {
+    private val callScreen = BydCarCallScreenOps()
     private val LINE = Regex("([57]) (-?\\d{1,11}) (-?\\d{1,11})")
 
     @JvmStatic
     fun main(args: Array<String>) {
         val last = AtomicLong(System.nanoTime())
         Thread {
-            while (BydCarPlayCallTool.watching() || System.nanoTime() - last.get() < TimeUnit.MILLISECONDS.toNanos(BydAutoReader.IDLE_MILLIS)) Thread.sleep(5_000)
+            while (BydCarPlayCallTool.watching() || callScreen.hidden || System.nanoTime() - last.get() < TimeUnit.MILLISECONDS.toNanos(BydAutoReader.IDLE_MILLIS)) Thread.sleep(5_000)
             System.exit(0)
         }.apply { isDaemon = true }.start()
         var service: IBinder? = null
@@ -141,9 +144,13 @@ object BydAutoReaderTool {
                 val line = readLine() ?: break
                 last.set(System.nanoTime())
                 val words = line.trim().split(' ')
-                if (words[0] == "song" || words[0] == "call") {
+                if (words[0] in setOf("song", "call", "popup")) {
                     val args = words.drop(1).toTypedArray()
-                    if (words[0] == "song") BydClusterSongTool.handle(args) else BydCarPlayCallTool.handleInHelper(args)
+                    when (words[0]) {
+                        "song" -> BydClusterSongTool.handle(args)
+                        "call" -> BydCarPlayCallTool.handleInHelper(args)
+                        else -> println(runCatching { callScreen.handle(args.firstOrNull()) }.getOrDefault("popup=ERR"))
+                    }
                     print("done\n")
                     System.out.flush()
                     continue
@@ -157,6 +164,7 @@ object BydAutoReaderTool {
                 System.out.flush()
             }
         } finally {
+            runCatching { callScreen.end() }
             while (BydCarPlayCallTool.watching()) Thread.sleep(500)
             System.exit(0)
         }

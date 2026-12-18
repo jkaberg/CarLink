@@ -9,6 +9,7 @@ is what the in-app update popup shows.
 - The floating button now does one thing: switch phone. It has a switching icon, and opens a short list where one tap connects another phone; the connected phone is greyed out. The screen dimmer moved to Settings › Display, and “Finish setup” to Settings › Connection.
 - A phone that connects over Bluetooth now starts CarPlay or Android Auto in the background: CarLink comes to the front only once the phone is in, and never when it does not get through. (Android Auto on Android 14 and newer still opens CarLink first; Android requires it.)
 - New: the playing song and who is calling show on a BYD’s dashboard, for CarPlay and Android Auto (#2). Settings › Car › Song and calls on dashboard; on once the car’s ADB is approved.
+- BYD: the car’s own call screen no longer covers CarPlay or Android Auto; you answer and hang up on the phone’s own screen there. It is back as soon as you leave. Settings › Car › Answer calls in CarPlay or Android Auto; on once the car’s ADB is approved.
 - Faster reconnects after a dropped session: CarLink tries again after 2 s instead of 10, and at once when the phone’s Bluetooth comes back.
 - BYD: one helper that stays reads the car’s speed, gear and battery and shows the song and caller, instead of about eight new processes a second.
 - BYD: after every update the car stops CarLink from starting by itself. Home now says so once and opens the car’s own list; Settings › Connection has it too.

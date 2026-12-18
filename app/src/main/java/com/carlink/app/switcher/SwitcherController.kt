@@ -136,6 +136,7 @@ object SwitcherController {
         scope.launch {
             ProjectionVisibility.front.collect { state ->
                 front = state
+                CarCallScreen.onFront(application, state.projections.isNotEmpty())
                 // Any CarLink or projection activity means a session can exist; only then is the
                 // session layer touched (creating it early would change its start-up behaviour).
                 if (state.projections.isNotEmpty() || state.carLinkScreenInFront) observeSession()

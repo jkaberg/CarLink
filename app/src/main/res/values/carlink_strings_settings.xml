@@ -423,6 +423,8 @@
     <string name="carlink_settings_audio_focus_phone">Phone leads</string>
     <string name="carlink_settings_audio_focus_car">Car leads</string>
     <string name="carlink_settings_sound_phone_short">On the phone</string>
+    <string name="carlink_settings_call_screen">Answer calls in CarPlay or Android Auto</string>
+    <string name="carlink_settings_call_screen_detail">Hide the car\'s own call screen while your phone is on the screen. Needs Wireless ADB debugging on the car.</string>
     <string name="carlink_settings_dashboard_cards">Song and calls on dashboard</string>
     <string name="carlink_settings_dashboard_cards_detail">Show the artist and song, and who is calling, on the BYD instrument cluster. Needs Wireless ADB debugging on the car.</string>
     <string name="carlink_settings_share_car_data">Share car data</string>

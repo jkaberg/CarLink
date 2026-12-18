@@ -62,6 +62,8 @@ data class UnifiedSettings(
     val shareCarData: Boolean? = null,
     /** BYD: the playing song and who is calling on the car's dashboard, over local ADB; null like [shareCarData]. */
     val dashboardCards: Boolean? = null,
+    /** BYD: the car's own call screen stays away while a phone's picture is in front, over local ADB; null like [shareCarData]. */
+    val hideCarCallScreen: Boolean? = null,
     /** The car's model for Android Auto's energy model and pack size ([com.carlink.core.ev.EvCarModel]). */
     val evModel: com.carlink.core.ev.EvCarModel = com.carlink.core.ev.EvCarModel.AUTOMATIC,
     /** The charging inlets both phones are told about. */
@@ -83,6 +85,10 @@ data class UnifiedSettings(
 ) {
     /** The car's battery is shared: the driver's choice, else on for a DiLink whose ADB is approved. */
     val shareBattery: Boolean get() = shareCarData ?: CarDataSharing.defaultOn
+
+    /** [hideCarCallScreen] in effect on a car with [profile]. */
+    fun hidesCarCallScreen(profile: VehicleProfile): Boolean =
+        profile == VehicleProfile.BYD_DILINK && (hideCarCallScreen ?: CarDataSharing.defaultOn)
 
     /** [dashboardCards] in effect on a car with [profile]. */
     fun showsDashboardCards(profile: VehicleProfile): Boolean =
@@ -189,6 +195,7 @@ class UnifiedSettingsStore(context: Context) {
             else -> null
         }.also { CarDataSharing.defaultOn = prefs.getBoolean(CarDataSharing.KEY_ADB_READY, false) },
         dashboardCards = if (prefs.contains("dashboard_cards")) prefs.getBoolean("dashboard_cards", false) else null,
+        hideCarCallScreen = if (prefs.contains("hide_car_call_screen")) prefs.getBoolean("hide_car_call_screen", false) else null,
         evModel = com.carlink.core.ev.EvCarModel.fromName(prefs.getString("ev_model", null)),
         chargingPlugs = com.carlink.core.ev.EvPlugs.fromName(prefs.getString("charging_plugs", null)),
         safePicture = enumOr(prefs.getString("safe_picture", null), SafePicture.OFF),
@@ -238,6 +245,7 @@ class UnifiedSettingsStore(context: Context) {
             .putBoolean("android_auto_back", settings.androidAutoBack)
             .remove("share_battery").remove("share_motion")
             .apply { settings.shareCarData?.let { putBoolean("share_car_data", it) } ?: remove("share_car_data") }
+            .apply { settings.hideCarCallScreen?.let { putBoolean("hide_car_call_screen", it) } ?: remove("hide_car_call_screen") }
             .apply { settings.dashboardCards?.let { putBoolean("dashboard_cards", it) } ?: remove("dashboard_cards") }
             .putString("ev_model", settings.evModel.name)
             .putString("charging_plugs", settings.chargingPlugs.name)
