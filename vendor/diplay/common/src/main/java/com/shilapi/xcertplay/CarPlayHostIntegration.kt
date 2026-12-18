@@ -72,6 +72,11 @@ object CarPlayHostIntegration {
     @JvmStatic
     var hostKey: ((android.view.KeyEvent) -> Boolean)? = null
 
+    /** CarLink: set, BYD's answer button opens Siri when the iPhone has no call and this says so. Null for standalone DiPlay. */
+    @Volatile
+    @JvmStatic
+    var idleAnswerKeyOpensSiri: (() -> Boolean)? = null
+
     /** [event] with its key code replaced per [keyRemap], or [event] itself. */
     internal fun remapKey(event: android.view.KeyEvent): android.view.KeyEvent {
         val code = keyRemap[event.keyCode] ?: return event

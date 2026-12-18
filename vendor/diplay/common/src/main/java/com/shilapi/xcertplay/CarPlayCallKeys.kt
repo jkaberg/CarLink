@@ -64,7 +64,12 @@ internal object CarPlayCallKeys {
         if (!BydOutputSettings.carPlayCallControls(context)) return false
         val action = CarPlayCallKeyPolicy.onKey(keyCode, down, BydNavigationOutputs.carPlayCall(), controller.hasSession())
         when (action) {
-            CarPlayCallKeyPolicy.Action.PASS -> return false
+            CarPlayCallKeyPolicy.Action.PASS -> {
+                // CarLink: the answer button without a call
+                val opens = CarPlayHostIntegration.idleAnswerKeyOpensSiri ?: return false
+                if (keyCode != CarPlayCallKeyPolicy.KEYCODE_BYD_DIAL_ANSWER || !controller.hasSession()) return false
+                if (!down && opens()) Log.i(TAG, "call key $keyCode without a call: Siri sent=${controller?.requestSiri() == true}")
+            }
             CarPlayCallKeyPolicy.Action.CONSUME -> Unit
             CarPlayCallKeyPolicy.Action.ANSWER -> {
                 val sent = controller?.answerCall() == true

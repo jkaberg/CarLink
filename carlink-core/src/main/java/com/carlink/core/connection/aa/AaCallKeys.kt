@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.HostIntegration.PhoneCall
 import com.andrerinas.openheadunit.aap.AapProjectionActivity
+import com.carlink.core.connection.IdleCallButton
 import com.shilapi.xcertplay.hud.CarPlayCallKeyPolicy
 
 /**
@@ -32,7 +33,9 @@ object AaCallKeys {
             comm.sendKey(key, true, null, "call-key")
             comm.sendKey(key, false, null, "call-key")
         },
-        // BYD opens its own phone app when the call button is released.
+        assistant = { Log.i(TAG, "no call: the assistant"); App.provide(app).commManager.sendToggleVoiceAssistant() },
+        idle = IdleCallButton({ IdleCallButton.carHasCall(app) }),
+        // BYD opens its own phone app on the call button, unless the helper stops it (BydPhoneAppGate).
         comeBack = {
             runCatching {
                 app.startActivity(AapProjectionActivity.intent(app)
@@ -70,17 +73,22 @@ object AaCallKeys {
 internal class AaCallKeyPolicy(
     private val later: (() -> Unit) -> Unit,
     private val press: (Int) -> Unit,
+    private val assistant: () -> Unit,
+    private val idle: IdleCallButton,
     private val comeBack: () -> Unit,
 ) {
     @Volatile var active = false
     @Volatile private var calls: List<Pair<PhoneCall.State, String>> = emptyList()
 
-    fun onCalls(now: List<PhoneCall>) { calls = now.map { it.state to it.name.ifEmpty { it.number } } }
+    fun onCalls(now: List<PhoneCall>) {
+        if (now.isNotEmpty() || calls.isNotEmpty()) idle.onCall()
+        calls = now.map { it.state to it.name.ifEmpty { it.number } }
+    }
 
     fun onKey(keyCode: Int, down: Boolean): Boolean {
         if (!active || keyCode != CarPlayCallKeyPolicy.KEYCODE_BYD_DIAL_ANSWER) return false
         val before = calls
-        if (before.isEmpty()) return false
+        if (!down && before.isEmpty() && idle.opensAssistant()) assistant()
         if (!down) later {
             if (before == calls && before.any { it.first == PhoneCall.State.RINGING }) press(KeyEvent.KEYCODE_CALL)
             if (active) comeBack()

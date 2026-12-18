@@ -85,10 +85,10 @@ internal class ClusterSongState {
         /** The dashboard takes at most 255 bytes of UTF-16LE. */
         const val MAX_TEXT_BYTES = 255
 
-        /** "Title — Artist", shortened to what the dashboard takes; null without a title. */
+        /** CarLink: "Artist — Title" (upstream has the title first), shortened to what the dashboard takes; null without a title. */
         fun text(title: String?, artist: String?): String? {
             val name = title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            val full = artist?.trim()?.takeIf { it.isNotEmpty() }?.let { "$name — $it" } ?: name
+            val full = artist?.trim()?.takeIf { it.isNotEmpty() }?.let { "$it — $name" } ?: name // CarLink
             // At most cap / 2 code units fit. Start two past that so the loop still checks for
             // a split surrogate at the cut, without recopying the prefix for every character.
             var end = minOf(full.length, MAX_TEXT_BYTES / 2 + 2)

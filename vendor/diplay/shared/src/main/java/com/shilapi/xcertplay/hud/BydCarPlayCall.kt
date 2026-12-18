@@ -155,6 +155,10 @@ object BydCarPlayCall {
         writer.execute { arm(app) }
     }
 
+    /** CarLink: when the iPhone's last call ended; 0 before any. */
+    @Volatile internal var endedAt = 0L
+        private set
+
     /** The current call, followed even while the setting is off so the wheel's call keys can act on it. */
     fun current(): CarPlayCallCard? = synchronized(state) { state.current() }
 
@@ -163,6 +167,7 @@ object BydCarPlayCall {
             if (!state.accept(frame)) return
             state.current()
         }
+        if (card == null) endedAt = android.os.SystemClock.elapsedRealtime() // CarLink
         Log.i(TAG, "CarPlay call ${card?.phase ?: "ended"}")
         PhoneAudioRoute.carPlayCall(card != null)
         val app = context ?: return

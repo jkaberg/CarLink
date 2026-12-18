@@ -10,7 +10,8 @@ import org.junit.Test
 class BydCarCallScreenOpsTest {
     private var mode = "default"
     private var refuses = false
-    private val ops = BydCarCallScreenOps { words ->
+    private val gates = mutableListOf<Boolean>()
+    private val ops = BydCarCallScreenOps({ gates += it }) { words ->
         if (words[2] == "set") { if (!refuses) mode = words.last(); "" } else "SYSTEM_ALERT_WINDOW: $mode; time=+1h ago"
     }
 
@@ -21,6 +22,7 @@ class BydCarCallScreenOpsTest {
         ops.end()
         assertEquals("default", mode)
         assertFalse(ops.hidden)
+        assertEquals(listOf(true, false), gates)
     }
 
     @Test fun `the driver's own block is left alone`() {

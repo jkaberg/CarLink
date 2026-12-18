@@ -38,7 +38,10 @@ object BydCarCallScreen {
 }
 
 /** CarLink: the helper's side of [BydCarCallScreen]; puts the screen back when the helper ends. */
-internal class BydCarCallScreenOps(private val command: (List<String>) -> String = ::runCommand) {
+internal class BydCarCallScreenOps(
+    private val gate: (Boolean) -> Unit = BydPhoneAppGate()::set,
+    private val command: (List<String>) -> String = ::runCommand,
+) {
     var hidden = false
         private set
 
@@ -47,10 +50,10 @@ internal class BydCarCallScreenOps(private val command: (List<String>) -> String
             hidden -> "popup=0"
             // Blocked before CarLink came: the driver's own choice, not ours to undo.
             request == "hide" && mode() == "ignore" -> "popup=already"
-            set("ignore") -> { hidden = true; "popup=0" }
+            set("ignore") -> { hidden = true; gate(true); "popup=0" }
             else -> "popup=ERR"
         }
-        "show" -> if (set("default")) { hidden = false; "popup=0" } else "popup=ERR"
+        "show" -> { gate(false); if (set("default")) { hidden = false; "popup=0" } else "popup=ERR" }
         else -> "popup=ERR"
     }
 

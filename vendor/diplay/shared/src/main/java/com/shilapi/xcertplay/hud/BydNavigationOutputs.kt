@@ -185,6 +185,10 @@ object BydNavigationOutputs {
     /** The iPhone's current call, for the steering wheel's call keys. */
     fun carPlayCall(): CarPlayCallCard? = if (hostDashboard) null else BydCarPlayCall.current() // CarLink: not Android Auto's call
 
+    /** CarLink: the driver may still mean that call with the next press. */
+    fun carPlayCallEndedWithin(millis: Long): Boolean =
+        BydCarPlayCall.endedAt.let { it > 0 && android.os.SystemClock.elapsedRealtime() - it < millis }
+
     /** CarLink: the dashboard's song and call come from the host (Android Auto), not from an iPhone. */
     @Volatile private var hostDashboard = false
 

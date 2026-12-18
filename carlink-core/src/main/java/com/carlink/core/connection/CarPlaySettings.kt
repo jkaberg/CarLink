@@ -399,6 +399,12 @@ object CarPlaySettingsPolicy {
                 com.carlink.core.perf.PerfAudioLatency.estimate(com.carlink.core.perf.Perf.facts(context)) else null
         CarPlayHostIntegration.keyRemap = values.wheelKeyRemap
         CarPlayHostIntegration.knobKeys = values.wheelKnobKeys
+        val app = context.applicationContext
+        CarPlayHostIntegration.idleAnswerKeyOpensSiri =
+            if (values.callKeys) {
+                val button = IdleCallButton({ IdleCallButton.carHasCall(app) });
+                { !com.shilapi.xcertplay.hud.BydNavigationOutputs.carPlayCallEndedWithin(IdleCallButton.AFTER_CALL_MILLIS) && button.opensAssistant() }
+            } else null
         // Read by each new audio stream and microphone; null hooks leave DiPlay's audio untouched.
         HostAudio.playbackPcm = AudioLevels.carPlayPlayback(values.mediaLevelDb, values.navigationLevelDb, values.callLevelDb)
         HostAudio.microphonePcm = AudioLevels.pcmGain(values.micGainDb)
