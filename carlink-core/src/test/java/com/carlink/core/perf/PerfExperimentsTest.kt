@@ -116,7 +116,7 @@ class PerfRegistryTest {
 
     @Test fun lowLatencyWifiLockIsGatedBelowApi29() {
         val e = Perf.EXPERIMENTS.first { it.key == Perf.AA_WIFI_LOW_LATENCY }
-        assertEquals("API 28 < 29", e.gate(PerfDeviceFacts(sdk = 28)))
-        assertNull(e.gate(PerfDeviceFacts(sdk = 29)))
+        assertEquals("API 28 < 29", e.gate?.invoke(PerfDeviceFacts(sdk = 28)))
+        assertNull(e.gate?.invoke(PerfDeviceFacts(sdk = 29)))
     }
 }
