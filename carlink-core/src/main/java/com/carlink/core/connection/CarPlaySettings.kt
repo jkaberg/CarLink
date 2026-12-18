@@ -48,6 +48,11 @@ data class CarPlayEngineSettings(
     val appearanceKey: String = AppAppearance.DARK.key,
     val rightHandDrive: Boolean,
     val carBluetoothAudio: Boolean,
+    /**
+     * DiPlay's "drop the car's Bluetooth music during CarPlay" (#1343, with upstream PR #1435's hold): on a BYD
+     * head unit whose CarPlay sound plays through CarLink, as BYD's own CarPlay app drops the iPhone's A2DP link.
+     */
+    val carMusicLinkDrop: Boolean = false,
     /** DiPlay's music buffer per transport, from [AudioDelay] (`MediaAudioBuffer` presets). */
     val wiredMediaBufferMillis: Int = MediaAudioBuffer.DEFAULT_MILLIS,
     val wirelessMediaBufferMillis: Int = MediaAudioBuffer.DEFAULT_MILLIS,
@@ -177,6 +182,8 @@ object CarPlaySettingsPolicy {
         picture: PictureChoice = PicturePolicy.ENGINE_DEFAULTS,
         appearance: CarLinkAppearance = runCatching { this.appearance() }.getOrDefault(CarLinkAppearance.DARK),
         audioStreams: Map<String, Int> = emptyMap(),
+        /** This screen is a BYD DiLink head unit ([VehicleProfile.detect]), not just set to the BYD brand. */
+        bydHeadUnit: Boolean = profile == VehicleProfile.BYD_DILINK,
     ): CarPlayEngineSettings {
         // Picture and size: v1's settings mapping (verified correct, F17); Automatic follows the
         // device's decoder ([PicturePolicy]: DiPlay's own 100 % / 30 fps unless the decoder needs less).
@@ -219,6 +226,7 @@ object CarPlaySettingsPolicy {
             },
             rightHandDrive = settings.rightHandDrive,
             carBluetoothAudio = settings.soundThroughCarBluetooth,
+            carMusicLinkDrop = byd && bydHeadUnit && !settings.soundThroughCarBluetooth,
             // Wired USB has no radio gaps, so Low can go short; wireless keeps DiPlay's 300 ms floor.
             wiredMediaBufferMillis = when (settings.audioDelay) {
                 AudioDelay.LOW -> 100
@@ -289,6 +297,7 @@ object CarPlaySettingsPolicy {
         }
         AirPlayPersistence.saveRightHandDrive(context, values.rightHandDrive)
         AirPlayPersistence.saveCarBluetoothAudio(context, values.carBluetoothAudio)
+        AirPlayPersistence.saveCarMusicLinkDrop(context, values.carMusicLinkDrop)
         AirPlayPersistence.saveCallMediaOutput(context, values.callAudioAsMedia)
         AirPlayPersistence.saveMediaBufferMillis(context, wireless = true, millis = values.wirelessMediaBufferMillis)
         AirPlayPersistence.saveMediaBufferMillis(context, wireless = false, millis = values.wiredMediaBufferMillis)
