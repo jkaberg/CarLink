@@ -82,4 +82,21 @@ class AdaptiveTest {
         store.clear()
         assertEquals(0, Adaptive.applyPicture(context, Engine.ANDROID_AUTO, plan(Engine.ANDROID_AUTO), aaCeiling, "car").offset)
     }
+
+    @Test fun aSessionWritesOnePerfSessionLineWithBothProcessesSides() {
+        com.carlink.core.diagnostics.EventLog.clear()
+        val a = Adaptive.applyPicture(context, Engine.ANDROID_AUTO, plan(Engine.ANDROID_AUTO), aaCeiling, "car")
+        Adaptive.begin(context, Engine.ANDROID_AUTO, a, 60, "car", transport = "wireless", path = "wifi_direct", safe = "off", now = 1_000)
+        Adaptive.noteEnd("phone-left", now = 61_000)
+        Adaptive.noteEnd("driver", now = 70_000) // the first reason stands
+        val q = SessionQuality(60); repeat(12) { q.addAndroidAutoWindow(5000, 290, 300, 0, 0, 0) }
+        val ping = com.carlink.core.perf.SessionSummary.Ping(12, 40, 200, 55, 1, 0, 0)
+        Adaptive.onAndroidAutoQuality(context, q.encode() + ";" + com.carlink.core.perf.SessionSummary.encodeAa(58.0, 4800, ping, 0, 55, 8))
+        val lines = com.carlink.core.diagnostics.EventLog.entries.value.map { it.message }.filter { it.startsWith("PERF session ") }
+        assertEquals(lines.toString(), 1, lines.size)
+        val line = lines.single()
+        listOf("android_auto", "transport=wireless", "path=wifi_direct", "dur-s=60", "end=phone-left", "ttff-ms=4800", "fps-p50=58",
+            "ping-rtt-p50=12", "ping-rtt-p95=40", "ping-rtt-max=200", "safe-picture=off", "audio-buffer=8x", "exp-session=0")
+            .forEach { assertTrue("$it in $line", line.contains(it)) }
+    }
 }

@@ -3,7 +3,7 @@ package com.andrerinas.openheadunit.aap
 /**
  * CarLink: the head unit's own ping to the phone, as BYD's receiver sends it
  * (docs/perf/OFFICIAL_AA_RECEIVER.md #2: interval 1000 ms, timeout 3000 ms), wireless
- * only, as a measurement in debug and field builds and, behind the experiment `aa-ping-failfast`,
+ * only, as a measurement in every measuring build and, behind the experiment `aa-ping-failfast`,
  * as BYD's teardown.
  *
  * Pure bookkeeping, driven by a timer: [tick] says whether to send a ping now or whether the link
@@ -103,6 +103,7 @@ internal class LinkPing(
         answered++
         totalAnswered++
         if (rttCount < MAX_RTTS) rtts[rttCount++] = rtt.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        com.andrerinas.openheadunit.HostIntegration.onPingRtt?.invoke(rtt) // CarLink: PERF session (once per ping, ~1 per second)
         rtt
     }
 
@@ -124,6 +125,7 @@ internal class LinkPing(
     fun summary(nowMs: Long, force: Boolean = false): String? = synchronized(lock) {
         if (windowStartMs < 0 || (!force && nowMs - windowStartMs < WINDOW_MS)) return null
         val span = (nowMs - windowStartMs) / 1000.0
+        if (sent > 0) com.andrerinas.openheadunit.HostIntegration.onPingWindow?.invoke(sent, unanswered, wouldTimeout, fires) // CarLink: PERF session
         val line = if (sent == 0) null else {
             java.util.Arrays.sort(rtts, 0, rttCount)
             fun pct(p: Int) = if (rttCount == 0) 0 else rtts[((rttCount - 1) * p / 100.0).toInt()]
@@ -150,7 +152,7 @@ internal class LinkPing(
 
         /**
          * Whether the session sends pings at all: wireless only, and only when the experiment is on
-         * or the host marks a measuring build (debug or field). Never on USB, never in a plain release.
+         * or the host marks a measuring build. Never on USB.
          */
         fun pingWanted(wireless: Boolean, measure: Boolean, experiments: Set<String>): Boolean =
             wireless && (measure || com.andrerinas.openheadunit.HostIntegration.EXPERIMENT_PING_FAILFAST in experiments)

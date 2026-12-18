@@ -125,6 +125,7 @@ class CarPlayAdapter internal constructor(
             "pre-ms" to (if (plan.triggerAtElapsed > 0L) (ttffOrigin - plan.triggerAtElapsed).toString() else ""),
             "total-ms" to (now - t0).toString()), t0, marks)
         com.carlink.core.diagnostics.EventLog.add("CarLink", line)
+        com.carlink.core.learn.Adaptive.noteTtff(now - t0) // the session's PERF line
     }
     private val wiredStartListener: () -> Unit = { main.post { onWiredStartSession() } }
 

@@ -22,13 +22,19 @@ internal object AaAdaptive {
 
     private val lock = Any()
     private var quality = SessionQuality(30)
+    // The `PERF session` line's Android Auto side (docs/perf/EVALUATE.md): one add per window, per ping or per audio stream.
+    private val fps = com.carlink.core.perf.SessionSummary.Series()
+    private val rtt = com.carlink.core.perf.SessionSummary.RttHistogram()
+    private var underrunsTotal = 0
+    private var audioSecondsTotal = 0
     @Volatile private var auto = false
     @Volatile private var state = AudioBufferLadder.ANDROID_AUTO.initial()
 
     /** Per start (AaCommandReceiver, before the engine runs): the session's seed. */
     fun begin(context: Context) {
         val prefs = context.applicationContext.getSharedPreferences(com.andrerinas.openheadunit.utils.Settings.PREFS_NAME, Context.MODE_PRIVATE)
-        synchronized(lock) { quality = SessionQuality(30) }
+        synchronized(lock) { quality = SessionQuality(30); underrunsTotal = 0; audioSecondsTotal = 0 }
+        fps.clear(); rtt.clear()
         auto = prefs.getBoolean(AUTO_KEY, false)
         state = AudioBufferLadder.State(
             prefs.getInt(LEVEL_KEY, AudioBufferLadder.ANDROID_AUTO.defaultIndex).coerceIn(0, AudioBufferLadder.ANDROID_AUTO.levelCount - 1),
@@ -38,7 +44,10 @@ internal object AaAdaptive {
     fun install(app: Context) {
         HostIntegration.onVideoWindow = { elapsed, rendered, fed, dropped, skipped, wait ->
             synchronized(lock) { quality.addAndroidAutoWindow(elapsed, rendered, fed, dropped, skipped, wait) }
+            if (elapsed > 0) fps.add(rendered * 1000.0 / elapsed)
         }
+        HostIntegration.onPingRtt = { rtt.add(it) }
+        HostIntegration.onPingWindow = { _, unanswered, wouldTimeout, fired -> rtt.window(unanswered, wouldTimeout, fired) }
         HostIntegration.audioBufferMultiplier = { channel, _ ->
             if (auto && channel == Channel.ID_AUD) AudioBufferLadder.ANDROID_AUTO_MULTIPLIERS[state.index] else null
         }
@@ -49,6 +58,7 @@ internal object AaAdaptive {
 
     private fun onMediaStreamEnd(app: Context, underruns: Int, playedMs: Long) {
         val seconds = playedMs / 1000.0
+        synchronized(lock) { underrunsTotal += underruns; audioSecondsTotal += seconds.toInt() }
         val before = state
         val after = AudioBufferLadder.ANDROID_AUTO.next(before, underruns, seconds)
         if (underruns > 0) com.carlink.core.perf.PerfProbe.emit("audio underruns=$underruns stream=${seconds.toInt()}s multiplier=${AudioBufferLadder.ANDROID_AUTO_MULTIPLIERS[before.index]}")
@@ -59,7 +69,11 @@ internal object AaAdaptive {
 
     /** The session ended: its video totals go to the main process, which judges the picture rung. */
     fun flush(app: Context) {
-        val text = synchronized(lock) { quality.encode().also { quality = SessionQuality(30) } }
-        AaEngineHooks.sendEvent(app, AaProtocol.KIND_QUALITY, text)
+        val (text, extras) = synchronized(lock) {
+            val q = quality.encode(); quality = SessionQuality(30)
+            q to com.carlink.core.perf.SessionSummary.encodeAa(fps.percentile(50), com.andrerinas.openheadunit.aap.TtffMarks.lastTotalMs,
+                rtt.summary(), underrunsTotal, audioSecondsTotal, if (auto) AudioBufferLadder.ANDROID_AUTO_MULTIPLIERS[state.index] else null)
+        }
+        AaEngineHooks.sendEvent(app, AaProtocol.KIND_QUALITY, "$text;$extras")
     }
 }

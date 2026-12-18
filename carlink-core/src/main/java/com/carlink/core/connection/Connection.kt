@@ -323,7 +323,8 @@ object Connection {
         val picture = CarPlayHevcMemory(app).apply(automatic?.first ?: PicturePolicy.ENGINE_DEFAULTS)
         // The adaptive loop (docs/perf/ADAPTIVE.md): this session's rung and audio buffer, judged when it ends.
         com.carlink.core.learn.Adaptive.begin(app, plan.engine, automatic?.second,
-            targetFps = if (plan.engine == Engine.CARPLAY) picture.carPlayFps else picture.aaFps)
+            targetFps = if (plan.engine == Engine.CARPLAY) picture.carPlayFps else picture.aaFps,
+            transport = plan.transport.name.lowercase(), path = plan.path?.name?.lowercase() ?: "", safe = settings.safePicture.name.lowercase())
         val audioAuto = if (settings.audioDelay == com.carlink.core.settings.AudioDelay.NORMAL)
             com.carlink.core.learn.Adaptive.audioState(app, plan.engine) else null
         // The session's performance experiments (docs/perf/): decided once per connection request in

@@ -8,6 +8,7 @@ import com.carlink.core.core.Engine
 import com.carlink.core.detect.KnownPhones
 import com.carlink.core.diagnostics.EventLog
 import com.carlink.core.perf.Perf
+import com.carlink.core.perf.SessionSummary
 import java.util.concurrent.Executors
 
 /**
@@ -24,12 +25,18 @@ object Adaptive {
     internal var inline = false
     private fun background(block: () -> Unit) { if (inline) block() else executor.execute(block) }
 
-    private class Open(
+    internal class Open(
         val engine: Engine, val picKey: String?, val applied: Int, val labels: List<String>, val audioKey: String,
         val quality: SessionQuality,
+        // The `PERF session` line (docs/perf/EVALUATE.md).
+        val transport: String, val path: String, val startedAt: Long, val picture: String, val safe: String,
     ) {
         var mediaUnderruns = 0
         var mediaSeconds = 0.0
+        @Volatile var endReason: String? = null
+        @Volatile var endedAt = 0L
+        @Volatile var ttffMs = -1L
+        val fps = SessionSummary.Series()
     }
 
     private var open: Open? = null
@@ -76,17 +83,37 @@ object Adaptive {
      * A session starts (worker thread): the previous one, if still open, is judged first. [applied] is null
      * when the picture was not Automatic (nothing to learn about the ladder).
      */
-    fun begin(context: Context, engine: Engine, applied: Applied?, targetFps: Int, device: String = deviceId()) {
+    fun begin(context: Context, engine: Engine, applied: Applied?, targetFps: Int, device: String = deviceId(),
+              transport: String = "", path: String = "", safe: String = "", now: Long = android.os.SystemClock.elapsedRealtime()) {
+        // A previous session still open ends here: another one starts (a retry, a path change).
+        noteEnd("replaced")
         finish(context)
         synchronized(lock) {
-            open = Open(engine, applied?.key, applied?.offset ?: 0, applied?.labels.orEmpty(), audioKey(engine, device), SessionQuality(targetFps))
+            val rung = applied?.let { it.labels.getOrNull(it.offset) } ?: "fixed"
+            open = Open(engine, applied?.key, applied?.offset ?: 0, applied?.labels.orEmpty(), audioKey(engine, device), SessionQuality(targetFps),
+                transport, path, now, rung, safe)
         }
+    }
+
+    /** Why the open session ends, first word wins (the end events come in a chain: failure, then stop). */
+    fun noteEnd(reason: String, now: Long = android.os.SystemClock.elapsedRealtime()) {
+        synchronized(lock) { open?.let { if (it.endReason == null) { it.endReason = reason; it.endedAt = now } } }
+    }
+
+    /** The first picture was drawn, [ms] after the trigger (CarPlay; Android Auto sends its own with the quality). */
+    fun noteTtff(ms: Long) {
+        synchronized(lock) { open?.let { if (it.ttffMs < 0) it.ttffMs = ms } }
     }
 
     // ---- window feeds: called once per engine window ----
 
     fun onCarPlayVideoWindow(seconds: Double, rxFps: Double, shownFps: Double, decodeP90Ms: Int, recoveries: Int) {
-        synchronized(lock) { open?.takeIf { it.engine == Engine.CARPLAY }?.quality?.addCarPlayWindow(seconds, rxFps, shownFps, decodeP90Ms, recoveries) }
+        synchronized(lock) {
+            open?.takeIf { it.engine == Engine.CARPLAY }?.let {
+                it.quality.addCarPlayWindow(seconds, rxFps, shownFps, decodeP90Ms, recoveries)
+                if (seconds > 0) it.fps.add(shownFps)
+            }
+        }
     }
 
     /** CarPlay's music stream, one window: only windows the track was playing count toward the rate. */
@@ -112,7 +139,8 @@ object Adaptive {
         val s = synchronized(lock) { open?.takeIf { it.engine == Engine.ANDROID_AUTO }?.also { open = null } } ?: return
         val app = context.applicationContext
         val parsed = SessionQuality.decode(0, detail)
-        background { runCatching { judge(app, s, parsed) } }
+        val extras = SessionSummary.decodeAa(detail)
+        background { runCatching { judge(app, s, parsed, extras) } }
     }
 
     /** ":aa" sent the audio buffer state a media stream ended with. */
@@ -131,11 +159,12 @@ object Adaptive {
         }
     }
 
-    private fun judge(app: Context, s: Open, android: SessionQuality? = null) {
+    private fun judge(app: Context, s: Open, android: SessionQuality? = null, extras: Map<String, String> = emptyMap()) {
         val st = store(app)
         val q = android ?: s.quality
         val verdict = q.verdict()
         EventLog.add(Perf.TAG, "session quality ${s.engine.name.lowercase()} ${q.encode()} verdict=${verdict.kind.name.lowercase()} (${verdict.why})")
+        runCatching { EventLog.add("CarLink", sessionLine(st, s, q, extras)) }
         if (s.picKey != null && s.labels.isNotEmpty()) {
             val before = s.applied
             val next = LadderMemory(st).record(s.picKey, s.applied, s.labels, verdict)
@@ -150,6 +179,26 @@ object Adaptive {
                 EventLog.add("CarLink", "CarPlay music buffer ${if (next.index > cur.index) "raised" else "lowered"}: ${s.mediaUnderruns} underruns in ${s.mediaSeconds.toInt()} s")
             } else if (next.encode() != st.get(key)) st.put(key, next.encode())
         }
+    }
+
+    /** The `PERF session` line for [s] (docs/perf/EVALUATE.md). Runs once per session, off every hot path. */
+    internal fun sessionLine(st: LearnedStore, s: Open, q: SessionQuality, extras: Map<String, String>): String {
+        val aa = s.engine == Engine.ANDROID_AUTO
+        val ended = s.endedAt.takeIf { it > 0 } ?: android.os.SystemClock.elapsedRealtime()
+        val ttff = if (aa) extras["ttff"]?.toLongOrNull() ?: -1L else s.ttffMs
+        val fps = if (aa) extras["fps"]?.toDoubleOrNull() ?: -1.0 else s.fps.percentile(50)
+        val underruns = if (aa) extras["ur"]?.toIntOrNull() ?: 0 else s.mediaUnderruns
+        val audioSeconds = if (aa) extras["as"]?.toIntOrNull() ?: 0 else s.mediaSeconds.toInt()
+        val audio = if (aa) extras["abuf"]?.let { "${it}x" } ?: "fixed"
+            else "L${AudioBufferLadder.CARPLAY.decode(st.get(s.audioKey)).index}"
+        return SessionSummary.format(SessionSummary.Facts(
+            engine = s.engine.name.lowercase(), transport = s.transport, path = s.path,
+            wallMs = (ended - s.startedAt).coerceAtLeast(0), end = s.endReason ?: "unknown", ttffMs = ttff,
+            videoSeconds = q.seconds, fpsP50 = fps, fed = q.fed, dropped = q.dropped, skipped = q.skipped,
+            recoveries = q.recoveries, badWindows = q.badWindows, windows = q.windows,
+            underruns = underruns, audioSeconds = audioSeconds, ping = if (aa) SessionSummary.pingOf(extras) else null,
+            picture = s.picture, safe = s.safe, audio = audio,
+            expSession = Perf.experiments?.current?.number ?: 0L, exp = Perf.experiments?.current?.token() ?: "exp=none"))
     }
 
     internal const val AUDIO_PREFIX = "aud|"

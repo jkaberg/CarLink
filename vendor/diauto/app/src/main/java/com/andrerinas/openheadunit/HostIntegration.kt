@@ -324,6 +324,19 @@ object HostIntegration {
     var onVideoWindow: ((elapsedMs: Long, rendered: Long, fed: Long, dropped: Long, skipped: Long, inputWaitMs: Long) -> Unit)? = null
 
     /**
+     * CarLink: one answered head unit ping's round trip in ms (wireless sessions that ping; about once a
+     * second). The host sums a session's round trips for its `PERF session` line.
+     */
+    @Volatile
+    @JvmStatic
+    var onPingRtt: ((rttMs: Long) -> Unit)? = null
+
+    /** CarLink: one 5 s ping window's counts: pings sent, unanswered, windows that would have timed out, teardowns fired. */
+    @Volatile
+    @JvmStatic
+    var onPingWindow: ((sent: Int, unanswered: Int, wouldTimeout: Int, fired: Int) -> Unit)? = null
+
+    /**
      * CarLink: the latency multiplier for an audio track about to be built ([channel] is Channel.ID_AUD, ID_AU1 or
      * ID_AU2; [configured] the engine's own value). Null, or a null result, keeps it. Asked once per track.
      */
@@ -389,7 +402,7 @@ object HostIntegration {
     var experiments: Set<String> = emptySet()
 
     /**
-     * CarLink: true in a debug or field build. A wireless session then sends the head unit's own
+     * CarLink: true in every measuring build (debug and release). A wireless session then sends the head unit's own
      * ping to measure the link, with or without the experiment `aa-ping-failfast`. False (a
      * release) sends no ping unless that experiment is on. Never pings over USB.
      */

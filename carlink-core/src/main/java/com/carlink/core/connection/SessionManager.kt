@@ -873,6 +873,7 @@ class SessionManager(
     }
 
     private fun stopSession(driver: Boolean) {
+        com.carlink.core.learn.Adaptive.noteEnd(if (driver) "driver" else "stopped") // first reason wins
         wirelessRecovery?.let(main::removeCallbacks)
         wirelessRecovery = null
         connectedSince = null
@@ -1223,6 +1224,7 @@ class SessionManager(
                 replaceAttempt(a, a.index, SessionState.Phase.Starting, notice = null, networkSuspect = false)
             }
             is AdapterEvent.Ended -> {
+                com.carlink.core.learn.Adaptive.noteEnd(if (event.byUser) "driver" else "phone-left")
                 note("${plan.engine} session ended${if (event.byUser) " by the driver" else ""}")
                 // The phone left (unplugged, or gone from the car's Wi-Fi and Bluetooth): Home, not
                 // the engine's waiting screen.
@@ -1242,6 +1244,7 @@ class SessionManager(
                 if (!event.byUser) restartReturnedUsbPhone(request)
             }
             is AdapterEvent.Failed -> {
+                com.carlink.core.learn.Adaptive.noteEnd("failed-${event.reason.name.lowercase()}")
                 profiles.recordFailure(request, plan.path, event.reason.name, a.stage, event.detail)
                 // A link that worked before is retried on the same path first (bounded).
                 if (scheduleWirelessRecovery(a, event.reason, event.detail)) return
@@ -1479,6 +1482,7 @@ class SessionManager(
     }
 
     private fun failSession(a: Attempt, reason: FailureReason, detail: String?) {
+        com.carlink.core.learn.Adaptive.noteEnd("failed-${reason.name.lowercase()}")
         recordProjectionLoss()
         if (scheduleWirelessRecovery(a, reason, detail)) return
         note("${a.plan.engine} failed: $reason${detail?.let { " ($it)" } ?: ""}")
