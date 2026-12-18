@@ -130,7 +130,7 @@ class AaSessionSettingsTest {
         val byd = values(settings = base.copy(bydDirections = true), profile = VehicleProfile.BYD_DILINK).values
         assertEquals(false, byd["music-via-bluetooth"])
         assertEquals("directions on the car's navigation slider", true, byd["car-volume-groups"])
-        assertEquals(false, generic["car-volume-groups"])
+        assertEquals("another stereo keeps the engine's own value", false, generic.containsKey("car-volume-groups"))
         assertEquals(true, byd["byd-navigation-enabled"])
         assertEquals(false, values(settings = base.copy(bydDirections = false), profile = VehicleProfile.BYD_DILINK).values["byd-navigation-enabled"])
     }
