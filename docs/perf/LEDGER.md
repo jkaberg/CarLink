@@ -581,6 +581,11 @@ Decision: no change from this entry. The automatic leave (`HomeWifiPause`) is bu
 run on the car.
 Next: after B15, repeat the 120 s window parked and driving, with no ADB client connected from outside.
 
+**B15's helper against `service call`**, same evening, parked, no phone connected, gear read in a loop in the car's shell
+(CPU is user + system of the started processes; `adbd` and `autoservice` are not in it): 200 `service call` processes
+took 5.45 s of CPU, 27 ms a read. The helper took 0.52 s for one read and 0.98 s for 2001, so about 0.2 ms a read after
+a 0.5 s start. It holds about 22 MB of its own memory. One run each. Not yet measured: a whole session with it.
+
 **Wireless CarPlay, same evening**, iPhone (iOS 27.2.1), Wi-Fi Direct on 5200 MHz, 1.1.1. Five sessions in a row
 ended because the iPhone left the car's Wi-Fi 15.9-17.6 s after joining it (its data stops at the link change; `CarPlayLinkWatch`
 then ended the session correctly, 2-3 s later). A USB device named "Auto Box" (a wireless CarPlay adapter) was
