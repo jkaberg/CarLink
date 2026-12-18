@@ -23,6 +23,7 @@ class AapNavigation(
     private val debounceHandler = Handler(Looper.getMainLooper())
     private var isBroadcastScheduled = false
     private var pendingNavEventType = NAV_EVENT_TYPE_TURN
+    private var forecastLogged = false // CarLink
 
     private val debouncedBroadcastEmitter = Runnable {
         isBroadcastScheduled = false
@@ -139,6 +140,11 @@ class AapNavigation(
                     true
                 }
             }
+            VEHICLE_ENERGY_FORECAST -> { // CarLink: Maps' charging plan for the car (#3); only logged, to learn whether phones send it
+                if (!forecastLogged) AppLog.i("Nav: the phone sent a vehicle energy forecast (${message.size} bytes)")
+                forecastLogged = true
+                true
+            }
             else -> {
                 AppLog.d("Nav: passthrough type ${message.type}")
                 false
@@ -194,6 +200,7 @@ class AapNavigation(
 
     companion object {
         private const val BROADCAST_DEBOUNCE_MS = 1000L
+        private const val VEHICLE_ENERGY_FORECAST = 0x8008 // CarLink: the phone sends it from protocol 5.1 on; DiAuto announces 1.2
         private const val NAV_EVENT_TYPE_TURN = 0
         private const val NAV_EVENT_TYPE_START = 1
         private const val NAV_EVENT_TYPE_STOP = 2

@@ -44,6 +44,12 @@ open-android-auto's enums, and Google's VEM v1.2 schema (field names only).
    unknown number throws, and that ends the session. A unit test covers this.
 7. Later, not in this change: sensor 26 (SoC curve, arrival targets), preconditioning (field 10),
    and the VehicleEnergyForecast return path (0x8008).
+   What is known (2026-12-18): phones send the forecast from protocol version 5.1 on (openautolink,
+   aa-proxy-rs), and DiAuto announces 1.2, so none is expected until that is raised, which changes the whole
+   session and needs its own test. CarLink logs the message if it comes (`vehicle energy forecast`). Its
+   fields are in BYD's own DiCarServer (`energy_forecast.proto`, wheregoes/byd-dolphin-hacking): next-stop
+   arrival Wh, distance, time, and the charging stop's departure Wh, power and minutes. Sensor 26 is only
+   known as an opaque bytes field; no source documents its content, so there is nothing to send yet.
 
 ## The energy model
 

@@ -1463,9 +1463,16 @@ class NativeAaHandshakeManager(
             // CarLink (upstream PR #958): the manual job takes the loop's slot, so forget what the
             // loop last poked for; the credential delivery then starts the retry loop in its place.
             lastPokeTriggerCredentials = null
+            // CarLink: paging the phone takes longer than the network's details, and the handshake waits for
+            // those before it sends them, so this unit's own radio pages at once. The empty key keeps the
+            // credential delivery from replacing a dial already under way (PokeLoopPolicy.shouldRestartLoop).
+            val early = credentials == null && com.andrerinas.openheadunit.HostIntegration.quickOpener // CarLink
+            if (early) lastPokeTriggerCredentials = Triple("", "", "") // CarLink
             pokeJob = scope.launch(Dispatchers.IO + CoroutineName("NativeAa-ManualWakeup")) {
+                val acceptedAtRequest = aaAcceptCount // CarLink
+                if (early) stateChanged.awaitTrue(PokeLoopPolicy.LISTENERS_READY_WAIT_MS) { this@NativeAaHandshakeManager.isActive() } // CarLink
                 // Pre-flight: Ensure WiFi credentials (SSID/IP) are ready before connecting RFCOMM to phone.
-                if (credentials == null) {
+                if (credentials == null && !early) { // CarLink: early
                     AppLog.i("NativeAA: WiFi credentials not ready before manual poke. Requesting WiFi refresh...")
                     (context as? AapService)?.triggerWifiDirectRefresh()
                     val waitStart = SystemClock.elapsedRealtime() // CarLink: event-driven, no poll (ChangeSignal)
@@ -1474,6 +1481,10 @@ class NativeAaHandshakeManager(
                     AppLog.i("NativeAA: Pre-poke credential wait completed. SSID=${credentials?.ssid}, IP=${credentials?.ip} (waited ${waitedMs}ms)")
                 }
 
+                if (aaAcceptCount != acceptedAtRequest || isHandshakeInFlight()) { // CarLink: it called by itself meanwhile
+                    AppLog.i("NativeAA: ${device.name ?: "the phone"} is already calling; no poke needed.")
+                    return@launch
+                }
                 AppLog.i("NativeAA: Attempting manual poke to ${device.name}...")
                 val acceptedBefore = aaAcceptCount
                 fun phoneArrived() = aaAcceptCount != acceptedBefore || isHandshakeInFlight() ||

@@ -177,6 +177,7 @@ class CarPlayAdapter internal constructor(
         hooks.setMilestoneListener(milestoneListener)
         hooks.setWiredStartSessionListener(wiredStartListener)
         Log.i(TAG, "start transport=${plan.transport} path=${plan.path} attempt=${plan.attempt} " +
+            (plan.phoneAddress?.takeIf { plan.transport == Transport.WIRELESS }?.let { "acl=${if (hooks.phoneLinked(it)) "up" else "down"} " } ?: "") +
             "phone=${plan.phoneAddress != null} usb=${plan.usbAttach != null}")
         // DiPlay reads the transport and the iPhone from its preferences when the host opens (§6).
         if (plan.transport == Transport.WIRELESS && plan.phoneAddress != null) {
