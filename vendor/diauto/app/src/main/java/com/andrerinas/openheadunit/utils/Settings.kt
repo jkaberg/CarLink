@@ -472,6 +472,9 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean("debug-video-low-latency", false)
         set(value) { prefs.edit().putBoolean("debug-video-low-latency", value).apply() }
 
+    /** CarLink: of a burst of frames, show the newest instead of each in turn (Settings > Display > Advanced). */
+    val newestPicture: Boolean get() = prefs.getBoolean("newest-picture", true)
+
     /** One in this many of the targeted messages is faulted. See [debugVideoFaultInjection]. */
     var debugVideoFaultRate: Int
         get() = prefs.getInt("debug-video-fault-rate", VideoFaultInjector.DEFAULT_RATE)

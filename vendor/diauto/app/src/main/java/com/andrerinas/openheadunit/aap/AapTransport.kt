@@ -124,8 +124,8 @@ class AapTransport(
     /** The video config went out with [window] unacked messages: the session's actual ack mode, once. */
     internal fun logAckMode(window: Int) {
         if (videoAcks == null) return
-        AppLog.i("PERF flow ack-after-decode on window=%d valve=%dms queue=%d shown=every-frame keyframe-on-drop=kept%s",
-            window, VideoAckLedger.DEFAULT_TIMEOUT_MS, videoDecoder.feedQueueCapacity, if (ackBudget) " budget=on" else "")
+        AppLog.i("PERF flow ack-after-decode on window=%d valve=%dms queue=%d shown=%s keyframe-on-drop=kept%s",
+            window, VideoAckLedger.DEFAULT_TIMEOUT_MS, videoDecoder.feedQueueCapacity, if (settings.newestPicture) "newest" else "every-frame", if (ackBudget) " budget=on" else "")
     }
 
     private fun openVideoAcks() {

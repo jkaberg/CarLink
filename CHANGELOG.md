@@ -12,6 +12,8 @@ is what the in-app update popup shows.
 - BYD: the car’s own call screen no longer covers CarPlay or Android Auto; you answer and hang up on the phone’s own screen there. It is back as soon as you leave. Settings › Car › Answer calls in CarPlay or Android Auto; on once the car’s ADB is approved.
 - BYD: spoken directions from Android Auto now use the car’s own navigation volume, as CarPlay’s do, so they can be louder or softer than the music. CarLink tells you if that volume is at 0. Settings › Sound › Directions on the car’s navigation volume.
 - Android Auto comes back faster after a restart of the session, such as turning the screen: CarLink now listens for the phone before it first calls back, instead of often missing that call and waiting 5 seconds for the next. Turning the screen also starts the change sooner, and a BYD skips two short waits on every connection.
+- Android Auto connects sooner when the phone’s Bluetooth comes on a little late: CarLink now calls the phone the moment it connects, instead of missing it and starting over some 10 seconds later.
+- Android Auto: less delay when pictures arrive in bursts; CarLink skips to the newest one. Settings › Display › Advanced › Skip to the newest picture turns it off.
 - Fixed: Android Auto was cut off at the top and bottom after turning a BYD’s screen with the climate bar kept.
 - BYD: the wheel’s answer button opens Siri or Google Assistant when there is no call, and no longer opens the car’s phone app over CarPlay or Android Auto.
 - BYD: the dashboard shows the artist before the song.

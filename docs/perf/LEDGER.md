@@ -143,7 +143,7 @@ adbd CPU. Android Auto lines are in the `:aa` log (`diagnostics/current.log`) an
 Written by `AapTransport` through `AppLog.i("PERF ...")` when `aa-ack-after-decode` is on; the
 analyser sums the counters per session.
 
-    PERF flow ack-after-decode on window=<n> valve=1000ms queue=<n> shown=every-frame keyframe-on-drop=kept[ budget=on]
+    PERF flow ack-after-decode on window=<n> valve=1000ms queue=<n> shown=newest|every-frame keyframe-on-drop=kept[ budget=on]
         (once per session: window 16 on wireless, and `queue=` the capacity the feed queue will have,
         `maxOf(its normal depth, 24)`, whatever the decoder; real drops still ask for a keyframe, only
         the pacing and catch-up requests are gone because those no longer drop)
@@ -165,6 +165,12 @@ Every `PERF` line of a session sits between that session's `PERF exp session=<n>
 the next one, so `scripts/perf/analyze.py` groups `video` (FrameTrace) and `flow` lines under the
 session token and the arms compare on `age-p50`, `age-p95` and `age-max` next to FrameTrace's
 phone-to-screen percentiles.
+
+`shown=newest` (Settings > Display > Advanced > Skip to the newest picture, on by default): a burst is released
+with show times at most one refresh ahead, so the compositor drops what is overtaken. Those frames are acked
+like any other and counted in `thrown-away` of `PERF frame window`. Before, on the Tang (jkaberg/CarLink#4):
+waiting for the compositor 15 ms median, 49 ms p90; car p50 54-79 ms, p95 about 110 ms. After: to measure, with
+the switch on and off.
 
 With `aa-ack-budget` on the window line ends with ` eff-window-min=9 eff-window-avg=11.5 held-max=7
 held-valve=0`: eff-window-* = frames the phone may have in flight after the latency budget (16 minus

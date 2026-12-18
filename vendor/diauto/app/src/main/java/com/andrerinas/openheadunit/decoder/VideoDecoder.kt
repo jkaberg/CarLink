@@ -1905,13 +1905,20 @@ class VideoDecoder(
         AppLog.i("Output thread started")
         val pacer = if (Build.VERSION.SDK_INT >= 21 && settings.viewMode == Settings.ViewMode.SURFACE)
             FrameReleasePacer(settings.displayRefreshRate) else null
+        val newest = if (pacer != null && settings.newestPicture) NewestPicturePacer(settings.displayRefreshRate) else null // CarLink
         // CarLink (experiment aa-ack-after-decode): every decoded frame is shown at once and paid to
-        // the phone as it is released; no pacing, no catch-up. The pacer still runs as a shadow, to
+        // the phone as it is released; no catch-up here: of a burst, the compositor drops what is
+        // already overtaken ([NewestPicturePacer]). The old pacer still runs as a shadow, to
         // count the frames the old path would have skipped.
         fun releaseFrame(codec: MediaCodec, index: Int): Boolean {
             val ledger = ackLedger
             if (ledger != null) {
                 if (pacer != null && pacer.schedule(System.nanoTime()) == null) ledger.onWouldDrop()
+                if (newest != null) { // CarLink: the compositor drops a frame the next one has caught up with; still acked
+                    codec.releaseOutputBuffer(index, newest.showAt(System.nanoTime()))
+                    if (newest.replaced) com.andrerinas.openheadunit.HostIntegration.videoTrace?.onSkipped(1)
+                    return true
+                }
                 codec.releaseOutputBuffer(index, true)
                 return true
             }
