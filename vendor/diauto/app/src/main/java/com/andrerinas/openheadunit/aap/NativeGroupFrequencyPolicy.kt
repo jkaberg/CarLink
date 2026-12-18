@@ -5,8 +5,10 @@ object NativeGroupFrequencyPolicy {
     private val STATION_5 = setOf(5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805, 5825)
 
     fun preferredFrequency(stationFrequency: Int, associated: Boolean, force24: Boolean,
-                           retryCount: Int, recreateCount: Int): Int {
-        if (!associated || force24 || retryCount != 0 || recreateCount != 0) return 0
+                           retryCount: Int, recreateCount: Int, fixedMhz: Int = 0): Int {
+        if (force24 || retryCount != 0 || recreateCount != 0) return 0
+        // CarLink: with no joined station the host's fixed 5 GHz channel goes first (a refusal falls back to the band request).
+        if (!associated) return fixedMhz.takeIf { it in STATION_5 } ?: 0
         // Non-DFS 20 MHz primary channels; let the driver enforce its regulatory domain.
         return if (stationFrequency in STATION_5) stationFrequency else 0
     }

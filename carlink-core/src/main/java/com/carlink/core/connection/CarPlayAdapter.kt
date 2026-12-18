@@ -55,11 +55,16 @@ class CarPlayAdapter internal constructor(
     private val onFailure: (String?) -> Unit = {},
     /** Whether a perf experiment is on for the running connection request (docs/perf/LEDGER.md). */
     private val perfOn: (String) -> Boolean = { Perf.experiments?.current?.isOn(it) == true },
+    /** This device's API level (experiment `p2p-keep-group` needs 29). */
+    private val sdk: Int = Build.VERSION.SDK_INT,
+    /** Whether the head unit's own Wi-Fi is joined (experiment `p2p-keep-group`: the fixed channel is asked for only when it is not). */
+    private val stationConnected: () -> Boolean = { false },
 ) : EngineAdapter {
 
     constructor(context: Context) : this(DiPlayEngineHooks(context.applicationContext), {
         com.carlink.core.detect.ExternalBluetoothProbe.current(context.applicationContext).classification.hasSignals
-    }, { WifiDirectSupport.noteFailure(context.applicationContext, it) })
+    }, { WifiDirectSupport.noteFailure(context.applicationContext, it) },
+        stationConnected = { P2pKeepStation.read(context.applicationContext).connected })
 
     override val engine: Engine = Engine.CARPLAY
 
@@ -127,6 +132,9 @@ class CarPlayAdapter internal constructor(
         }
         hooks.setWirelessEnabled(plan.transport == Transport.WIRELESS)
         if (plan.transport == Transport.WIRELESS) hooks.holdWifi(true)
+        // Experiment p2p-keep-group: the group outlives this session's close, and the first channel is the fixed one.
+        keepArmed = P2pKeep.applies(perfOn(Perf.P2P_KEEP_GROUP), sdk, plan.transport, plan.path, plan.selfMode)
+        hooks.setP2pKeep(keepArmed, if (keepArmed) P2pKeep.fixedFrequency(true, sdk, stationConnected()) else 0)
         if (plan.transport == Transport.WIRELESS && plan.path == WirelessPath.WIFI_DIRECT) {
             linkWatch.reset()
             // The watch's own 9 s ended joins the manager's switch window had promised 25 s (2026-12-02 #s22).
@@ -147,7 +155,33 @@ class CarPlayAdapter internal constructor(
         }
     }
 
-    override fun stop(onStopped: () -> Unit) {
+    /** The session in progress (or last) was started with `p2p-keep-group` on, over Wi-Fi Direct. */
+    private var keepArmed = false
+    private var keptPhone: String? = null
+
+    override fun hasKeptGroup(phoneAddress: String?): Boolean =
+        keepArmed && hooks.keptWifiDirectGroup() && (phoneAddress == null || keptPhone.equals(phoneAddress, ignoreCase = true))
+
+    override fun stop(keepWirelessNetwork: Boolean, onStopped: () -> Unit) {
+        val keep = keepWirelessNetwork && keepArmed
+        if (keep) keptPhone = plan?.phoneAddress
+        hooks.setP2pKeep(keep, 0)
+        if (!keep && !hooks.hasSession() && hooks.keptWifiDirectGroup()) {
+            // Nothing runs, a kept group is left: this stop removes it (idle, screen off, another engine).
+            Log.i(TAG, "removing the kept Wi-Fi Direct group")
+            Thread({
+                runCatching { hooks.releaseKeptWifiDirectGroup() }
+                main.post { stopSessionAndDetach(onStopped) }
+            }, "carlink-cp-group-release").start()
+            return
+        }
+        stopSessionAndDetach(onStopped)
+        if (!keep) keepArmed = false
+    }
+
+    override fun stop(onStopped: () -> Unit) = stop(false, onStopped)
+
+    private fun stopSessionAndDetach(onStopped: () -> Unit) {
         // The caller asked: no more events for this session, only the completion.
         listener = null
         Log.i(TAG, "stop requested hasSession=${hooks.hasSession()}")
@@ -301,6 +335,8 @@ class CarPlayAdapter internal constructor(
             CarPlayHostIntegration.onHostState = HostStates::dispatch
             // The engine's PERF lines (docs/perf/LEDGER.md) join CarLink's own log, which the export carries.
             CarPlayHostIntegration.perfLog = { com.carlink.core.diagnostics.EventLog.add(com.carlink.core.perf.Perf.TAG, it) }
+            // p2p-keep-group: DiPlay's group events (created, reused, kept) as PERF p2pkeep lines.
+            com.shilapi.xcertplay.network.P2pKeepGroup.log = { com.carlink.core.diagnostics.EventLog.add(com.carlink.core.perf.Perf.TAG, it) }
             // The default-grant wait counts from the iPhone's attach (UsbAttachTimes).
             com.shilapi.xcertplay.orchestration.CarPlayController.usbAttachAgeMillis =
                 { com.carlink.core.detect.UsbAttachTimes.ageMillis(it.deviceName) }
@@ -371,6 +407,18 @@ interface CarPlayEngineHooks {
 
     /** Keeps Wi-Fi out of power save while a wireless session runs (DiAuto holds the same lock). */
     fun holdWifi(on: Boolean) {}
+
+    /**
+     * Experiment `p2p-keep-group`: DiPlay's Wi-Fi Direct close leaves the group up ([keepOnClose]) and the
+     * group's first frequency while the car's own Wi-Fi is not joined ([fixedMhz], 0: as before).
+     */
+    fun setP2pKeep(keepOnClose: Boolean, fixedMhz: Int) {}
+
+    /** A Wi-Fi Direct group DiPlay left up after its last session. */
+    fun keptWifiDirectGroup(): Boolean = false
+
+    /** Removes that group (blocking, up to a few seconds: not on the main thread); true when there was one. */
+    fun releaseKeptWifiDirectGroup(): Boolean = false
 }
 
 /** Fans DiPlay's single host-state hook out to every listener (adapter, waiting view). */
@@ -396,6 +444,16 @@ internal class DiPlayEngineHooks(private val app: Context) : CarPlayEngineHooks 
         pendingOpen?.let { (app as Application).unregisterActivityLifecycleCallbacks(it) }
         pendingOpen = null
     }
+
+    override fun setP2pKeep(keepOnClose: Boolean, fixedMhz: Int) {
+        com.shilapi.xcertplay.network.P2pKeepGroup.keepOnClose = keepOnClose
+        com.shilapi.xcertplay.network.P2pKeepGroup.fixedFrequencyMhz = fixedMhz
+    }
+
+    override fun keptWifiDirectGroup(): Boolean = com.shilapi.xcertplay.network.P2pKeepGroup.hasKept()
+
+    override fun releaseKeptWifiDirectGroup(): Boolean =
+        com.shilapi.xcertplay.network.P2pKeepGroup.release(app.getSystemService(WifiP2pManager::class.java))
 
     override fun stopSession(completion: () -> Unit) {
         // A stopped (or switched) session must not open its CarPlay screen later over Home or Android Auto.

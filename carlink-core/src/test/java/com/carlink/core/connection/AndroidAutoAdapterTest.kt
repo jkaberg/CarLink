@@ -33,9 +33,12 @@ class AndroidAutoAdapterTest {
     private var alive = false
     private val adapters = mutableListOf<AndroidAutoAdapter>()
 
+    private var keepIdle = 0L
+
     private fun adapter(profile: VehicleProfile = VehicleProfile.GENERIC) = AndroidAutoAdapter(
         app, { profile }, { commands += it }, { alive }, SystemClock::elapsedRealtime,
         AaSessionTracker.Limits(), stopTimeoutMillis = 20_000, removeLeftoverGroup = { done -> groupRemovals++; done() },
+        keepIdleMillis = { keepIdle },
     ).also { adapters += it }
 
     private var groupRemovals = 0
@@ -233,5 +236,32 @@ class AndroidAutoAdapterTest {
         assertTrue(usb.recover(RecoveryAction.RESWITCH_USB))
         assertEquals(P.COMMAND_RESWITCH_USB, command(commands.last()))
         assertFalse(usb.recover(RecoveryAction.NUDGE))
+    }
+
+    // Experiment p2p-keep-group: a keeping stop leaves the group for the idle window, not for ever.
+    @Test fun aKeepingStopWithTheExperimentOnGivesTheGroupTheIdleWindow() {
+        keepIdle = P2pKeep.IDLE_MILLIS
+        val a = started()
+        a.stop(true) {}
+        val stop = commands.last { command(it) == P.COMMAND_STOP }
+        assertTrue(stop.getBooleanExtra(P.EXTRA_KEEP_GROUP, false))
+        assertEquals(P2pKeep.IDLE_MILLIS, stop.getLongExtra(P.EXTRA_GRACE_MILLIS, 0L))
+        assertTrue(a.hasKeptGroup("AA:BB:CC:DD:EE:FF"))
+    }
+
+    @Test fun aKeepingStopWithoutTheExperimentKeepsUntilTheNextStartAsBefore() {
+        val a = started()
+        a.stop(true) {}
+        val stop = commands.last { command(it) == P.COMMAND_STOP }
+        assertTrue(stop.getBooleanExtra(P.EXTRA_KEEP_GROUP, false))
+        assertEquals(0L, stop.getLongExtra(P.EXTRA_GRACE_MILLIS, 0L))
+    }
+
+    @Test fun theDriversDisconnectKeepsItsThirtySecondGraceWithTheExperimentOn() {
+        keepIdle = P2pKeep.IDLE_MILLIS
+        val a = started()
+        a.stopForDriver {}
+        val stop = commands.last { command(it) == P.COMMAND_STOP }
+        assertEquals(AndroidAutoAdapter.GROUP_GRACE_MILLIS, stop.getLongExtra(P.EXTRA_GRACE_MILLIS, 0L))
     }
 }

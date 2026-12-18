@@ -53,6 +53,8 @@ class AndroidAutoAdapter internal constructor(
     private val carMusicLink: com.carlink.core.connection.aa.AaCarMusicLink? = null,
     /** The car's speed and gear (Share speed and gear); null: never announced. */
     private val motion: com.carlink.core.connection.aa.AaMotionFeed? = null,
+    /** Experiment `p2p-keep-group`: how long a group left up for a restart stays up with no session (0: until the next start or stop). */
+    private val keepIdleMillis: () -> Long = { if (com.carlink.core.perf.Perf.experiments?.current?.isOn(com.carlink.core.perf.Perf.P2P_KEEP_GROUP) == true) P2pKeep.IDLE_MILLIS else 0L },
 ) : EngineAdapter {
 
     /** [vehicleProfile] gates BYD-only engine behaviour per session (DA§12). */
@@ -290,7 +292,7 @@ class AndroidAutoAdapter internal constructor(
         }
         val keep = keepWirelessNetwork && sessionOpen && session?.plan?.transport == Transport.WIRELESS &&
             session?.plan?.selfMode != true
-        val graceMillis = if (keep && grace) GROUP_GRACE_MILLIS else 0L
+        val graceMillis = if (keep && grace) GROUP_GRACE_MILLIS else if (keep) keepIdleMillis() else 0L
         session?.tracker?.close()
         handler.removeCallbacks(tick)
         stopCallbacks += onStopped
@@ -305,7 +307,7 @@ class AndroidAutoAdapter internal constructor(
         val token = nextToken.incrementAndGet()
         stopToken = token
         orphanCheck = false
-        Log.i(TAG, "stop requested${if (graceMillis > 0) " (keeping Wi-Fi Direct group for ${graceMillis / 1000} s after Disconnect)"
+        Log.i(TAG, "stop requested${if (graceMillis > 0) " (keeping Wi-Fi Direct group for ${graceMillis / 1000} s${if (grace) " after Disconnect" else ""})"
             else if (keep) " (keeping Wi-Fi Direct for the restart)" else ""}")
         ev?.stop() // before the stop: a later battery broadcast would start ":aa" again
         runCatching { carMusicLink?.stop() }.onFailure { Log.w(TAG, "car music link: $it") }

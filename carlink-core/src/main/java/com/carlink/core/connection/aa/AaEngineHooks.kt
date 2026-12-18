@@ -151,6 +151,9 @@ object AaEngineHooks {
         val prefs = context.applicationContext.getSharedPreferences(
             com.andrerinas.openheadunit.utils.Settings.PREFS_NAME, Context.MODE_PRIVATE)
         HostIntegration.experiments = prefs.getStringSet(AaSessionSettings.PERF_ON_KEY, null).orEmpty().toSet()
+        // p2p-keep-group: the fixed 5 GHz channel while the car's own Wi-Fi is not joined (a refusal falls back to the band request).
+        HostIntegration.p2pFixedFrequencyMhz =
+            if (com.carlink.core.perf.Perf.P2P_KEEP_GROUP in HostIntegration.experiments) com.carlink.core.connection.P2pKeep.FIXED_MHZ else 0
         com.carlink.core.perf.PerfProbe.emit("exp ${prefs.getString(AaSessionSettings.PERF_TOKEN_KEY, null) ?: "session=0 exp=none"}")
     }
 

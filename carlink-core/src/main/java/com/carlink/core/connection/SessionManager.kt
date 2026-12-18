@@ -176,6 +176,8 @@ class SessionManager(
     private val startPerfSession: () -> Unit = {},
     /** Whether a perf experiment is on for the current connection request. */
     private val perfOn: (String) -> Boolean = { Perf.experiments?.current?.isOn(it) == true },
+    /** This device's API level (experiment `p2p-keep-group` needs 29). */
+    private val sdk: Int = android.os.Build.VERSION.SDK_INT,
 ) {
     /** Everything [SessionManager] reads from the device and the stored preferences. */
     interface Environment {
@@ -328,6 +330,14 @@ class SessionManager(
     private var lastPath: WirelessPath? = null
     private var lastPathPhone: String? = null
     private var lastPathEndedAt = 0L
+    /** Experiment `p2p-keep-group`: the engine whose Wi-Fi Direct group is left up between sessions, and since when; null: none. */
+    private var p2pKept: Engine? = null
+    private var p2pKeptAt = 0L
+    private val p2pIdle = Runnable {
+        val kept = p2pKept ?: return@Runnable
+        if (running == kept || _state.value.isActive) { p2pKept = null; return@Runnable } // in use again
+        releaseKeptGroup(P2pKeep.Release.IDLE.label)
+    }
     /** When a kept Wi-Fi Direct group was last released: Wi-Fi reads are unreliable for a moment after. */
     private var lastGroupReleaseAt = -REJOIN_RECHECK_WINDOW_MILLIS
     /** When the current projection's first picture came; a minute of it starts a fresh recovery budget. */
@@ -814,12 +824,42 @@ class SessionManager(
      * Removes the Wi-Fi Direct group Android Auto kept after a driver Disconnect (Bluetooth or Wi-Fi
      * off, the phone's Bluetooth gone: [phoneAddress]). The grace timer in ":aa" is the backstop.
      */
-    fun releaseKeptGroup(reason: String, phoneAddress: String? = null): Boolean {
-        if (running == Engine.ANDROID_AUTO || !adapters.getValue(Engine.ANDROID_AUTO).hasKeptGroup(phoneAddress)) return false
-        note("releasing kept Wi-Fi Direct group (reason=$reason)")
-        lastGroupReleaseAt = clock()
-        stopEngine(Engine.ANDROID_AUTO)
-        return true
+    fun releaseKeptGroup(reason: String, phoneAddress: String? = null): Boolean = releaseKeptGroups(reason, phoneAddress, null)
+
+    /**
+     * [releaseKeptGroup] for every engine; [reuse] is the engine that is about to start on Wi-Fi Direct
+     * again and keeps its group (experiment `p2p-keep-group`: CarPlay's group is kept too).
+     */
+    private fun releaseKeptGroups(reason: String, phoneAddress: String?, reuse: Engine?): Boolean {
+        var released = false
+        for (engine in Engine.values()) {
+            if (engine == reuse || running == engine) continue
+            if (!adapters.getValue(engine).hasKeptGroup(phoneAddress)) continue
+            note("releasing kept Wi-Fi Direct group (reason=$reason)")
+            if (p2pKept == engine) {
+                note(P2pKeep.line("removed", engine, "reason" to reason, "keptFor" to "${(clock() - p2pKeptAt) / 1000}s"))
+                p2pKept = null
+                main.removeCallbacks(p2pIdle)
+            }
+            lastGroupReleaseAt = clock()
+            stopEngine(engine)
+            released = true
+        }
+        return released
+    }
+
+    private fun p2pKeepOn() = perfOn(Perf.P2P_KEEP_GROUP) && sdk >= P2pKeep.FIRST_API
+
+    private fun p2pKeepApplies(plan: SessionPlan?) = plan != null &&
+        P2pKeep.applies(perfOn(Perf.P2P_KEEP_GROUP), sdk, plan.transport, plan.path, plan.selfMode)
+
+    /** [engine]'s stop left its Wi-Fi Direct group up: bound it by [P2pKeep.IDLE_MILLIS] and log it. */
+    private fun markP2pKept(engine: Engine, why: String) {
+        p2pKept = engine
+        p2pKeptAt = clock()
+        main.removeCallbacks(p2pIdle)
+        main.postDelayed(p2pIdle, P2pKeep.IDLE_MILLIS)
+        note(P2pKeep.line("kept", engine, "reason" to why, "idleAfter" to "${P2pKeep.IDLE_MILLIS / 1000}s"))
     }
 
     private fun stopSession(driver: Boolean) {
@@ -835,7 +875,13 @@ class SessionManager(
         token++
         val keepsGroup = driver && attempt?.plan?.let { it.engine == Engine.ANDROID_AUTO && it.transport == Transport.WIRELESS && !it.selfMode } == true
         attempt?.let { lastPath = it.plan.path; lastPathPhone = it.request.phoneAddress; lastPathEndedAt = clock() }
-        val groupUp = attempt?.plan?.path == WirelessPath.WIFI_DIRECT
+        // p2p-keep-group: a session that ends without the driver's Disconnect leaves its group up for the drive.
+        val keepP2p = P2pKeep.keepsOnStop(p2pKeepApplies(attempt?.plan), driver, networkSuspect = false)
+        attempt?.plan?.takeIf { p2pKeepApplies(it) && !keepP2p }?.let {
+            val grace = if (driver && it.engine == Engine.ANDROID_AUTO) "30s" else "none"
+            note(P2pKeep.line("removed", it.engine, "reason" to (if (driver) P2pKeep.Release.DRIVER.label else "session-ended"), "grace" to grace))
+        }
+        val groupUp = attempt?.plan?.path == WirelessPath.WIFI_DIRECT && !keepP2p
         endAttempt()
         main.removeCallbacks(usbGoneCheck)
         val engine = running
@@ -845,7 +891,7 @@ class SessionManager(
         if (engine != null) {
             running = null
             environment.onEngaged(null)
-            stopEngine(engine, driverGrace = keepsGroup, groupUp = groupUp)
+            stopEngine(engine, keepWirelessNetwork = keepP2p, driverGrace = keepsGroup, groupUp = groupUp)
         }
         drainAfterStop()
     }
@@ -921,10 +967,16 @@ class SessionManager(
         // A kept Android Auto group (grace after Disconnect) is released before any start that does not
         // reuse it, and before the preflight: it hides the joined Wi-Fi (Same Wi-Fi blocked, tablet
         // 2026-12-01) and CarPlay's Wi-Fi Direct would find the radio taken.
-        val reusesGroup = request.engine == Engine.ANDROID_AUTO && request.transport == Transport.WIRELESS && !request.selfMode &&
-            paths[0] == WirelessPath.WIFI_DIRECT
-        val releasing = !reusesGroup && releaseKeptGroup("${request.engine} ${request.transport} ${paths[0] ?: ""} start")
+        val reusesGroup = request.transport == Transport.WIRELESS && !request.selfMode &&
+            paths[0] == WirelessPath.WIFI_DIRECT && (request.engine == Engine.ANDROID_AUTO || p2pKeepOn())
+        val releasing = releaseKeptGroups("${request.engine} ${request.transport} ${paths[0] ?: ""} start", null,
+            reuse = if (reusesGroup) request.engine else null)
         val startToken = token
+        if (reusesGroup && p2pKept == request.engine) {
+            note(P2pKeep.line("reuse-start", request.engine, "keptFor" to "${(clock() - p2pKeptAt) / 1000}s"))
+            p2pKept = null
+            main.removeCallbacks(p2pIdle)
+        }
         // Only a release holds the start back; any other stop still overlaps the warm-up and preflight.
         if (releasing) whenEnginesStopped { if (startToken == token) begin(request, paths, index = 0, startToken, warm = true) }
         else begin(request, paths, index = 0, startToken, warm = true)
@@ -1383,8 +1435,10 @@ class SessionManager(
         running = null
         // The same Wi-Fi Direct attempt again, with the network not in doubt: Android Auto keeps its
         // group (open-headunit NativeGroupKeepPolicy), so the phone rejoins the network it just used.
-        stopEngine(a.plan.engine, keepWirelessNetwork = index == a.index && !networkSuspect &&
-            a.plan.path == WirelessPath.WIFI_DIRECT, groupUp = a.plan.path == WirelessPath.WIFI_DIRECT)
+        // p2p-keep-group: the same path again keeps either engine's group.
+        val keep = (index == a.index && !networkSuspect && a.plan.path == WirelessPath.WIFI_DIRECT) ||
+            (index == a.index && P2pKeep.redialsWithoutRebuild(p2pKeepApplies(a.plan), groupKept = true, networkSuspect = networkSuspect))
+        stopEngine(a.plan.engine, keepWirelessNetwork = keep, groupUp = a.plan.path == WirelessPath.WIFI_DIRECT)
         // Moving on from the experiment's hotspot (it failed on the air, not in pre-flight).
         if (index > a.index && a.plan.path == WirelessPath.CAR_HOTSPOT && environment.carHotspotIsTrial(a.request)) {
             val t = token
@@ -1472,8 +1526,11 @@ class SessionManager(
         environment.onEngaged(null)
         // Give the phone its known network back on the first recovery. A repeated failure
         // gets a fresh group, after the old engine has completely stopped.
-        stopEngine(a.plan.engine, keepWirelessNetwork = wirelessRecoveryCount == 1 && a.plan.engine == Engine.ANDROID_AUTO &&
-            a.plan.path == WirelessPath.WIFI_DIRECT && reason != FailureReason.WIFI_SETUP_FAILED)
+        // p2p-keep-group: every retry of either engine re-dials over Bluetooth with the group still up.
+        val redialKeeps = P2pKeep.redialsWithoutRebuild(p2pKeepApplies(a.plan), groupKept = true,
+            networkSuspect = reason == FailureReason.WIFI_SETUP_FAILED)
+        stopEngine(a.plan.engine, keepWirelessNetwork = redialKeeps || (wirelessRecoveryCount == 1 && a.plan.engine == Engine.ANDROID_AUTO &&
+            a.plan.path == WirelessPath.WIFI_DIRECT && reason != FailureReason.WIFI_SETUP_FAILED))
         val phase = SessionState.Phase.Retrying(wirelessRecoveryCount, reason,
             ProgressStage.WAITING_FOR_PHONE,
             if (redial) CarPlayRedial.detail(now - (redialSince ?: now)) else detail ?: reason.retryText(a.plan.engine))
@@ -1484,6 +1541,10 @@ class SessionManager(
             if (sessionToken != token || !_state.value.isActive) return@Runnable
             if (environment.autoConnectPaused) { stop(); return@Runnable }
             if (redial) note("PERF redial attempt n=$redialAttempts since=${(clock() - (redialSince ?: clock())) / 1000}s")
+            if (p2pKeepApplies(a.plan)) {
+                note(P2pKeep.line("retry", a.plan.engine, "n" to wirelessRecoveryCount, "reused" to
+                    (if (adapters.getValue(a.plan.engine).hasKeptGroup()) "yes" else "no")))
+            }
             recoveries.clear()
             quickRetries = 0
             // begin rechecks permissions/radios, and waits for stop completion before starting.
@@ -1507,6 +1568,8 @@ class SessionManager(
      * from Home as usual. A connected session and Android Auto's recovery are left alone.
      */
     fun onScreenOff() {
+        // p2p-keep-group: nobody is in the car, so a group kept for the drive goes.
+        if (p2pKept != null && !_state.value.isActive) releaseKeptGroup(P2pKeep.Release.SCREEN_OFF.label)
         val current = _state.value as? SessionState.Active ?: return
         if (redialSince == null || current.request.engine != Engine.CARPLAY || current.phase == SessionState.Phase.Connected) return
         note("PERF redial ended attempts=$redialAttempts window=${(clock() - (redialSince ?: clock())) / 1000}s outcome=screen-off")
@@ -1523,6 +1586,7 @@ class SessionManager(
     private fun stopEngine(engine: Engine, keepWirelessNetwork: Boolean = false, driverGrace: Boolean = false, groupUp: Boolean = false) {
         // A Wi-Fi Direct group going down makes Wi-Fi reads unreliable for a moment (a Same Wi-Fi preflight right after).
         if (groupUp && !keepWirelessNetwork && !driverGrace) lastGroupReleaseAt = clock()
+        if (keepWirelessNetwork && !driverGrace && p2pKeepOn()) markP2pKept(engine, "session-ended")
         stopping++
         val started = clock()
         val stopped = {

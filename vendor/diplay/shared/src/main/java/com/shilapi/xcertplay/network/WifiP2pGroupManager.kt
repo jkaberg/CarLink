@@ -227,8 +227,9 @@ class WifiP2pGroupManager(
             // CarLink: a group already up under the stable pair, on the channel this bring-up would
             // ask for first, is read as it stands: removing and re-creating it re-addresses the
             // network the iPhone saved (P2pStableIdentityPolicy.readsLiveGroup).
+            val soft = P2pKeepGroup.softFirst(P2pKeepGroup.fixedFrequencyMhz, stationFrequency) // CarLink
             val firstRequest = P2pStartupRecovery.plan(stationFrequency, preferred?.request, preferredChannel,
-                bandRequests = !legacyChannels).first()
+                bandRequests = !legacyChannels, softFrequency = soft).first()
             val readLive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && existing != null &&
                 P2pStableIdentityPolicy.readsLiveGroup(
                     identity.identity, existing.isGroupOwner, existing.networkName,
@@ -236,6 +237,10 @@ class WifiP2pGroupManager(
                 ) { P2pStableIdentityPolicy.fitsFirstRequest(firstRequest, it) }
             if (existing != null && identity.identity != null) {
                 diagnostic("Wi-Fi P2P stable identity liveGroup=${if (readLive) "read" else "not_read"}")
+            }
+            if (readLive) { // CarLink: the kept group is under this session's channel now; the older channel can go
+                P2pKeepGroup.dropHandle()
+                keepLog("reused", existing?.frequency ?: 0, stationFrequency)
             }
             if (readLive) {
                 if (!ownership.edit().putString("owned_ssid", credentials.ssid).commit()) {
@@ -284,6 +289,7 @@ class WifiP2pGroupManager(
                         throw P2pResetRequiredException()
                     }
                 },
+                softFrequency = soft, // CarLink
                 busyCause = { rejection ->
                     P2pHotspotConflict.failure(Build.VERSION.SDK_INT, CarHotspotStatus.isEnabled(appContext), rejection)
                         ?.also { diagnostic("Wi-Fi P2P refused beside the car hotspot replyMs=${rejection.replyMillis}; not asking again") }
@@ -370,6 +376,8 @@ class WifiP2pGroupManager(
             }
             diagnostic("Wi-Fi P2P ready mode=${creation.mode} band=${group.bandLabel} channel=${group.channel} " +
                 "frequencyMHz=${group.frequencyMHz} verified=${!legacyChannels}")
+            if (!readLive) keepLog("created", group.frequencyMHz ?: 0, stationFrequency, // CarLink
+                "requested=${creation.frequencyMHz ?: "auto"}")
             if (legacyChannels) {
                 diagnostic("Wi-Fi P2P channel requestedMHz=${creation.frequencyMHz ?: "auto"} " +
                     "actualMHz=unavailable matched=unverified")
@@ -448,6 +456,14 @@ class WifiP2pGroupManager(
         val receiver = synchronized(stateLock) { clientReceiver.also { clientReceiver = null } }
         if (receiver != null) runCatching { appContext.unregisterReceiver(receiver) }
 
+        // CarLink: the host keeps the group for the next session (P2pKeepGroup); the channel goes with it.
+        val keptName = stableSsid
+        if (activeChannel != null && activeThread != null && keptName != null &&
+            P2pKeepGroup.keepsOnClose(P2pKeepGroup.keepOnClose, keptName, removeGroup)) {
+            P2pKeepGroup.hold(P2pKeepGroup.Held(activeChannel, activeThread, keptName))
+            keepLog("kept", 0, null, "reason=session-closed")
+            return
+        }
         if (removeGroup && activeChannel != null) {
             removeGroupBlocking(activeChannel)
         }
@@ -1007,6 +1023,15 @@ class WifiP2pGroupManager(
             failedChannel?.closeCompat()
         }
         failedThread?.quitSafely()
+    }
+
+    /** CarLink: one `PERF p2pkeep` line to the host's log; no name or passphrase. */
+    private fun keepLog(event: String, frequencyMhz: Int, stationMhz: Int?, extra: String = "") {
+        val sink = P2pKeepGroup.log ?: return
+        val band = if (frequencyMhz <= 0) "unknown" else if (frequencyMhz in 5150..5895) "5GHz" else "2.4GHz"
+        sink("PERF p2pkeep engine=carplay event=$event band=$band freq=$frequencyMhz " +
+            "station=${if (stationMhz != null) "yes" else "no"} stationMhz=${stationMhz ?: 0}" +
+            (if (extra.isEmpty()) "" else " $extra"))
     }
 
     private fun removeGroupBlocking(channel: WifiP2pManager.Channel, expectedName: String? = observedCreatedName ?: requestedName) {

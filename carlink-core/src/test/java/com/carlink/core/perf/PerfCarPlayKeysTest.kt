@@ -22,7 +22,7 @@ class PerfCarPlayKeysTest {
         // BYD's own receivers do these; CarLink's own ideas (and the car hotspot, as Wi-Fi Direct is the path) stay off.
         assertEquals(setOf(Perf.AA_AAC_MEDIA_AUDIO, Perf.AA_ACK_AFTER_DECODE, Perf.AA_PING_FAILFAST, Perf.AA_READER_URGENT_AUDIO,
             Perf.AA_SOCKET_BUFFER_64K, Perf.AA_VIDEO_CONFIG_BYD, Perf.AA_WIFI_LOW_LATENCY, Perf.CP_AUDIO_LATENCY, Perf.CP_KEEPALIVE,
-            Perf.CP_RECONNECT_LONG, Perf.CP_SCREEN_SOCKET, Perf.CP_SIGNAL_AWARE_DROP, Perf.CP_VIDEO_OUTPUT_THREAD), on)
+            Perf.CP_RECONNECT_LONG, Perf.CP_SCREEN_SOCKET, Perf.CP_SIGNAL_AWARE_DROP, Perf.CP_VIDEO_OUTPUT_THREAD, Perf.P2P_KEEP_GROUP), on)
         assertEquals(keys.sorted(), keys)
     }
 }

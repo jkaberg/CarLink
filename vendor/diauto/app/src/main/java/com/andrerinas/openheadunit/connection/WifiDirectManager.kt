@@ -543,6 +543,7 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                 nativeCreateRequestedAtMs = 0L
                 com.andrerinas.openheadunit.aap.WirelessTiming.mark(com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.GROUP_INFO)
             }
+            logP2pKeep(group) // CarLink
 
             // [FIX] Track whether a phone client has actually joined our group.
             // If we are the Group Owner and the client list is empty, no phone has connected yet.
@@ -1369,7 +1370,8 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
             // connectionInfo is deprecated but used on purpose: it needs no permission here.
             val info = wifi.connectionInfo
             NativeGroupFrequencyPolicy.preferredFrequency(info?.frequency ?: 0,
-                info?.supplicantState == android.net.wifi.SupplicantState.COMPLETED, force24, 0, 0)
+                info?.supplicantState == android.net.wifi.SupplicantState.COMPLETED, force24, 0, 0,
+                com.andrerinas.openheadunit.HostIntegration.p2pFixedFrequencyMhz) // CarLink
         } catch (e: Exception) { 0 }
         val keep = NativeGroupFrequencyPolicy.keepsLiveGroup(group.frequency, preferred, force24, runCatching { wifi.is5GHzBandSupported }.getOrDefault(true))
         if (!keep) AppLog.i("WifiDirectManager: the kept group is on ${group.frequency} MHz, the car's network wants ${if (preferred > 0) "$preferred MHz" else "5 GHz"}; making it again under the same name.")
@@ -1459,7 +1461,8 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                     NativeGroupFrequencyPolicy.preferredFrequency(
                         info?.frequency ?: 0,
                         info?.supplicantState == android.net.wifi.SupplicantState.COMPLETED,
-                        force24, retryCount, nativeRecreateCount
+                        force24, retryCount, nativeRecreateCount,
+                        com.andrerinas.openheadunit.HostIntegration.p2pFixedFrequencyMhz // CarLink
                     )
                 } catch (e: Exception) {
                     AppLog.d("WifiDirectManager: Station channel unavailable: ${e.message}")
@@ -2016,6 +2019,24 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
             override fun onSuccess() { AppLog.d("WifiDirectManager: late group removed") }
             override fun onFailure(reason: Int) { AppLog.w("WifiDirectManager: late group removal failed: $reason") }
         })
+    }
+
+    private var keepLoggedGeneration = -1L // CarLink
+
+    /** CarLink: the `PERF p2pkeep` line of experiment `p2p-keep-group`, once per bring-up. No name or passphrase. */
+    private fun logP2pKeep(group: android.net.wifi.p2p.WifiP2pGroup) {
+        if (!isNativeAaMode() || !com.andrerinas.openheadunit.HostIntegration.experiments.contains("p2p-keep-group")) return
+        if (keepLoggedGeneration == generation.toLong()) return
+        keepLoggedGeneration = generation.toLong()
+        val freq = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) group.frequency else 0
+        val station = try {
+            val info = (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).connectionInfo
+            if (info?.supplicantState == android.net.wifi.SupplicantState.COMPLETED) info.frequency else 0
+        } catch (e: Exception) { 0 }
+        val event = if (nativeGroupCreationMode == NATIVE_GROUP_MODE_KEPT_GROUP_READ) "reused" else "created"
+        AppLog.i("PERF p2pkeep engine=aa event=$event band=${if (freq <= 0) "unknown" else if (freq in 5150..5895) "5GHz" else "2.4GHz"} " +
+            "freq=$freq station=${if (station > 0) "yes" else "no"} stationMhz=$station " +
+            "requested=${com.andrerinas.openheadunit.HostIntegration.p2pFixedFrequencyMhz} mode=$nativeGroupCreationMode")
     }
 
     fun stop() {
