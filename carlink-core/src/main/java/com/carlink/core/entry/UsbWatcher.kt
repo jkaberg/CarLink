@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.carlink.core.core.PhoneKind
 import com.carlink.core.detect.HeadUnitDetector
 import com.carlink.core.detect.PhoneClassifier
+import com.carlink.core.connection.AdbVpnConsent
 import com.carlink.core.connection.Connection
 
 /**
@@ -127,6 +128,8 @@ class UsbWatcher private constructor(context: Context) {
      * another screen keep waiting (up to [COVERED_WAIT_MS]) for the driver to answer it.
      */
     private fun routeAfterSystemDispatch(device: UsbDevice, waitedMs: Long = 0L) {
+        // The silent VPN consent (an adb call) runs while the system dispatches the attach, not in the pre-flight.
+        if (waitedMs == 0L && device.vendorId == PhoneClassifier.APPLE_VENDOR_ID) AdbVpnConsent.prewarm(app)
         handler.postDelayed({
             if (device.deviceName in handled) return@postDelayed // UsbRouterActivity routed it
             if (usb?.deviceList?.containsKey(device.deviceName) != true) return@postDelayed // unplugged meanwhile
@@ -168,6 +171,7 @@ class UsbWatcher private constructor(context: Context) {
         Log.i(TAG, "USB ${"%04x:%04x".format(device.vendorId, device.productId)} -> $kind")
         com.carlink.core.diagnostics.EventLog.add("USB", "${"%04x:%04x".format(device.vendorId, device.productId)} -> $kind")
         if (kind == PhoneKind.UNKNOWN) return false
+        if (kind == PhoneKind.IPHONE) AdbVpnConsent.prewarm(app) // already running when the attach came by the system's dispatch
         val attach = Intent(UsbManager.ACTION_USB_DEVICE_ATTACHED).putExtra(UsbManager.EXTRA_DEVICE, device)
         Connection.get(app).onUsbPhone(kind, com.carlink.core.detect.UsbPhoneNames.resolve(app, kind, device), attach)
         return true
