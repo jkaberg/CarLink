@@ -54,6 +54,10 @@ class AaCommandReceiver : BroadcastReceiver() {
             ?.let { runCatching { VehicleProfile.valueOf(it) }.getOrNull() } ?: VehicleProfile.GENERIC
         val address = intent.getStringExtra(AaProtocol.EXTRA_ADDRESS)
         if (command.startsWith("start")) {
+            // The `PERF ttff` origin: when the host decided to start, not when this command ran.
+            com.andrerinas.openheadunit.aap.TtffMarks.begin(intent.getLongExtra(AaProtocol.EXTRA_TTFF_T0, 0L),
+                intent.getStringExtra(AaProtocol.EXTRA_TTFF_TRIGGER).orEmpty(),
+                if (command == AaProtocol.COMMAND_START_USB) "usb" else "wireless", intent.getStringExtra(AaProtocol.EXTRA_TTFF_PATH))
             AaEngineHooks.refreshScreen(app)
             AaEngineHooks.refreshStream(app)
             AaEngineHooks.refreshExperiments(app)

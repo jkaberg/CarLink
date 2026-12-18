@@ -51,16 +51,17 @@ class WirelessTimeline(
      * [unlessWithinMillis] of the previous one is the same bring-up (the host sends its start and
      * its poke back to back) and is ignored.
      */
-    fun begin(reason: String, unlessWithinMillis: Long = 0L) {
+    fun begin(reason: String, unlessWithinMillis: Long = 0L): Boolean {
         val line = synchronized(lock) {
             val now = nowMillis()
             val origin = originMillis
-            if (origin != null && now - origin in 0 until unlessWithinMillis) return
+            if (origin != null && now - origin in 0 until unlessWithinMillis) return false
             originMillis = now
             seen.clear()
             "WIRELESS_TIMING begin start+0ms reason=$reason"
         }
         runCatching { sink(line) }
+        return true
     }
 
     /** Marks [phase] the first time in this bring-up only; returns the line it logged, or null. */
@@ -90,10 +91,13 @@ object WirelessTiming {
     /** Same bring-up when within this of the previous begin: the host's start, then its poke. */
     const val SAME_BRING_UP_MILLIS = 5_000L
 
-    fun begin(reason: String, unlessWithinMillis: Long = 0L) = timeline.begin(reason, unlessWithinMillis)
+    fun begin(reason: String, unlessWithinMillis: Long = 0L) {
+        if (timeline.begin(reason, unlessWithinMillis)) TtffMarks.beginBringUp(reason) // CarLink: the PERF ttff line
+    }
 
     fun mark(phase: WirelessTimeline.Phase, detail: String = "") {
         timeline.mark(phase, detail)
+        TtffMarks.mark(phase) // CarLink: the PERF ttff line
     }
 
     /**

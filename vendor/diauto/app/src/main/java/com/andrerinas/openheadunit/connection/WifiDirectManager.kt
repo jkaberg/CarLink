@@ -553,6 +553,7 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                 val clients = group.clientList
                 val hadClient = isClientConnected
                 isClientConnected = clients != null && clients.isNotEmpty()
+                com.andrerinas.openheadunit.aap.TtffMarks.note("clients", (clients?.size ?: 0).toString()) // CarLink: PERF ttff (phoneStillJoined at Type 1)
                 if (isClientConnected) {
                     com.andrerinas.openheadunit.aap.WirelessTiming.mark(com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.PHONE_JOINED, "clients=${clients?.size ?: 0}") // CarLink
                     // A phone joined — stop the native join watchdog and reset its budget.
@@ -1345,6 +1346,7 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                     ownershipPrefs.edit().putString("network_name", group.networkName).apply()
                     sessionOwnership.created(gen)
                     nativeGroupCreationMode = NATIVE_GROUP_MODE_KEPT_GROUP_READ
+                    com.andrerinas.openheadunit.aap.TtffMarks.note("group", "kept") // CarLink: PERF ttff
                     isGroupOwner = true
                     mgr.requestConnectionInfo(ch, this@WifiDirectManager)
                     mgr.requestGroupInfo(ch, this@WifiDirectManager)
@@ -1503,6 +1505,7 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                         if (!sessionOwnership.created(gen)) return removeLateGroup(mgr, ch) // CarLink
                         AppLog.i("WifiDirectManager: $bandLabel createGroup SUCCESS!")
                         com.andrerinas.openheadunit.aap.WirelessTiming.mark(com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.GROUP_CREATED, "band=$bandLabel") // CarLink
+                        com.andrerinas.openheadunit.aap.TtffMarks.note("group", "created") // CarLink: PERF ttff
                         nativeGroupCreationMode =
                             if (force24) NATIVE_GROUP_MODE_24GHZ_FORCED else NATIVE_GROUP_MODE_5GHZ_REQUESTED
                         isGroupOwner = true
@@ -1637,6 +1640,7 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                 mgr.requestGroupInfo(ch, this@WifiDirectManager)
                 AppLog.i("WifiDirectManager: Standard createGroup SUCCESS!")
                 com.andrerinas.openheadunit.aap.WirelessTiming.mark(com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.GROUP_CREATED, "mode=$groupMode") // CarLink
+                com.andrerinas.openheadunit.aap.TtffMarks.note("group", groupMode.toString().lowercase()) // CarLink: PERF ttff
                 nativeGroupCreationMode = groupMode
                 // CarLink (open-headunit 30310b93, 79c67d57): the refusal is stored in
                 // notifyNativeGroupStarted(), once the group's frequency is known.

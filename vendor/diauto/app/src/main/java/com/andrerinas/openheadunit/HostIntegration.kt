@@ -211,8 +211,11 @@ object HostIntegration {
                 com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.PHONE_RFCOMM)
             EngineEvent.CREDENTIALS_SENT -> com.andrerinas.openheadunit.aap.WirelessTiming.mark(
                 com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.WIFI_INFO_RESPONSE)
-            EngineEvent.FIRST_VIDEO_FRAME -> com.andrerinas.openheadunit.aap.WirelessTiming.mark(
-                com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.FIRST_FRAME)
+            EngineEvent.FIRST_VIDEO_FRAME -> {
+                com.andrerinas.openheadunit.aap.WirelessTiming.mark(
+                    com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.FIRST_FRAME)
+                com.andrerinas.openheadunit.aap.TtffMarks.firstFrameReleased() // CarLink: PERF ttff, API < 23 only
+            }
             else -> Unit
         }
         val hook = onEngineEvent ?: return

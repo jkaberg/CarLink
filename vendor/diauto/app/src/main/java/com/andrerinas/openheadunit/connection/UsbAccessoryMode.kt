@@ -9,7 +9,13 @@ import com.andrerinas.openheadunit.utils.AppLog
 
 class UsbAccessoryMode(private val usbMgr: UsbManager) {
 
-    fun connectAndSwitch(device: UsbDevice, useLibusb: Boolean = false): Boolean {
+    fun connectAndSwitch(device: UsbDevice, useLibusb: Boolean = false, switchAccessory: Boolean = false): Boolean {
+        // CarLink: a device that already shows the accessory ids needs no switch (saved the query, six
+        // strings and the 500 ms wait). The stale-accessory re-enumeration passes switchAccessory.
+        if (!switchAccessory && isAccessoryIds(device.vendorId, device.productId)) {
+            AppLog.i("UsbAccessoryMode: already an accessory, no switch needed")
+            return true
+        }
         val connection: UsbDeviceConnection?
         try {
             connection = usbMgr.openDevice(device)                 // Open device for connection
@@ -107,6 +113,8 @@ class UsbAccessoryMode(private val usbMgr: UsbManager) {
     }
 
     companion object {
+        /** CarLink: Google's accessory ids, 0x18D1 with 0x2D00..0x2D05. */
+        fun isAccessoryIds(vendorId: Int, productId: Int): Boolean = vendorId == 0x18D1 && productId in 0x2D00..0x2D05
         private const val USB_TIMEOUT_IN_MS = 100
         private const val MANUFACTURER = "Android"
         private const val MODEL = "Android Auto"

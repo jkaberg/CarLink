@@ -143,13 +143,20 @@ class NativeAaHandshakeManager(
     private val extraAaServerSockets = java.util.Collections.synchronizedList(mutableListOf<BluetoothServerSocket>())
     private val extraHfpServerSockets = java.util.Collections.synchronizedList(mutableListOf<BluetoothServerSocket>())
     private var isRunning = false
+        set(value) { field = value; stateChanged.changed() } // CarLink: wakes the waits on listener/credential state
+    /** CarLink: pulsed when [isRunning], the listener flags or [credentials] change; the waits sleep on it. */
+    private val stateChanged = ChangeSignal()
+    /** CarLink: the running handshake's wake-up for its credentials wait (null between handshakes). */
+    @Volatile private var credentialsWake: kotlinx.coroutines.channels.Channel<Unit>? = null
     // Set by closeAaListeners() so the AA accept loops can tell "we closed this on purpose
     // after a successful handoff" apart from a real socket error, for logging only.
     @Volatile private var aaListenersClosedForSession = false
+        set(value) { field = value; stateChanged.changed() } // CarLink
     // Set when an accept loop died under us rather than being closed: the car's Bluetooth bounced,
     // or its stack dropped the listeners when a phone was unpaired (#77). Separate from the flag
     // above because the two need opposite repairs and the manager is still running through both.
     @Volatile private var aaListenerLost = false
+        set(value) { field = value; stateChanged.changed() } // CarLink
     @Volatile private var hfpListenerLost = false
     private var listenerReopenJob: Job? = null
     @Volatile private var listenerReopenAttempts = 0
@@ -212,6 +219,11 @@ class NativeAaHandshakeManager(
 
     @Volatile
     private var credentials: WifiCredentials? = null
+        set(value) { // CarLink: the waits for credentials wake at once
+            field = value
+            stateChanged.changed()
+            if (value != null) credentialsWake?.trySend(Unit)
+        }
     private var pokeJob: Job? = null
     // Last (ssid, ip, bssid) triggerPoke() restarted for - dedupes redundant restarts when
     // WifiDirectManager redelivers the same credentials, which was starving the poke before it
@@ -1260,11 +1272,9 @@ class NativeAaHandshakeManager(
         pokeJob = scope.launch(Dispatchers.IO + CoroutineName("NativeAa-Wakeup")) {
             // CarLink (upstream b5617bd5): the listeners are what the woken phone dials back on, so
             // wait for them rather than for a fixed two seconds that was only a guess at the same.
-            var waitedMs = 0L
-            while (!this@NativeAaHandshakeManager.isActive() && waitedMs < PokeLoopPolicy.LISTENERS_READY_WAIT_MS && isActive) {
-                delay(PokeLoopPolicy.LISTENERS_READY_POLL_MS)
-                waitedMs += PokeLoopPolicy.LISTENERS_READY_POLL_MS
-            }
+            val waitStart = SystemClock.elapsedRealtime() // CarLink: event-driven, no poll (ChangeSignal)
+            stateChanged.awaitTrue(PokeLoopPolicy.LISTENERS_READY_WAIT_MS) { this@NativeAaHandshakeManager.isActive() }
+            val waitedMs = SystemClock.elapsedRealtime() - waitStart
             AppLog.d("NativeAA: wake poke starting (listeners ready after ${waitedMs}ms).")
 
             while (isRunning && isActive) {
@@ -1306,6 +1316,7 @@ class NativeAaHandshakeManager(
                     adapter.bondedDevices.toList()
                 }
 
+                pokedCount = devicesToPoke.size // CarLink: PERF ttff fact
                 if (devicesToPoke.isEmpty()) {
                     AppLog.w("NativeAA: No paired Bluetooth devices found to poke.")
                     return@launch
@@ -1323,11 +1334,9 @@ class NativeAaHandshakeManager(
                     if (credentials == null) {
                         AppLog.i("NativeAA: WiFi credentials not ready before poke. Requesting WiFi refresh...")
                         (context as? AapService)?.triggerWifiDirectRefresh()
-                        var waitedMs = 0
-                        while (credentials == null && waitedMs < 4000 && isRunning && isActive) {
-                            delay(200)
-                            waitedMs += 200
-                        }
+                        val waitStart = SystemClock.elapsedRealtime() // CarLink: event-driven, no poll (ChangeSignal)
+                        stateChanged.awaitTrue(4000) { credentials != null || !isRunning }
+                        val waitedMs = SystemClock.elapsedRealtime() - waitStart
                     }
 
                     val probeLeftMs = (escalationProbeUntil[device.address] ?: 0L) - SystemClock.elapsedRealtime()
@@ -1417,11 +1426,9 @@ class NativeAaHandshakeManager(
                 if (credentials == null) {
                     AppLog.i("NativeAA: WiFi credentials not ready before manual poke. Requesting WiFi refresh...")
                     (context as? AapService)?.triggerWifiDirectRefresh()
-                    var waitedMs = 0
-                    while (credentials == null && waitedMs < 4000 && isRunning && isActive) {
-                        delay(200)
-                        waitedMs += 200
-                    }
+                    val waitStart = SystemClock.elapsedRealtime() // CarLink: event-driven, no poll (ChangeSignal)
+                    stateChanged.awaitTrue(4000) { credentials != null || !isRunning }
+                    val waitedMs = SystemClock.elapsedRealtime() - waitStart
                     AppLog.i("NativeAA: Pre-poke credential wait completed. SSID=${credentials?.ssid}, IP=${credentials?.ip} (waited ${waitedMs}ms)")
                 }
 
@@ -1617,6 +1624,9 @@ class NativeAaHandshakeManager(
         // types 6 and 7 arrive *after* the credentials go out, so a one-shot read could never see
         // them, and the phone is free to interject a ping at any point in between.
         val inbound = Channel<ProtobufMessage>(Channel.UNLIMITED)
+        // CarLink: this handshake's own wake-up for the credentials wait; never shared with another one.
+        val credWake = Channel<Unit>(Channel.CONFLATED)
+        credentialsWake = credWake
         var readerJob: Job? = null
         try {
             val peerName = socket.peerName // CarLink: HandshakeLink seam
@@ -1660,7 +1670,7 @@ class NativeAaHandshakeManager(
                 } catch (e: Exception) {
                     AppLog.d("NativeAA: Bluetooth reader ended: ${e.message}")
                 } finally {
-                    inbound.close()
+            inbound.close()
                 }
             }
 
@@ -1731,6 +1741,7 @@ class NativeAaHandshakeManager(
                         AppLog.i("NativeAA: [TX] Sending WifiStartRequest (Type 1)")
                         sendWifiStartRequest(output, credIp, 5288)
                         com.andrerinas.openheadunit.aap.WirelessTiming.mark(com.andrerinas.openheadunit.aap.WirelessTimeline.Phase.WIFI_START_REQUEST) // CarLink
+                        logHandshakeFacts(socket) // CarLink: PERF ttff facts, log only
                         lastOpenerSentAt = SystemClock.elapsedRealtime() // CarLink
                         spokeToPhone = true
                     }
@@ -1887,31 +1898,24 @@ class NativeAaHandshakeManager(
             }
 
             /** Waits up to [budgetMs] for one message, then services timers. */
-            suspend fun tick(budgetMs: Long) {
+            suspend fun tick(budgetMs: Long, wake: kotlinx.coroutines.channels.ReceiveChannel<Unit>? = null) {
                 if (readerClosed) {
-                    delay(budgetMs)
+                    if (wake != null) kotlinx.coroutines.withTimeoutOrNull(budgetMs) { wake.receive() } else delay(budgetMs)
                 } else {
-                    // Polled with tryReceive() rather than awaited with a timeout around
-                    // receive(): cancelling a suspended receive can consume the element it was
-                    // about to hand over, and losing the phone's Type 2 that way would stall the
-                    // handshake until its stage deadline for no visible reason. tryReceive()
-                    // cannot lose anything; 25 ms of latency costs nothing here.
-                    val deadline = SystemClock.elapsedRealtime() + budgetMs
+                    // CarLink: a select on the channel, a wake-up and the deadline (awaitInbound),
+                    // not a tryReceive() poll every 25 ms: a message is handled the moment it
+                    // arrives, and nothing is cancelled, so none can be lost to the timeout.
                     var msg: ProtobufMessage? = null
-                    while (true) {
-                        val result = inbound.tryReceive()
-                        val received = result.getOrNull()
-                        if (received != null) { msg = received; break }
-                        if (result.isClosed) {
+                    when (val got = awaitInbound(inbound, budgetMs, wake)) {
+                        is InboundWake.Message -> msg = got.value
+                        InboundWake.Closed -> {
                             readerClosed = true
                             // Not a failure in itself: aa-proxy-rs treats a reset mid-bootstrap as
                             // retriable, and a phone that has our credentials may legitimately
                             // drop Bluetooth while it associates. Stage deadlines still bound us.
                             AppLog.d("NativeAA: Bluetooth read channel closed by the phone or the socket.")
-                            break
                         }
-                        if (SystemClock.elapsedRealtime() >= deadline) break
-                        delay(25)
+                        InboundWake.Woken, InboundWake.TimedOut -> Unit
                     }
                     if (msg != null) {
                         // CarLink: the held channel's once-a-second pings at debug (PR #1029 port).
@@ -2032,7 +2036,7 @@ class NativeAaHandshakeManager(
                     AppLog.d("NativeAA: Still waiting... credentials=${credentials != null} (${waitedS}s)")
                 }
                 resendOpener({ sendWifiVersionRequest(output) }, "WifiVersionRequest (Type 4)") // CarLink
-                tick(500)
+                tick(500, credWake)
             }
 
             // Read once. The check and the use used to be separate reads of four separate fields,
@@ -2162,6 +2166,7 @@ class NativeAaHandshakeManager(
             // pending read this cannot end the reader — a blocking JNI read has no suspension
             // point to cancel at — so its thread is stranded from here on.
             readerJob?.cancel()
+            if (credentialsWake === credWake) credentialsWake = null // CarLink
             inbound.close()
             try { socket.close() } catch (e: Exception) {}
             AppLog.i("NativeAA: BT Handshake socket closed.")
@@ -2218,6 +2223,30 @@ class NativeAaHandshakeManager(
             AppLog.d("NativeAA: Type ${msg.type} payload did not parse for logging: ${e.message}")
         }
     }
+
+    /**
+     * CarLink (TTFF review a-3, log only, once per handshake at Type 1): the carrier, whether it
+     * repeats an unanswered opener, whether the phone's RFCOMM arrived before our poke went out
+     * (S15), how many bonded phones the poke reached, and whether a phone was already joined.
+     * Nothing acts on these; they go into the `PERF ttff` line and the log.
+     */
+    private fun logHandshakeFacts(socket: HandshakeLink) {
+        val carrier = socket.javaClass.simpleName.ifEmpty { "unknown" }
+        val pokeBefore = com.andrerinas.openheadunit.aap.TtffMarks.stamped(com.andrerinas.openheadunit.aap.TtffMarks.Step.POKE)
+        val rfcommBefore = com.andrerinas.openheadunit.aap.TtffMarks.stamped(com.andrerinas.openheadunit.aap.TtffMarks.Step.RFCOMM)
+        val phoneFirst = rfcommBefore && !pokeBefore
+        val note = com.andrerinas.openheadunit.aap.TtffMarks::note
+        note("carrier", carrier)
+        note("retransmits", socket.retransmitsWhileSilent.toString())
+        note("phone-first", phoneFirst.toString())
+        note("poked", pokedCount.toString())
+        val joined = com.andrerinas.openheadunit.aap.TtffMarks.noteOf("clients") ?: "0"
+        note("phone-joined-at-type1", (joined != "0").toString())
+        AppLog.i("NativeAA: [FACTS] carrier=$carrier retransmitsWhileSilent=${socket.retransmitsWhileSilent} " +
+            "phoneRfcommBeforePoke=$phoneFirst bondedPhonesPoked=$pokedCount phoneStillJoinedAtType1=${joined != "0"}")
+    }
+
+    @Volatile private var pokedCount = 0 // CarLink: bonded phones the last poke round reached
 
     private fun sendWifiStartRequest(output: OutputStream, ip: String, port: Int) {
         val request = Wireless.WifiStartRequest.newBuilder()

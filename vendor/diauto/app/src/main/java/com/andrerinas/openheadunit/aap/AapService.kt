@@ -790,6 +790,7 @@ class AapService : Service(), UsbReceiver.Listener {
         // Decided here as well as inside initWifiMode() so a paused start skips the wait-for-WiFi
         // machinery entirely rather than setting it up and being turned away at the end of it.
         WirelessTiming.begin("service-created") // CarLink
+        TtffMarks.mark(TtffMarks.Step.SVC) // CarLink: PERF ttff
         if (applyBootLoopGuard()) {
             AppLog.w("AapService: Wireless bring-up paused by the boot-loop guard. USB and the rest of the app are unaffected.")
         } else {
@@ -2300,7 +2301,7 @@ class AapService : Service(), UsbReceiver.Listener {
             isSwitchingToAccessory.set(true)
             serviceScope.launch(Dispatchers.IO) {
                 try {
-                    if (usbMode.connectAndSwitch(accessoryDevice, settings.useLibusb)) {
+                    if (usbMode.connectAndSwitch(accessoryDevice, settings.useLibusb, switchAccessory = /* CarLink: the stale device is switched again */ true)) {
                         AppLog.i("AOA re-enumeration requested for stale device $deviceName")
                     } else {
                         AppLog.w("AOA re-enumeration failed for $deviceName")

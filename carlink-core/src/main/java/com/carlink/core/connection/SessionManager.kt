@@ -455,6 +455,7 @@ class SessionManager(
 
     /** A phone was plugged in. USB is a deliberate act, so it may replace a wireless session. */
     fun onUsbPhone(kind: PhoneKind, phoneName: String?, attach: Intent?) {
+        noteTrigger("usb")
         val engine = kind.engine ?: return
         if (!environment.autoConnectUsb) return note("USB $engine phone: automatic USB start is off")
         val current = _state.value
@@ -568,6 +569,7 @@ class SessionManager(
 
     /** A paired phone's Bluetooth link came up. Never interrupts a running session. */
     fun onBluetoothPhone(address: String, kind: PhoneKind, phoneName: String?) {
+        noteTrigger("bt")
         val engine = kind.engine ?: return
         val failed = _state.value as? SessionState.Failed
         if (failed != null && wirelessRecoveryCount >= MAX_WIRELESS_RECOVERIES &&
@@ -636,6 +638,7 @@ class SessionManager(
      * Bluetooth wake, plus: only from idle, at most once per [HOME_AUTO_START_COOLDOWN_MILLIS].
      */
     fun onHomeShown(address: String?, kind: PhoneKind?, phoneName: String?) {
+        noteTrigger("home")
         val engine = kind?.engine ?: return
         if (address == null) return
         val now = SystemClock.uptimeMillis()
@@ -668,6 +671,7 @@ class SessionManager(
      * as in [onHomeShown]; an iPhone and an Android phone both in reach make Home ask instead.
      */
     fun onHomeShown(options: List<PhoneOption>, lastPhone: String?) {
+        noteTrigger("home")
         val now = SystemClock.uptimeMillis()
         if (!environment.autoConnectBluetooth || environment.autoConnectPaused || _state.value !is SessionState.Idle) return
         if (!environment.screenOn()) return note("Home shown: the screen is off; not connecting until it wakes")
@@ -706,6 +710,7 @@ class SessionManager(
      * so the session that ended at ACC off still looks recent). The driver's pause still holds.
      */
     fun onCarStarted() {
+        noteTrigger("acc")
         lastHomeAutoStart = -HOME_AUTO_START_COOLDOWN_MILLIS
         lastSessionEndedAt = -HOME_AUTO_START_COOLDOWN_MILLIS
         note("the stereo reported ACC on")
@@ -723,6 +728,7 @@ class SessionManager(
 
     /** The driver asked for this phone. Clears the pause and replaces any running session. */
     fun connect(address: String?, kind: PhoneKind, phoneName: String?, transport: Transport = Transport.WIRELESS) {
+        noteTrigger("user")
         val engine = kind.engine ?: return
         _pendingChoice.value = null // the driver chose
         environment.autoConnectPaused = false
@@ -745,6 +751,7 @@ class SessionManager(
      * running attempt restarts, so a setting that applies at the next connection takes effect.
      */
     fun retry() {
+        noteTrigger("retry")
         val request = when (val s = _state.value) {
             is SessionState.Blocked -> s.request
             is SessionState.Failed -> s.request
@@ -926,6 +933,15 @@ class SessionManager(
      * [sameAttempt]: a retry of the request that just ran. The experiment arm is kept for it, as it
      * is for the same request starting again (Bluetooth or Home re-firing), until the phone connected.
      */
+    /** What last asked for a start and when ([android.os.SystemClock.elapsedRealtime]), for the `PERF ttff` line. */
+    private var triggerLabel = ""
+    private var triggerAtElapsed = 0L
+
+    private fun noteTrigger(label: String) {
+        // A start already running keeps its trigger; only the next one is labelled.
+        if (!_state.value.isActive) { triggerLabel = label; triggerAtElapsed = SystemClock.elapsedRealtime() }
+    }
+
     private fun start(request: SessionRequest, sameAttempt: Boolean = false) {
         _pendingChoice.value = null // a phone is starting: an open "Which phone?" is answered
         // A retry after the phone had connected is a new attempt, as main's reviewed rule has it.
@@ -1078,7 +1094,8 @@ class SessionManager(
         // started the same blocked session again, several times a second (issue #20).
         if (warm) warmUp(request)
         val plan = SessionPlan(request.engine, request.transport, path, request.phoneAddress, request.phoneName,
-            request.usbAttach, attempt = index + 1, selfMode = request.selfMode)
+            request.usbAttach, attempt = index + 1, selfMode = request.selfMode,
+            trigger = triggerLabel, triggerAtElapsed = triggerAtElapsed)
         _state.value = SessionState.Active(request, path, index + 1, phase, notice)
         environment.pathStarting(request, path)
         running = request.engine

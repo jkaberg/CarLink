@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** The pre-flight's silent VPN consent over the stereo's adb, with a fake adb call. */
 class AdbVpnConsentTest {
@@ -39,5 +40,32 @@ class AdbVpnConsentTest {
         val waited = (System.nanoTime() - started) / 1_000_000
         release.countDown()
         assertTrue("waited $waited ms", waited in 150..900)
+    }
+
+    @Test fun prewarmReturnsAtOnceAndThePreflightFindsTheGrant() {
+        var consent = false
+        var calls = 0
+        val release = CountDownLatch(1)
+        val tried = AtomicBoolean(false)
+        val running = AtomicReference<Thread?>(null)
+        val started = System.nanoTime()
+        AdbVpnConsent.prewarm({ consent }, tried, running) { release.await(); calls++; consent = true }
+        assertTrue("prewarm blocked", (System.nanoTime() - started) / 1_000_000 < 200)
+        release.countDown() // the attempt finishes while the cable is still being enumerated
+        assertTrue(AdbVpnConsent.ensure({ consent }, tried, 1_000, running, AtomicBoolean(false)) { calls++ })
+        assertEquals(1, calls)
+    }
+
+    @Test fun thePreflightJoinsAPrewarmedAttemptOnceOnly() {
+        val release = CountDownLatch(1)
+        val tried = AtomicBoolean(false)
+        val running = AtomicReference<Thread?>(null)
+        val joined = AtomicBoolean(false)
+        AdbVpnConsent.prewarm({ false }, tried, running) { release.await() }
+        assertFalse(AdbVpnConsent.ensure({ false }, tried, 200, running, joined) { })
+        val again = System.nanoTime()
+        assertFalse(AdbVpnConsent.ensure({ false }, tried, 5_000, running, joined) { })
+        release.countDown()
+        assertTrue("second call waited", (System.nanoTime() - again) / 1_000_000 < 500)
     }
 }

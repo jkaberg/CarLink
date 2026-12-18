@@ -108,6 +108,7 @@ class AapSslContext internal constructor(private val sslContext: SSLContext): Aa
             }
         }
         
+        TtffMarks.mark(TtffMarks.Step.TLS) // CarLink: PERF ttff
         val sessionId = sslEngine.session?.id
         if (sessionId != null && sessionId.isNotEmpty()) {
             AppLog.i("SSL handshake complete. Session id: ${android.util.Base64.encodeToString(sessionId, android.util.Base64.NO_WRAP)}")

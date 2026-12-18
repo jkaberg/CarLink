@@ -775,6 +775,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        TtffMarks.mark(TtffMarks.Step.ACT) // CarLink: PERF ttff
         super.onCreate(savedInstanceState)
         com.andrerinas.openheadunit.HostIntegration.relayoutTurningScreen = relayoutHook // CarLink
         // [FIX] applyOrientationSettings() must be called AFTER super.onCreate() so that the
@@ -887,9 +888,9 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                             // while the activity is in the foreground), start reading immediately.
                             // If not, onSurfaceChanged() will call startReading() when the surface
                             // becomes available.
-                            if (isSurfaceSet) {
-                                commManager.startReading()
-                            }
+                            // CarLink (S3): reading (TLS done, service discovery) does not wait for the
+                            // surface; only the video focus gain does (DeferredVideoFocus).
+                            commManager.startReading()
                         }
                         is CommManager.ConnectionState.TransportStarted -> {
                             watchdogHandler.removeCallbacks(exitRunnable)
@@ -1609,6 +1610,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     override fun onSurfaceChanged(surface: android.view.Surface, width: Int, height: Int) {
         AppLog.i("[UI_DEBUG] [AapProjectionActivity] onSurfaceChanged. Actual surface dimensions: width=$width, height=$height")
         isSurfaceSet = true
+        TtffMarks.mark(TtffMarks.Step.SURFACE) // CarLink: PERF ttff
         postOrientationCheck() // CarLink: a rotation that rebuilt the activity (CarLink #31)
 
         videoDecoder.setSurface(surface)
@@ -1667,6 +1669,8 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                 commManager.send(VideoFocusEvent(gain = true, unsolicited = false))
             }
         }
+
+        commManager.sendOwedVideoFocus() // CarLink (S3): the gain the video setup could not send without a surface
 
         // Explicitly check and set video dimensions if already known by the decoder
         // This handles cases where the activity is recreated but the decoder already has dimensions
