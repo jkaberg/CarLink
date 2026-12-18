@@ -20,6 +20,7 @@ internal class AapMessageHandlerType(
     private val aapControl: AapControl = AapControlGateway(transport, recorder, aapAudio, settings, context)
     private val mediaPlayback = AapMediaPlayback(onAaMediaMetadata, onAaPlaybackStatus)
     private val aapNavigation = AapNavigation(context, settings)
+    private val phoneStatus = AapPhoneStatus() // CarLink
 
     @Throws(AapMessageHandler.HandleException::class)
     override fun handle(message: AapMessage) {
@@ -93,6 +94,8 @@ internal class AapMessageHandlerType(
                 return
             }
         }
+
+        if (message.channel == Channel.ID_PHONE && phoneStatus.process(message)) return // CarLink
 
         // 5. Control Message Fallback
         if (msgType in 0..31 || msgType in 32768..32799 || msgType in 65504..65535) {

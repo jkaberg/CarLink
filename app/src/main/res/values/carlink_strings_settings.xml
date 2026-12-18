@@ -419,6 +419,8 @@
     <string name="carlink_settings_audio_focus_phone">Phone leads</string>
     <string name="carlink_settings_audio_focus_car">Car leads</string>
     <string name="carlink_settings_sound_phone_short">On the phone</string>
+    <string name="carlink_settings_dashboard_cards">Song and calls on dashboard</string>
+    <string name="carlink_settings_dashboard_cards_detail">Show the artist and song, and who is calling, on the BYD instrument cluster. Needs Wireless ADB debugging on the car.</string>
     <string name="carlink_settings_share_car_data">Share car data</string>
     <string name="carlink_settings_share_car_data_detail">The phone gets the car’s battery and its wheel speed and gear. Apple Maps and Google Maps warn about a low charge and plan charging stops; CarPlay keeps the map position moving in tunnels. Android Auto may lock typing and some apps while the car moves, as in a car with Android Auto built in. On once the car has approved CarLink’s ADB connection.</string>
     <string name="carlink_settings_group_advanced_carlink">CarLink</string>

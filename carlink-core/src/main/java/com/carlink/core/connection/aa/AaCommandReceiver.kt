@@ -58,6 +58,7 @@ class AaCommandReceiver : BroadcastReceiver() {
             com.andrerinas.openheadunit.aap.TtffMarks.begin(intent.getLongExtra(AaProtocol.EXTRA_TTFF_T0, 0L),
                 intent.getStringExtra(AaProtocol.EXTRA_TTFF_TRIGGER).orEmpty(),
                 if (command == AaProtocol.COMMAND_START_USB) "usb" else "wireless", intent.getStringExtra(AaProtocol.EXTRA_TTFF_PATH))
+            AaEngineHooks.dashboard(intent.getBooleanExtra(AaProtocol.EXTRA_DASHBOARD, false))
             AaEngineHooks.refreshScreen(app)
             AaEngineHooks.refreshStream(app)
             AaEngineHooks.refreshExperiments(app)

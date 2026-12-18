@@ -85,6 +85,9 @@ internal object AaProtocol {
     const val KIND_QUALITY = "CARLINK_QUALITY"
     /** A media stream ended: the audio buffer state it left (`state=index,cleanSeconds;underruns=;seconds=`). */
     const val KIND_AUDIO = "CARLINK_AUDIO"
+    /** The phone's song and its call ([com.carlink.core.connection.AaDashboardWire]); never logged. */
+    const val KIND_SONG = "CARLINK_SONG"
+    const val KIND_CALL = "CARLINK_CALL"
     /** What the receiver did with a wireless start ([WirelessStartDecision] name in the detail). */
     const val KIND_START_DECISION = "CARLINK_START_DECISION"
 
@@ -104,6 +107,8 @@ internal object AaProtocol {
      * `onReceive`, not on the command queue, which a USB start blocks for seconds.
      */
     const val COMMAND_BATTERY = "battery"
+    /** On every start: send the song and the calls for the car's dashboard, and ask the phone for its calls. */
+    const val EXTRA_DASHBOARD = "dashboard"
     /** On every start: the pack to announce (Wh). Absent: the car is not announced as an EV. */
     const val EXTRA_EV_CAPACITY_WH = "ev_capacity_wh"
     /** On every start: [com.carlink.core.ev.EvCarModel] name, for the energy model's body. */

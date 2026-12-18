@@ -366,6 +366,24 @@ object HostIntegration {
     @JvmStatic
     var onPhonePlaying: ((Boolean) -> Unit)? = null
 
+    /** CarLink: the phone's song from each media metadata message: title and artist. */
+    @Volatile
+    @JvmStatic
+    var onPhoneSong: ((title: String, artist: String) -> Unit)? = null
+
+    /**
+     * CarLink: the phone's calls from each phone status message. Set, the phone status service is
+     * announced (read once per session); null, the phone is not told about it (upstream).
+     */
+    @Volatile
+    @JvmStatic
+    var onPhoneCalls: ((List<PhoneCall>) -> Unit)? = null
+
+    /** CarLink: one of the phone's calls; [seconds] since it was answered. Never log [name] or [number]. */
+    class PhoneCall(val state: State, val name: String, val number: String, val seconds: Long) {
+        enum class State { RINGING, ACTIVE, HELD }
+    }
+
     /**
      * CarLink: the car's own sensors for the phone: an electric vehicle for EV routing (issue #115),
      * speed, gear and parking brake. Asked once per

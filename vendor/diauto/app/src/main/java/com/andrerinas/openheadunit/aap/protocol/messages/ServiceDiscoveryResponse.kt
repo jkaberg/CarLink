@@ -242,6 +242,14 @@ class ServiceDiscoveryResponse(private val context: Context, wireless: Boolean =
             }.build()
             services.add(mediaPlaybackStatus)
 
+            // CarLink: who is calling, for the car's dashboard
+            if (com.andrerinas.openheadunit.HostIntegration.onPhoneCalls != null) {
+                services.add(Control.Service.newBuilder().also { service ->
+                    service.id = Channel.ID_PHONE
+                    service.phoneStatusService = Control.Service.PhoneStatusService.newBuilder().build()
+                }.build())
+            }
+
             // Navigation Status Service — head unit receives turn-by-turn data from any AA nav app
             val navigationStatus = Control.Service.newBuilder().also { service ->
                 service.id = Channel.ID_NAV

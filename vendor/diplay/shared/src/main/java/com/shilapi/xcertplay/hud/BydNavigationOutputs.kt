@@ -183,7 +183,32 @@ object BydNavigationOutputs {
     fun carPlaySessionStarted() { if (VehicleIntegrations.enabled) BydCarPlayCall.sessionStarted() } // CarLink
 
     /** The iPhone's current call, for the steering wheel's call keys. */
-    fun carPlayCall(): CarPlayCallCard? = BydCarPlayCall.current()
+    fun carPlayCall(): CarPlayCallCard? = if (hostDashboard) null else BydCarPlayCall.current() // CarLink: not Android Auto's call
+
+    /** CarLink: the dashboard's song and call come from the host (Android Auto), not from an iPhone. */
+    @Volatile private var hostDashboard = false
+
+    /** CarLink: an Android Auto session starts; the host hands over its song and calls until [hostDashboardEnd]. */
+    fun hostDashboardStart(context: Context) {
+        hostDashboard = true
+        BydClusterSong.attach(context)
+        BydCarPlayCall.attach(context)
+        BydCarPlayCall.sessionStarted()
+    }
+
+    /** CarLink: the playing song; a blank title takes the card away. */
+    fun hostSong(title: String?, artist: String?, playing: Boolean) { if (hostDashboard) BydClusterSong.onSong(title, artist, playing) }
+
+    /** CarLink: the current call, or null when it ended. */
+    fun hostCall(card: CarPlayCallCard?) { if (hostDashboard) BydCarPlayCall.onHostCall(card) }
+
+    /** CarLink: the Android Auto session ended; clears both cards. */
+    fun hostDashboardEnd() {
+        if (!hostDashboard) return
+        BydClusterSong.end()
+        BydCarPlayCall.end()
+        hostDashboard = false
+    }
 
     /** The dashboard song's "only when it changes" setting changed; applies at once. */
     fun clusterSongOnChangeChanged() = BydClusterSong.onChangeSettingChanged()

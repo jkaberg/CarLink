@@ -57,6 +57,14 @@ class CarPlayCallState(private val clock: () -> Long = System::currentTimeMillis
 
     fun current(): CarPlayCallCard? = last
 
+    /** CarLink: the card itself, for a phone that does not speak iAP2. True when it changed. */
+    fun set(card: CarPlayCallCard?): Boolean {
+        if (card == last) return false
+        calls.clear()
+        last = card
+        return true
+    }
+
     fun clear() {
         calls.clear()
         last = null
@@ -158,6 +166,14 @@ object BydCarPlayCall {
         Log.i(TAG, "CarPlay call ${card?.phase ?: "ended"}")
         PhoneAudioRoute.carPlayCall(card != null)
         val app = context ?: return
+        if (BydOutputSettings.carPlayCalls(app)) writer.execute { apply(app, card); if (card == null) arm(app) }
+    }
+
+    /** CarLink: the call of a phone that does not speak iAP2 (Android Auto); its sound is not CarPlay's, so no [PhoneAudioRoute]. */
+    fun onHostCall(card: CarPlayCallCard?) {
+        val app = context ?: return
+        synchronized(state) { if (!state.set(card)) return }
+        Log.i(TAG, "phone call ${card?.phase ?: "ended"}")
         if (BydOutputSettings.carPlayCalls(app)) writer.execute { apply(app, card); if (card == null) arm(app) }
     }
 

@@ -52,6 +52,14 @@ internal class ClusterSongState {
         return next
     }
 
+    /** CarLink: the song as plain text, for a phone that does not speak iAP2; a blank title forgets it. */
+    fun set(title: String?, artist: String?, playing: Boolean) {
+        this.title = title
+        this.artist = artist
+        this.playing = playing
+        last = text(title, artist)?.let { ClusterSong(it, playing, title!!.trim()) }
+    }
+
     /** The card for the song known so far, if any. */
     fun current(): ClusterSong? = last
 
@@ -141,11 +149,16 @@ internal object BydClusterSong {
     }
 
     /** NowPlayingUpdate frames; the song is followed even while the setting is off, so it can show at once. */
-    fun onFrame(frame: Iap2Frame) {
+    fun onFrame(frame: Iap2Frame) = follow { state.accept(frame) }
+
+    /** CarLink: the song of a phone that does not speak iAP2 (Android Auto). */
+    fun onSong(title: String?, artist: String?, playing: Boolean) = follow { state.set(title, artist, playing) }
+
+    private fun follow(update: () -> Unit) { // CarLink: was onFrame's body
         val app = context ?: return
         synchronized(state) {
             val previous = state.current()
-            state.accept(frame)
+            update()
             val song = state.current()
             if (song == previous || !BydOutputSettings.clusterSong(app)) return
             if (song == null) {

@@ -119,6 +119,9 @@ public API (with CarLink's version in the user agent).
   switches. The connected phone is greyed out, and the cog opens Settings.
 - **The car's AC bar.** **Settings › Display › Show the car's AC bar** keeps the car's own bottom bar
   on screen below the phone's picture, on black. On by default on a BYD.
+- **Song and calls on the dashboard (BYD).** The artist and song, and who is calling, show on the
+  instrument cluster for CarPlay and Android Auto. On once the car's ADB is approved; **Settings ›
+  Car › Song and calls on dashboard**.
 - **Screen dimmer.** **Settings › Display › Screen dimmer**, while a phone is connected.
 - **Diagnostics.** Device checks with one-tap fixes, the live session, and a connection log
   that merges CarPlay, Android Auto and CarLink's own decisions (addresses hidden), shareable.

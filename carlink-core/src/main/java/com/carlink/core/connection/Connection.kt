@@ -321,6 +321,7 @@ object Connection {
         val wifi = WifiEnvironmentReader.read(app, stored)
         val settings = effectiveSettings(stored, wifi)
         val profile = vehicleProfile(app)
+        DashboardCards.apply(app, settings, profile)
         // Every start, so the HEVC fallback knows whether this attempt sends HEVC (presets: never).
         val automatic = automaticPicture(app, settings, plan)
         val picture = CarPlayHevcMemory(app).apply(automatic?.first ?: PicturePolicy.ENGINE_DEFAULTS)

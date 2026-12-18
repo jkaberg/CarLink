@@ -53,6 +53,8 @@ class AndroidAutoAdapter internal constructor(
     private val carMusicLink: com.carlink.core.connection.aa.AaCarMusicLink? = null,
     /** The car's speed and gear (Share speed and gear); null: never announced. */
     private val motion: com.carlink.core.connection.aa.AaMotionFeed? = null,
+    /** The song and calls on the car's dashboard; null: never (tests). */
+    private val cards: PhoneCards? = null,
     /** Experiment `p2p-keep-group`: how long a group left up for a restart stays up with no session (0: until the next start or stop). */
     private val keepIdleMillis: () -> Long = { if (com.carlink.core.perf.Perf.experiments?.current?.isOn(com.carlink.core.perf.Perf.P2P_KEEP_GROUP) == true) P2pKeep.IDLE_MILLIS else 0L },
 ) : EngineAdapter {
@@ -63,7 +65,8 @@ class AndroidAutoAdapter internal constructor(
             ev = com.carlink.core.connection.aa.EvBatteryFeed(context, { com.carlink.core.settings.UnifiedSettingsStore(context).load() }, vehicleProfile),
             screenOn = { context.applicationContext.getSystemService(android.os.PowerManager::class.java)?.isInteractive != false },
             carMusicLink = com.carlink.core.connection.aa.AaCarMusicLink(context.applicationContext, vehicleProfile),
-            motion = com.carlink.core.connection.aa.AaMotionFeed(context, { com.carlink.core.settings.UnifiedSettingsStore(context).load() }, vehicleProfile))
+            motion = com.carlink.core.connection.aa.AaMotionFeed(context, { com.carlink.core.settings.UnifiedSettingsStore(context).load() }, vehicleProfile),
+            cards = DashboardCards(context.applicationContext) { com.carlink.core.settings.UnifiedSettingsStore(context).load().showsDashboardCards(vehicleProfile()) })
 
     override val engine = Engine.ANDROID_AUTO
 
@@ -108,6 +111,9 @@ class AndroidAutoAdapter internal constructor(
     private val eventReceiver = receiver { intent ->
         val kind = intent.getStringExtra(AaProtocol.EXTRA_KIND) ?: return@receiver
         val detail = intent.getStringExtra(AaProtocol.EXTRA_DETAIL)
+        // Before the log line: a song or a caller is never logged.
+        if (kind == AaProtocol.KIND_SONG) { if (session != null && stopToken == null) cards?.onSong(detail); return@receiver }
+        if (kind == AaProtocol.KIND_CALL) { if (session != null && stopToken == null) cards?.onCall(detail); return@receiver }
         Log.i(TAG, "engine event $kind${detail?.let { " ($it)" } ?: ""}")
         // The learning loop keeps its own open session, so a late event after the adapter's own end still counts.
         if (kind == AaProtocol.KIND_QUALITY) return@receiver com.carlink.core.learn.Adaptive.onAndroidAutoQuality(app, detail)
@@ -116,6 +122,7 @@ class AndroidAutoAdapter internal constructor(
         if (kind == "QUICK_RECONNECT") com.carlink.core.diagnostics.EventLog.add("CarLink",
             "PERF quick-reconnect result=${AaProtocol.parseDetail(detail)["result"] ?: "?"}")
         val s = session ?: return@receiver
+        if (kind == "SESSION_ENDED") cards?.clear()
         if (kind == "PHONE_INFO") return@receiver learnPhone(s.plan, detail)
         deliver(s, s.tracker.onEvent(kind, detail, clock()))
     }
@@ -256,12 +263,17 @@ class AndroidAutoAdapter internal constructor(
         val profile = vehicleProfile().name
         val batteryExtras = runCatching { ev?.startExtras() }.onFailure { Log.w(TAG, "EV: $it") }.getOrNull() ?: {}
         val motionExtras = runCatching { motion?.startExtras() }.getOrNull() ?: {}
+        val dashboard = cards?.wanted() == true
+        if (dashboard) cards?.start()
         val ttffExtras: Intent.() -> Unit = {
             putExtra(AaProtocol.EXTRA_TTFF_T0, plan.triggerAtElapsed)
             putExtra(AaProtocol.EXTRA_TTFF_TRIGGER, plan.trigger)
             plan.path?.let { putExtra(AaProtocol.EXTRA_TTFF_PATH, it.name.lowercase()) }
         }
-        val evExtras: Intent.() -> Unit = { batteryExtras(); motionExtras(); ttffExtras() }
+        val evExtras: Intent.() -> Unit = {
+            batteryExtras(); motionExtras(); ttffExtras()
+            if (dashboard) putExtra(AaProtocol.EXTRA_DASHBOARD, true)
+        }
         if (plan.selfMode) send(AaProtocol.COMMAND_START_SELF) { putExtra(AaProtocol.EXTRA_VEHICLE_PROFILE, profile); evExtras() }
         else when (plan.transport) {
             Transport.WIRELESS -> send(AaProtocol.COMMAND_START_WIRELESS) {
@@ -321,6 +333,7 @@ class AndroidAutoAdapter internal constructor(
         Log.i(TAG, "stop requested${if (graceMillis > 0) " (keeping Wi-Fi Direct group for ${graceMillis / 1000} s${if (grace) " after Disconnect" else ""})"
             else if (keep) " (keeping Wi-Fi Direct for the restart)" else ""}")
         ev?.stop() // before the stop: a later battery broadcast would start ":aa" again
+        cards?.stop()
         runCatching { carMusicLink?.stop() }.onFailure { Log.w(TAG, "car music link: $it") }
         motion?.stop()
         send(AaProtocol.COMMAND_STOP) {
@@ -334,6 +347,7 @@ class AndroidAutoAdapter internal constructor(
     /** Unregisters the receivers (tests, or an adapter that is replaced). */
     fun release() {
         ev?.stop()
+        cards?.stop()
         motion?.stop()
         handler.removeCallbacksAndMessages(null)
         listOf(stateReceiver, eventReceiver, stoppedReceiver).forEach { runCatching { app.unregisterReceiver(it) } }
@@ -341,6 +355,7 @@ class AndroidAutoAdapter internal constructor(
 
     private fun finishStop(how: String) {
         ev?.stop()
+        cards?.stop()
         motion?.stop()
         handler.removeCallbacks(stopTimeout)
         handler.removeCallbacks(tick)

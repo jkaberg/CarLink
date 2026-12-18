@@ -38,10 +38,44 @@ class AndroidAutoAdapterTest {
     private fun adapter(profile: VehicleProfile = VehicleProfile.GENERIC) = AndroidAutoAdapter(
         app, { profile }, { commands += it }, { alive }, SystemClock::elapsedRealtime,
         AaSessionTracker.Limits(), stopTimeoutMillis = 20_000, removeLeftoverGroup = { done -> groupRemovals++; done() },
-        keepIdleMillis = { keepIdle },
+        keepIdleMillis = { keepIdle }, cards = cards,
     ).also { adapters += it }
 
     private var groupRemovals = 0
+    private val shown = mutableListOf<String>()
+    private var cardsOn = false
+    private val cards = object : PhoneCards {
+        override fun wanted() = cardsOn
+        override fun start() { shown += "start" }
+        override fun onSong(detail: String?) { shown += "song $detail" }
+        override fun onCall(detail: String?) { shown += "call $detail" }
+        override fun clear() { shown += "clear" }
+        override fun stop() { if (shown.lastOrNull() != "stop") shown += "stop" }
+    }
+
+    private fun engineEvent(kind: String, detail: String? = null) {
+        app.sendBroadcast(Intent(P.ACTION_EVENT).setPackage(app.packageName).putExtra(P.EXTRA_KIND, kind).putExtra(P.EXTRA_DETAIL, detail))
+        idle()
+    }
+
+    @Test fun `the phone's song and call reach the dashboard until the session stops`() {
+        cardsOn = true
+        val adapter = adapter(VehicleProfile.BYD_DILINK)
+        adapter.start(wirelessPlan()) { events += it }
+        assertTrue(commands.first().getBooleanExtra(P.EXTRA_DASHBOARD, false))
+        engineEvent(P.KIND_SONG, "s")
+        engineEvent(P.KIND_CALL, "c")
+        engineEvent("SESSION_ENDED")
+        adapter.stop {}
+        engineEvent(P.KIND_SONG, "late")
+        assertEquals(listOf("start", "song s", "call c", "clear", "stop"), shown)
+    }
+
+    @Test fun `with the dashboard cards off the phone is not asked`() {
+        adapter(VehicleProfile.BYD_DILINK).start(wirelessPlan()) { events += it }
+        assertFalse(commands.first().hasExtra(P.EXTRA_DASHBOARD))
+        assertFalse("start" in shown)
+    }
 
     @After fun release() = adapters.forEach { it.release() }
 

@@ -550,6 +550,11 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         val profile = _vehicle.value.profile
+        if (before.showsDashboardCards(profile) != next.showsDashboardCards(profile)) {
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                com.carlink.core.connection.CarPlaySettingsPolicy.applyDashboardCards(app, next, profile)
+            }
+        }
         val barChanged = before.keepsBottomBar(profile) != next.keepsBottomBar(profile)
         // CarPlay takes the bar's change when its screen comes back; Android Auto agrees on a screen size only when it connects.
         if (barChanged) next.keepsBottomBar(profile)?.let { com.shilapi.xcertplay.AirPlayPersistence.saveHideBottomBar(app, !it) }

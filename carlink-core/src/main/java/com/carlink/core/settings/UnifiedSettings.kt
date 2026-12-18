@@ -60,6 +60,8 @@ data class UnifiedSettings(
      * approved ([CarDataSharing.defaultOn]).
      */
     val shareCarData: Boolean? = null,
+    /** BYD: the playing song and who is calling on the car's dashboard, over local ADB; null like [shareCarData]. */
+    val dashboardCards: Boolean? = null,
     /** The car's model for Android Auto's energy model and pack size ([com.carlink.core.ev.EvCarModel]). */
     val evModel: com.carlink.core.ev.EvCarModel = com.carlink.core.ev.EvCarModel.AUTOMATIC,
     /** The charging inlets both phones are told about. */
@@ -82,13 +84,19 @@ data class UnifiedSettings(
     /** The car's battery is shared: the driver's choice, else on for a DiLink whose ADB is approved. */
     val shareBattery: Boolean get() = shareCarData ?: CarDataSharing.defaultOn
 
+    /** [dashboardCards] in effect on a car with [profile]. */
+    fun showsDashboardCards(profile: VehicleProfile): Boolean =
+        profile == VehicleProfile.BYD_DILINK && (dashboardCards ?: CarDataSharing.defaultOn)
+
     /**
      * Whether [engine]'s running session must start again for what changed since [before]: a phone is told
      * about the car's battery only when it connects. The car model is Android Auto's alone.
      */
     fun needsReconnect(before: UnifiedSettings, engine: com.carlink.core.core.Engine): Boolean =
         shareBattery != before.shareBattery || (shareBattery && (chargingPlugs != before.chargingPlugs ||
-            (engine == com.carlink.core.core.Engine.ANDROID_AUTO && evModel != before.evModel)))
+            (engine == com.carlink.core.core.Engine.ANDROID_AUTO && evModel != before.evModel))) ||
+            // Android Auto sends its calls only to a car that asked when it connected; off takes the cards away at once.
+            (engine == com.carlink.core.core.Engine.ANDROID_AUTO && !(before.dashboardCards ?: CarDataSharing.defaultOn) && (dashboardCards ?: CarDataSharing.defaultOn))
 
     /** [pauseHomeWifi] in effect on a car with [profile]. */
     fun pausesHomeWifi(profile: VehicleProfile): Boolean = pauseHomeWifi ?: (profile == VehicleProfile.BYD_DILINK)
@@ -180,6 +188,7 @@ class UnifiedSettingsStore(context: Context) {
             prefs.getBoolean("share_battery", false) || prefs.getBoolean("share_motion", false) -> true
             else -> null
         }.also { CarDataSharing.defaultOn = prefs.getBoolean(CarDataSharing.KEY_ADB_READY, false) },
+        dashboardCards = if (prefs.contains("dashboard_cards")) prefs.getBoolean("dashboard_cards", false) else null,
         evModel = com.carlink.core.ev.EvCarModel.fromName(prefs.getString("ev_model", null)),
         chargingPlugs = com.carlink.core.ev.EvPlugs.fromName(prefs.getString("charging_plugs", null)),
         safePicture = enumOr(prefs.getString("safe_picture", null), SafePicture.OFF),
@@ -229,6 +238,7 @@ class UnifiedSettingsStore(context: Context) {
             .putBoolean("android_auto_back", settings.androidAutoBack)
             .remove("share_battery").remove("share_motion")
             .apply { settings.shareCarData?.let { putBoolean("share_car_data", it) } ?: remove("share_car_data") }
+            .apply { settings.dashboardCards?.let { putBoolean("dashboard_cards", it) } ?: remove("dashboard_cards") }
             .putString("ev_model", settings.evModel.name)
             .putString("charging_plugs", settings.chargingPlugs.name)
             .putString("safe_picture", settings.safePicture.name)

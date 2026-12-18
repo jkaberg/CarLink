@@ -77,6 +77,7 @@ them, and tells you when another projection app is getting in the way.
   and Android Auto's rail.
 - **The car's own AC bar stays.** On a BYD the climate bar stays on screen below CarPlay and
   Android Auto (**Settings › Display › Show the car's AC bar**).
+- **Song and caller on a BYD's dashboard**, for CarPlay and Android Auto (needs the car's ADB).
 - **Simple by default, complete when you need it.** Home asks which phone, shows a spinner while it
   connects, and leads with the fix when something is wrong. Settings are short pages with one-tap choices; each category's
   **Advanced** has every engine option, split into CarPlay and Android Auto.

@@ -303,6 +303,10 @@ object CarPlaySettingsPolicy {
         )
     }
 
+    /** The song and calls on the dashboard follow [settings] now, also during a session of either engine. */
+    fun applyDashboardCards(context: Context, settings: UnifiedSettings, profile: VehicleProfile) =
+        DashboardCards.apply(context, settings, profile)
+
     /**
      * Share battery for CarPlay: one CarLink switch serves both engines, so it overwrites a choice
      * made in DiPlay before. Also called when the driver changes the switch, so it holds before the

@@ -73,12 +73,17 @@ object AaEngineHooks {
         HostIntegration.trackStream = CallModeGuard::trackStream
         AaAdaptive.install(app) // video windows and the audio underrun ladder (docs/perf/ADAPTIVE.md)
         val resume = ResumeMusic(app.getSharedPreferences("carlink_resume_music_aa", Context.MODE_PRIVATE), "aa_playing")
-        HostIntegration.onPhonePlaying = resume::onPhonePlaying
+        val dashboard = AaDashboardFeed({ kind, detail -> sendQuietly(app, kind, detail) })
+        dashboardFeed = dashboard
+        HostIntegration.onPhonePlaying = { playing -> resume.onPhonePlaying(playing); dashboard.onPlaying(playing) }
         HostIntegration.onEngineEvent = { _, kind, detail ->
             if (kind == HostIntegration.EngineEvent.FIRST_VIDEO_FRAME) {
                 resume.scheduleAfterFirstPicture(prefs.getBoolean(AaSessionSettings.RESUME_MUSIC_KEY, false), { pressPlay(app) }, TAG)
             }
-            if (kind == HostIntegration.EngineEvent.SESSION_ENDED) AaAdaptive.flush(app)
+            if (kind == HostIntegration.EngineEvent.SESSION_ENDED) {
+                AaAdaptive.flush(app)
+                dashboard.reset()
+            }
             AaEngineMonitor.shared.onEngineEvent(kind.name)
             sendEvent(app, kind.name, detail)
             // The first frame also flips the state report's flag; send it so the two agree.
@@ -190,8 +195,23 @@ object AaEngineHooks {
         sendEvent(app, AaProtocol.KIND_SIZE, "live=$live")
     }
 
+    @Volatile private var dashboardFeed: AaDashboardFeed? = null
+
+    /** Per session, before it connects: whether the car's dashboard gets the song and the calls (a BYD with the switch on). */
+    internal fun dashboard(on: Boolean) {
+        val feed = dashboardFeed.takeIf { on }
+        dashboardFeed?.enabled = on
+        HostIntegration.onPhoneSong = feed?.let { it::onSong }
+        HostIntegration.onPhoneCalls = feed?.let { it::onCalls }
+    }
+
     internal fun sendEvent(context: Context, kind: String, detail: String?) {
         Log.i(TAG, "engine event $kind${detail?.let { " ($it)" } ?: ""}")
+        sendQuietly(context, kind, detail)
+    }
+
+    /** Without a log line: the song and the caller are the driver's own business. */
+    private fun sendQuietly(context: Context, kind: String, detail: String?) {
         context.sendBroadcast(Intent(AaProtocol.ACTION_EVENT).setPackage(context.packageName)
             .putExtra(AaProtocol.EXTRA_KIND, kind)
             .putExtra(AaProtocol.EXTRA_DETAIL, detail))
