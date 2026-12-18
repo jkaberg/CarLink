@@ -323,7 +323,8 @@ object BydCarPlayCall {
         // adbd's legacy shell: stream kills its process group when the command returns, which
         // takes a plain nohup child with it before it initializes; setsid moves it out of that
         // group. The parent reply/exit status says nothing about child initialization.
-        shell.run(app, "setsid nohup sh -c ${shellQuote(tool)} >/dev/null 2>&1 </dev/null &")
+        // CarLink: the wait lets setsid run first; without it the child died in 2 of 3 starts (DiLink 3 Tang, 2026-12-18).
+        shell.run(app, "setsid nohup sh -c ${shellQuote(tool)} >/dev/null 2>&1 </dev/null & sleep 0.3")
         // The child is a fresh app_process that initializes BYD's vehicle API before it reports ready;
         // on DiLink 3 that took up to several seconds while CarPlay streamed, longer than three probes.
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(watcherReadyMillis)
