@@ -138,7 +138,7 @@ output**. Try, one at a time, reconnecting after each (Direct video output and R
 2. **Settings › Display › Picture**: **Light** (75 % of the screen, 30 fps), or **Resolution** 75 %
    or 50 %. Fewer pixels per frame to decrypt and decode.
 3. **Settings › General › Visual effects**: **Lite**, and **Settings › General › Floating
-   switcher** off. Less for the GPU to draw next to CarPlay.
+   button** off. Less for the GPU to draw next to CarPlay.
 
 Changing Resolution, Frame rate or Direct video output sets Picture to **Custom**; choose
 **Automatic** again to go back. If it still lags, reproduce it and tap **Report on GitHub** in
@@ -215,7 +215,7 @@ learn it again. A learnt button applies from the next connection; in CarPlay it 
 CarPlay screen is in front. See [Steering-wheel buttons](USER_GUIDE.md#steering-wheel-buttons).
 
 **Plugging in a second phone did not take over.** By design: during a session, CarLink asks
-"Switch to &lt;phone&gt;?" (**Switch** / **Not now**). The floating switcher over CarPlay or Android
+"Switch to &lt;phone&gt;?" (**Switch** / **Not now**). The floating button over CarPlay or Android
 Auto can also switch phones.
 
 **Two CarLinks, or DiPlay or DiAuto, are installed.** Each answers USB plugs and Bluetooth. Run

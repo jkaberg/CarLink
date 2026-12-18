@@ -27,18 +27,13 @@ import com.carlink.app.ui.switcher.SwitchPromptCard
 import com.carlink.app.ui.switcher.SwitcherActions
 import com.carlink.app.ui.switcher.SwitcherButton
 import com.carlink.app.ui.switcher.SwitcherOverlay
-import com.carlink.app.ui.switcher.SwitcherPage
 import com.carlink.app.ui.switcher.SwitcherStatus
 import com.carlink.app.ui.switcher.SwitcherUi
 import com.carlink.core.core.Engine
-import com.carlink.core.core.LinkNotice
-import com.carlink.core.core.LinkNoticeKind
 import com.carlink.core.core.LinkProblem
 import com.carlink.core.core.LinkStage
 import com.carlink.core.core.LinkState
-import com.carlink.core.core.PhoneKind
 import com.carlink.core.core.Transport
-import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.WirelessPath
 
 private val switcherConfigs = setOf("car-landscape", "tablet", "tablet-landscape", "tablet-portrait")
@@ -56,80 +51,29 @@ private enum class At(val fx: Float, val fy: Float) { RIGHT(1f, 0.33f), LEFT(0f,
 internal fun switcherEntries(): List<GalleryEntry> = with(HomeFakes) {
     val connected = LinkState(LinkStage.CONNECTED, Engine.CARPLAY, Transport.WIRELESS, "Ayush’s iPhone", 4, 4,
         path = WirelessPath.WIFI_DIRECT)
-    fun ui(page: SwitcherPage = SwitcherPage.MAIN, since: Long) = SwitcherUi(
-        link = connected, connectedSince = since, otherPhones = listOf(pixel.copy(name = "Pixel 9")),
-        usbKinds = setOf(PhoneKind.ANDROID), page = page, interfaceSize = InterfaceSize.MEDIUM, sizePercent = 133,
-    )
+    val other = pixel.copy(name = "Pixel 9")
     fun entry(name: String, phone: Boolean = false, content: @Composable () -> Unit) =
         GalleryEntry("switcher", name, configs = if (phone) switcherConfigs + "phone-portrait" else switcherConfigs, content = content)
-    fun minutesAgo(m: Int) = SystemClock.elapsedRealtime() - m * 60_000L
     listOf(
-        entry("button-carplay") { Scene(Engine.CARPLAY, SwitcherStatus.OK) },
-        entry("button-android-auto") { Scene(Engine.ANDROID_AUTO, SwitcherStatus.OK) },
-        // Before the session knows its phone: CarLink's own mark, amber while it reconnects.
-        entry("button-reconnecting") { Scene(null, SwitcherStatus.WARN) },
-        entry("button-stopped") { Scene(Engine.ANDROID_AUTO, SwitcherStatus.ERR) },
-        entry("panel", phone = true) {
-            val since = remember { minutesAgo(42) }
-            Scene(Engine.CARPLAY, SwitcherStatus.OK, panel = ui(since = since))
-        },
-        entry("panel-left") {
-            val since = remember { minutesAgo(42) }
-            Scene(Engine.CARPLAY, SwitcherStatus.OK, At.LEFT, panel = ui(since = since))
-        },
-        // Wired Android Auto, no other phone: no Switch phone row.
-        entry("panel-android-auto-usb") {
-            val since = remember { minutesAgo(8) }
-            Scene(Engine.ANDROID_AUTO, SwitcherStatus.OK, At.RIGHT_LOW, panel = ui(since = since).copy(
-                link = connected.copy(engine = Engine.ANDROID_AUTO, phoneName = "Pixel 9", transport = Transport.USB, path = null),
-                otherPhones = emptyList(), dimmer = 2))
+        entry("button") { Scene(SwitcherStatus.OK) },
+        entry("button-reconnecting") { Scene(SwitcherStatus.WARN) },
+        entry("button-stopped") { Scene(SwitcherStatus.ERR) },
+        entry("panel", phone = true) { Scene(SwitcherStatus.OK, panel = SwitcherUi(connected, listOf(other))) },
+        entry("panel-left") { Scene(SwitcherStatus.OK, At.LEFT, panel = SwitcherUi(connected, listOf(other))) },
+        // Wired Android Auto, no other phone: Add phone.
+        entry("panel-no-other-phone") {
+            Scene(SwitcherStatus.OK, At.RIGHT_LOW, panel = SwitcherUi(connected.copy(engine = Engine.ANDROID_AUTO, phoneName = "Pixel 9",
+                transport = Transport.USB, path = null)))
         },
         entry("panel-several-phones") {
-            val since = remember { minutesAgo(42) }
-            Scene(Engine.CARPLAY, SwitcherStatus.OK, panel = ui(since = since).copy(otherPhones = listOf(pixel.copy(name = "Pixel 9"),
-                iphone.copy(address = "AA:BB:CC:00:00:09", name = "Work iPhone"))))
-        },
-        entry("panel-phones") {
-            val since = remember { minutesAgo(42) }
-            Scene(Engine.CARPLAY, SwitcherStatus.OK, panel = ui(SwitcherPage.PHONES, since).copy(otherPhones = listOf(
-                pixel.copy(name = "Pixel 9"), iphone.copy(address = "AA:BB:CC:00:00:09", name = "Work iPhone"))))
-        },
-        entry("switch-confirm") {
-            val since = remember { minutesAgo(42) }
-            Scene(Engine.CARPLAY, SwitcherStatus.OK, panel = ui(SwitcherPage.CONFIRM_SWITCH, since).copy(confirmPhone = pixel.copy(name = "Pixel 9")))
-        },
-        entry("disconnect-confirm") {
-            val since = remember { minutesAgo(42) }
-            Scene(Engine.CARPLAY, SwitcherStatus.OK, panel = ui(SwitcherPage.CONFIRM_DISCONNECT, since))
-        },
-        entry("picture-size", phone = true) {
-            val since = remember { minutesAgo(42) }
-            Scene(Engine.CARPLAY, SwitcherStatus.OK, panel = ui(SwitcherPage.SIZE, since).copy(interfaceSize = InterfaceSize.CUSTOM))
-        },
-        entry("picture-size-pending", phone = true) {
-            val since = remember { minutesAgo(42) }
-            Scene(Engine.CARPLAY, SwitcherStatus.OK, panel = ui(SwitcherPage.SIZE, since).copy(interfaceSize = InterfaceSize.CUSTOM,
-                sizePercent = 95, sizePending = true))
-        },
-        // Android Auto held upright on a tablet stops growing at Medium.
-        entry("picture-size-upright") {
-            val since = remember { minutesAgo(3) }
-            Scene(Engine.ANDROID_AUTO, SwitcherStatus.OK, panel = ui(SwitcherPage.SIZE, since).copy(
-                link = connected.copy(engine = Engine.ANDROID_AUTO, phoneName = "Pixel 9"), sizePercent = 100,
-                sizesThatGrow = listOf(InterfaceSize.SMALL, InterfaceSize.MEDIUM)))
-        },
-        entry("reconnecting") {
-            Scene(Engine.CARPLAY, SwitcherStatus.WARN, panel = ui(since = 0).copy(connectedSince = null, reconnecting = true,
-                link = connected.copy(stage = LinkStage.CONNECTING, step = 3, stepMillis = mapOf(1 to 800L, 2 to 1_400L),
-                    notice = LinkNotice(LinkNoticeKind.SLOW))))
+            Scene(SwitcherStatus.OK, panel = SwitcherUi(connected, listOf(other, iphone.copy(address = "AA:BB:CC:00:00:09", name = "Work iPhone"))))
         },
         entry("stopped") {
-            Scene(Engine.CARPLAY, SwitcherStatus.ERR, panel = ui(since = 0).copy(connectedSince = null,
-                link = connected.copy(stage = LinkStage.FAILED, step = 4, problem = LinkProblem.LINK_TOO_WEAK)))
+            Scene(SwitcherStatus.ERR, panel = SwitcherUi(connected.copy(stage = LinkStage.FAILED, problem = LinkProblem.LINK_TOO_WEAK), listOf(other)))
         },
         entry("switch-prompt", phone = true) {
             val deadline = remember { SystemClock.uptimeMillis() + 18_600 }
-            Scene(Engine.CARPLAY, SwitcherStatus.LIVE) { anchor, button, insets ->
+            Scene(SwitcherStatus.LIVE) { anchor, button, insets ->
                 PromptAt(anchor, button, insets) {
                     SwitchPromptCard("Ayush’s S25 Ultra", Engine.ANDROID_AUTO, Engine.CARPLAY, Transport.USB, deadline, 30_000, {}, {})
                 }
@@ -143,7 +87,7 @@ internal fun switcherEntries(): List<GalleryEntry> = with(HomeFakes) {
  * drive off), and [panel] opened beside it (or [extra] for the prompt).
  */
 @Composable
-private fun Scene(engine: Engine?, status: SwitcherStatus, at: At = At.RIGHT, panel: SwitcherUi? = null,
+private fun Scene(status: SwitcherStatus, at: At = At.RIGHT, panel: SwitcherUi? = null,
                   extra: (@Composable (Spot, Int, SafeInsets) -> Unit)? = null) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         FakeProjection()
@@ -155,7 +99,7 @@ private fun Scene(engine: Engine?, status: SwitcherStatus, at: At = At.RIGHT, pa
             rightHandDrive = false)
         val spot = geometry.fromFraction(at.fx, at.fy)
         Box(Modifier.offset { IntOffset(spot.x, spot.y) }.size(with(density) { geometry.button.toDp() })) {
-            SwitcherButton(engine, status, active = panel != null || extra != null)
+            SwitcherButton(status, active = panel != null || extra != null)
         }
         if (panel != null) SwitcherOverlay(panel, GallerySwitcherActions, spot, geometry.button, SafeInsets(), onOutside = {})
         extra?.invoke(spot, geometry.button, SafeInsets())

@@ -119,7 +119,8 @@ The backend calls it, from the main process, to bring the host's main screen to 
 - `BOOT`: the device booted and `CarLinkPreferences.startOnBoot` is on (`SystemEventReceiver`).
   A launcher is already the home screen and can ignore it.
 - `PHONE`: a known phone's Bluetooth connected while no session runs (`SystemEventReceiver`,
-  debounced). Android does not let a background receiver start the engines, so the host's main
+  debounced) and it cannot start in the background (no "Display over other apps", or Android Auto on
+  Android 14+; otherwise the backend starts it itself, `quiet = true`). The host's main
   screen, once in front, calls `Connection.get(context).onBluetoothPhone(address, kind, name)`.
   CarLink passes the three values as intent extras (`HomeActivity.consumeAutoPhone`).
 - `UNPLUGGED`: a USB session's phone was unplugged (`DeviceEnvironment.returnHome`); the main

@@ -222,11 +222,6 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     /** Each known phone's connection health (Diagnostics › Phones). */
     val health: StateFlow<List<com.carlink.core.connection.PhoneHealth>> = session.health
 
-    /** How Home's default phone usually connects, from its record; null before it has one. */
-    val usual: StateFlow<com.carlink.app.ui.home.PhoneUsual?> = combine(session.health, home) { health, home ->
-        com.carlink.app.ui.home.usualFor(home.defaultPhone, health)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
     private val _vehicle = MutableStateFlow(readVehicle())
     /** Settings › Car › Car brand, and the setup's car step. */
     val vehicle: StateFlow<VehicleChoice> = _vehicle.asStateFlow()
@@ -265,7 +260,7 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     fun setDeviceType(type: String) { uiPreferences.deviceType = type }
 
     private val _finishCount = MutableStateFlow(0)
-    /** How many skipped or refused items Home's "Finish setup" card counts; 0 hides the card. */
+    /** How many skipped or refused items Settings' "Finish setup" row counts; 0 hides the row. */
     val finishCount: StateFlow<Int> = _finishCount.asStateFlow()
 
     private fun refreshFinishCount() {
@@ -273,12 +268,9 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
             else com.carlink.app.ui.setup.SetupPermissions.deferred(com.carlink.app.ui.setup.SetupPermissions.read(app)).size
     }
 
-    /**
-     * The size the driver picks on the first picture: saved, and applied to the running session when it can
-     * take it live (the switcher's rules: CarPlay up to the width it started with, Android Auto on a turning screen).
-     */
-    fun setInterfaceSizeLive(size: com.carlink.core.settings.InterfaceSize) {
-        updateSettings { it.copy(interfaceSize = size) }
+    /** [size] in the running session, when it can take it live (CarPlay up to the width it started with, Android Auto on a turning screen). */
+    private fun applySizeLive(size: com.carlink.core.settings.InterfaceSize) {
+        if (size == com.carlink.core.settings.InterfaceSize.CUSTOM) return
         when (link.value.engine) {
             Engine.CARPLAY -> com.carlink.core.connection.CarPlaySettingsPolicy.widthMm(size)
                 ?.let { com.shilapi.xcertplay.CarPlayHostIntegration.setInterfaceSizeLive(it) }
@@ -557,11 +549,18 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
                 com.carlink.core.connection.CarPlaySettingsPolicy.applyBattery(app, next.shareBattery, next.chargingPlugs)
             }
         }
-        if (_vehicle.value.profile == com.carlink.core.settings.VehicleProfile.BYD_DILINK && connectedEngine()?.let { next.needsReconnect(before, it) } == true) {
+        val profile = _vehicle.value.profile
+        val barChanged = before.keepsBottomBar(profile) != next.keepsBottomBar(profile)
+        // CarPlay takes the bar's change when its screen comes back; Android Auto agrees on a screen size only when it connects.
+        if (barChanged) next.keepsBottomBar(profile)?.let { com.shilapi.xcertplay.AirPlayPersistence.saveHideBottomBar(app, !it) }
+        val engine = connectedEngine()
+        if ((profile == com.carlink.core.settings.VehicleProfile.BYD_DILINK && engine?.let { next.needsReconnect(before, it) } == true) ||
+            (barChanged && engine == Engine.ANDROID_AUTO)) {
             // A moment later, so several changes in a row make one reconnect.
             reconnectHandler.removeCallbacks(reconnectForCarData)
             reconnectHandler.postDelayed(reconnectForCarData, RECONNECT_DELAY_MILLIS)
         }
+        if (before.interfaceSize != next.interfaceSize) applySizeLive(next.interfaceSize)
         // Read at each navigation prompt, so it applies to a running CarPlay session at once (#83).
         com.shilapi.xcertplay.media.HostAudio.duckMediaForPrompts = next.duckMusicForDirections
         // Engines read their settings at the start of each session (SessionManager writes them).

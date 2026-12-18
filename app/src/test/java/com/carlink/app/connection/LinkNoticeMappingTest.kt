@@ -1,17 +1,12 @@
 package com.carlink.app.connection
 
-import com.carlink.app.ui.home.PhoneUsual
-import com.carlink.app.ui.home.usualFor
 import com.carlink.app.ui.setup.Need
 import com.carlink.app.ui.setup.SetupItem
 import com.carlink.app.ui.setup.SetupPermissions
 import com.carlink.core.connection.CarPlayPreflight
-import com.carlink.core.connection.ConnectionProfiles
 import com.carlink.core.connection.DETAIL_PHONE_NOT_ANSWERING
 import com.carlink.core.connection.FailureReason
 import com.carlink.core.connection.Notice
-import com.carlink.core.connection.PathHealth
-import com.carlink.core.connection.PhoneHealth
 import com.carlink.core.connection.ProgressStage
 import com.carlink.core.connection.RecoveryAction
 import com.carlink.core.connection.SessionRequest
@@ -22,9 +17,7 @@ import com.carlink.core.core.LinkNotice
 import com.carlink.core.core.LinkNoticeKind
 import com.carlink.core.core.LinkProblem
 import com.carlink.core.core.LinkRecovery
-import com.carlink.core.core.PhoneKind
 import com.carlink.core.core.Transport
-import com.carlink.core.detect.PairedPhone
 import com.carlink.core.settings.WirelessPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -106,16 +99,6 @@ class LinkNoticeMappingTest {
         val link = state.toLinkState()
         assertEquals(LinkNoticeKind.NOT_ANSWERING, link.notice?.kind)
         assertEquals(DETAIL_PHONE_NOT_ANSWERING, link.detail)
-    }
-
-    @Test fun usualNeedsTwoSuccessesOnTheBestPath() {
-        val phone = PairedPhone("aa:bb:cc:00:00:01", "Sara’s iPhone", PhoneKind.IPHONE, connected = false)
-        fun health(successes: Int) = listOf(PhoneHealth(ConnectionProfiles.keyOf(request), Engine.CARPLAY, phone.name, successes,
-            successes, 1f, 5_000, WirelessPath.WIFI_DIRECT.name,
-            listOf(PathHealth(WirelessPath.WIFI_DIRECT.name, successes, successes, 5_000, true)), emptyList()))
-        assertNull(usualFor(phone, health(1)))
-        assertEquals(PhoneUsual(5_000, WirelessPath.WIFI_DIRECT), usualFor(phone, health(3)))
-        assertNull(usualFor(phone.copy(kind = PhoneKind.UNKNOWN), health(3)))
     }
 
     @Test fun setupAsksForEverySessionPermission() {

@@ -16,8 +16,8 @@ enum class Tier { ADVANCED, LAB }
 /** When a change takes effect, shown on the row so nothing surprises the driver. */
 enum class Applies { NOW, NEXT_CONNECTION }
 
-/** Which unified Essential an Advanced value overrides; editing it marks that Essential CUSTOM. */
-enum class Overrides { PICTURE, INTERFACE_SIZE }
+/** Which unified Essential an Advanced value overrides; editing it marks that Essential CUSTOM ([BOTTOM_BAR]: sets it to match). */
+enum class Overrides { PICTURE, INTERFACE_SIZE, BOTTOM_BAR }
 
 data class SettingOption(val value: String, val label: String)
 
@@ -167,7 +167,7 @@ object AdvancedSettings {
         AdvancedSetting("aa_screen_mode", Engine.ANDROID_AUTO, SettingsCategory.DISPLAY, Tier.ADVANCED,
             "Full screen", "How Android Auto uses the screen around the car's bars.",
             Applies.NOW, aaIntChoice("fullscreen-mode", 1, options(1 to "Full screen", 3 to "Full screen, avoid the notch",
-                2 to "Keep the status bar", 0 to "Keep both bars"))),
+                2 to "Keep the bottom bar", 0 to "Keep both bars")), Overrides.BOTTOM_BAR),
         AdvancedSetting("aa_stretch", Engine.ANDROID_AUTO, SettingsCategory.DISPLAY, Tier.ADVANCED,
             "Stretch to fill", "Fill the screen even if the picture's shape differs.",
             Applies.NEXT_CONNECTION, aaToggle("stretch_to_fill", true)),

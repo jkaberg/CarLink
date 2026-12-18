@@ -31,7 +31,6 @@ import com.carlink.core.core.LinkProblem
 import com.carlink.core.core.LinkRecovery
 import com.carlink.core.core.LinkState
 import com.carlink.core.core.Transport
-import com.carlink.core.settings.WirelessPath
 import java.util.Locale
 
 /**
@@ -117,32 +116,7 @@ internal fun NoticeLine(text: String, @DrawableRes icon: Int, modifier: Modifier
     }
 }
 
-/**
- * A known phone's usual connection: its median time to picture on its best path
- * ([com.carlink.core.connection.PhoneHealth]); [path] is null for a cable.
- */
-data class PhoneUsual(val millis: Long, val path: WirelessPath?)
-
 /** "5 s", "4.2 s" (one decimal under 10 s). */
 @Composable
 internal fun secondsText(millis: Long): String = stringResource(R.string.carlink_seconds_short,
     if (millis < 10_000) String.format(Locale.ROOT, "%.1f", millis / 1000.0).removeSuffix(".0") else (millis / 1000).toString())
-
-/**
- * [phone]'s usual connection from its record, or null until its best path has connected at least
- * [MIN_USUAL_SUCCESSES] times (one fast or slow start says little).
- */
-internal fun usualFor(phone: com.carlink.core.detect.PairedPhone?, health: List<com.carlink.core.connection.PhoneHealth>): PhoneUsual? {
-    val engine = phone?.kind?.engine ?: return null
-    val key = com.carlink.core.connection.ConnectionProfiles.keyOf(
-        com.carlink.core.connection.SessionRequest(engine, Transport.WIRELESS, phone.address, phone.name))
-    val record = health.firstOrNull { it.key == key } ?: return null
-    val best = record.paths.firstOrNull { it.path == record.bestPath } ?: return null
-    val millis = best.medianTimeToPictureMillis ?: return null
-    if (best.successes < MIN_USUAL_SUCCESSES) return null
-    val path = if (best.path == com.carlink.core.connection.ConnectionProfiles.USB) null
-        else runCatching { WirelessPath.valueOf(best.path) }.getOrNull() ?: return null
-    return PhoneUsual(millis, path)
-}
-
-internal const val MIN_USUAL_SUCCESSES = 2

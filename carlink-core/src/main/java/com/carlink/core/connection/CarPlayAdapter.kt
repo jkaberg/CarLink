@@ -199,13 +199,17 @@ class CarPlayAdapter internal constructor(
         }
         deliver(listOf(tracker.started()))
         hooks.setHostWaitListener { waiting -> deliver(listOf(AdapterEvent.HostDeferred(waiting))) }
-        hooks.openHost(plan.usbAttach)?.let { error ->
+        quiet = plan.quiet
+        hooks.openHost(plan.usbAttach, quiet)?.let { error ->
             Log.w(TAG, "could not open CarPlay: ${error.javaClass.simpleName}")
             deliver(listOf(AdapterEvent.Failed(FailureReason.ENGINE, error.message)))
             this.listener = null
             detach()
         }
     }
+
+    /** A quiet start ([SessionPlan.quiet]) whose iPhone is not in yet. */
+    private var quiet = false
 
     /** The session in progress (or last) was started with `p2p-keep-group` on, over Wi-Fi Direct. */
     private var keepArmed = false
@@ -286,6 +290,12 @@ class CarPlayAdapter internal constructor(
         if (listener == null) return
         if (watching) linkWatch.onMilestone(phase, SystemClock.uptimeMillis())
         deliver(tracker.onMilestone(phase))
+        if (quiet && phase == WirelessStartupTimeline.Phase.SESSION_ACTIVE) {
+            // The iPhone is in: now the CarPlay screen comes to the front, for its first picture.
+            quiet = false
+            Log.i(TAG, "quiet start: the iPhone is in; showing CarPlay")
+            hooks.showHost()?.let { Log.w(TAG, "could not show CarPlay: ${it.javaClass.simpleName}") }
+        }
     }
 
     private fun onWiredStartSession() {
@@ -445,8 +455,11 @@ interface CarPlayEngineHooks {
     fun selectPhone(address: String, name: String)
     fun setWirelessEnabled(enabled: Boolean)
 
-    /** Opens the projection host; returns why it could not, or null. */
-    fun openHost(usbAttach: Intent?): Throwable?
+    /** Opens the projection host, [quiet]: out of sight (`CarPlayHostIntegration.quietStart`); returns why it could not, or null. */
+    fun openHost(usbAttach: Intent?, quiet: Boolean = false): Throwable?
+
+    /** A quiet start's iPhone is in: the host comes to the front; returns why it could not, or null. */
+    fun showHost(): Throwable? = null
 
     /** [openHost] waits for CarLink to come to the front (true) and has opened the screen (false); main thread. */
     fun setHostWaitListener(listener: ((Boolean) -> Unit)?) {}
@@ -579,7 +592,8 @@ internal class DiPlayEngineHooks(private val app: Context) : CarPlayEngineHooks 
             .onFailure { Log.w("CarLink-CarPlay", "Wi-Fi lock: ${it.javaClass.simpleName}") }
     }
 
-    override fun openHost(usbAttach: Intent?): Throwable? {
+    override fun openHost(usbAttach: Intent?, quiet: Boolean): Throwable? {
+        CarPlayHostIntegration.quietStart = quiet
         // Auto-rotate may have changed since install: the turning canvas follows it at each start (#33).
         com.shilapi.xcertplay.CarPlayRotation.setEnabled(app, com.carlink.core.detect.HeadUnitDetector.handheld(app))
         val host = Intent(app, CarPlayHostActivity::class.java)
@@ -591,7 +605,7 @@ internal class DiPlayEngineHooks(private val app: Context) : CarPlayEngineHooks 
         // launch rules, Android 10+), e.g. an iPhone already plugged in while CarLink's process is
         // still starting. Open the host once one of CarLink's activities resumes.
         cancelPendingOpen() // only the newest start may open the screen
-        if (!inFront()) {
+        if (!quiet && !inFront()) { // a quiet start is asked for only where Android lets it open a screen
             Log.i("CarLink-CarPlay", "CarLink not in front yet; opening CarPlay when it resumes")
             val application = app as Application
             pendingOpen = object : Application.ActivityLifecycleCallbacks {
@@ -613,6 +627,14 @@ internal class DiPlayEngineHooks(private val app: Context) : CarPlayEngineHooks 
             return null
         }
         return runCatching { app.startActivity(host, noTransition()) }.exceptionOrNull()
+    }
+
+    override fun showHost(): Throwable? {
+        CarPlayHostIntegration.quietStart = false
+        return runCatching {
+            app.startActivity(Intent(app, CarPlayHostActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), noTransition())
+        }.exceptionOrNull()
     }
 
     /**

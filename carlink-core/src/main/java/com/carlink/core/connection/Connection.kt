@@ -180,11 +180,11 @@ object Connection {
 
     private const val CAR_START_BLUETOOTH_WAIT_MILLIS = 15_000L
 
-    /** A known phone's Bluetooth connected and Home is in front ([SessionManager.onBluetoothPhone]). */
-    fun onBluetoothPhone(context: Context, address: String, kind: com.carlink.core.core.PhoneKind, name: String?) {
+    /** A known phone's Bluetooth connected: Home is in front, or [quiet] when it is not ([SessionManager.onBluetoothPhone]). */
+    fun onBluetoothPhone(context: Context, address: String, kind: com.carlink.core.core.PhoneKind, name: String?, quiet: Boolean = false) {
         val app = context.applicationContext
         prewarmWhenIdle(app)
-        afterProbe(app) { get(app).onBluetoothPhone(address, kind, name) }
+        afterProbe(app) { get(app).onBluetoothPhone(address, kind, name, quiet) }
     }
 
     /**
@@ -369,7 +369,11 @@ object Connection {
                     bydHeadUnit = VehicleProfile.detect(app) == VehicleProfile.BYD_DILINK,
                     bydDiLink5 = android.os.Build.MODEL == "DiLink5.1",
                     stereoLights = HeadUnitSignals.lightsNight(app) != null, audioStreams = QzdHeadUnit.audioStreams(app),
-                    perf = perf, audioAuto = audioAuto)
+                    perf = perf, audioAuto = audioAuto,
+                    savedScreenMode = runCatching {
+                        com.carlink.core.engine.AndroidAutoSettings.read(app, listOf(AaSessionSettings.SCREEN_MODE_KEY))
+                            .getInt(AaSessionSettings.SCREEN_MODE_KEY, AaSessionSettings.SCREEN_FULL)
+                    }.getOrDefault(AaSessionSettings.SCREEN_FULL))
                 values.problem?.let { Log.w(TAG, "Android Auto settings: $it") }
                 AaSessionSettings.apply(app, values)
             }

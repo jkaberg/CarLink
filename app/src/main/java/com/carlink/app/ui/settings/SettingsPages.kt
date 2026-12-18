@@ -94,6 +94,12 @@ private fun advancedSummary(category: SettingsCategory): Int = when (category.on
 private fun LazyListScope.connectionPage(ui: SettingsUi, actions: SettingsActions, openSheet: (String) -> Unit) {
     val c = ui.connection
     val method = ui.unified.connectionMethod
+    if (ui.finishCount > 0) item("finish-setup") {
+        SettingsGroup(null) {
+            LinkRow(stringResource(R.string.carlink_setup_finish_card, ui.finishCount), { actions.navigate(Route.SETUP_FINISH) },
+                stringResource(R.string.carlink_setup_finish_card_detail))
+        }
+    }
     if (c.autoConnectPaused) item("paused") { PausedCard(actions::resumeAutoConnect) }
     item("start") {
         SettingsGroup(stringResource(R.string.carlink_settings_group_start)) {
@@ -203,6 +209,10 @@ private fun LazyListScope.displayPage(ui: SettingsUi, actions: SettingsActions, 
                 u.safePicture, { level -> actions.update { it.copy(safePicture = level) } },
                 description = stringResource(R.string.carlink_settings_safe_picture_detail))
             GroupDivider()
+            SwitchRow(stringResource(R.string.carlink_settings_bottom_bar),
+                u.keepsBottomBar(if (ui.isByd) com.carlink.core.settings.VehicleProfile.BYD_DILINK else com.carlink.core.settings.VehicleProfile.GENERIC) == true,
+                { on -> actions.update { it.copy(keepBottomBar = on) } }, description = stringResource(R.string.carlink_settings_bottom_bar_detail))
+            GroupDivider()
             // Full screen, split-screen resizing, Android Auto density and CarLink's own size, one tap away.
             LinkRow(stringResource(R.string.carlink_settings_picture_more), openAdvanced, stringResource(R.string.carlink_settings_picture_more_detail))
         }
@@ -233,6 +243,14 @@ private fun LazyListScope.displayPage(ui: SettingsUi, actions: SettingsActions, 
         SettingsGroup(stringResource(R.string.carlink_settings_group_size)) {
             ChoiceRow(stringResource(R.string.carlink_settings_interface_size), interfaceSizeLabel(u.interfaceSize),
                 { openSheet(SheetKey.of(EssentialSheet.INTERFACE_SIZE)) }, description = stringResource(R.string.carlink_settings_interface_size_detail))
+        }
+    }
+    // Dims the phone's picture too, so only while one is there.
+    if (ui.liveEngine != null) item("dimmer") {
+        SettingsGroup(null) {
+            SegmentedRow(stringResource(R.string.carlink_switcher_dimmer),
+                (0..3).map { it to if (it == 0) stringResource(R.string.carlink_switcher_dimmer_off) else "$it" }, ui.dimmer, actions::setDimmer,
+                description = stringResource(R.string.carlink_settings_dimmer_detail))
         }
     }
 }

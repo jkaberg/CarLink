@@ -68,6 +68,10 @@ data class SettingsUi(
     val otherProjectionApps: List<String> = emptyList(),
     /** An Ethernet network with an address is up (read off the main thread when Settings opens): "Same Wi-Fi over cable" is offered. */
     val ethernetPresent: Boolean = false,
+    /** Skipped or refused setup items; 0 hides "Finish setup". */
+    val finishCount: Int = 0,
+    /** The screen dimmer's step (0 = off), offered while a phone's picture runs. */
+    val dimmer: Int = 0,
 )
 
 /** What Settings can change; the ViewModel implements it, previews fake it. */
@@ -84,6 +88,8 @@ interface SettingsActions {
     fun setAutoConnectUsb(on: Boolean) {}
     fun setStartOnBoot(on: Boolean) {}
     fun setFloatingSwitcher(on: Boolean) {}
+    /** The screen dimmer (switcher/ScreenDimmer): stays on until the session ends or the driver turns it off. */
+    fun setDimmer(level: Int) {}
     /** "Wireless through the stereo's Bluetooth module (experimental)" (CarLinkPreferences.wirelessOnExternalBluetooth). */
     fun setWirelessOnExternalBluetooth(on: Boolean) {}
     /** "Always use the stereo's Bluetooth" (CarLinkPreferences.useStereoBluetooth; Home's chooser). */

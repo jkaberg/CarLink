@@ -17,14 +17,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * The switcher's screen dimmer: a black overlay window of the bubble's type over the projection,
+ * The screen dimmer (Settings › Display): a black overlay window over the projection and CarLink,
  * which every touch passes through. It goes away when the session ends. Main thread only.
  *
  * The window's own alpha does the dimming and stays at or under 0.8: Android 12+ blocks touches
  * under an untrusted overlay that is more opaque than that.
  */
 object ScreenDimmer {
-    /** Off, then three steps darker; the panel's tile cycles through them. */
+    /** Off, then three steps darker. */
     val ALPHAS = listOf(0f, 0.3f, 0.5f, 0.7f)
 
     /** The current step of [ALPHAS]. */

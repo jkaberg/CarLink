@@ -49,7 +49,11 @@ class CarPlayAdapterTest {
         override fun removeHostStateListener(listener: (HostState) -> Unit) { hostListeners -= listener }
         override fun selectPhone(address: String, name: String) { selected = address to name }
         override fun setWirelessEnabled(enabled: Boolean) { wireless = enabled }
-        override fun openHost(usbAttach: Intent?): Throwable? {
+        var quiet = false
+        var shown = 0
+        override fun showHost(): Throwable? { shown++; return null }
+        override fun openHost(usbAttach: Intent?, quiet: Boolean): Throwable? {
+            this.quiet = quiet
             opened += usbAttach
             if (openError == null) session = true
             return openError
@@ -177,6 +181,16 @@ class CarPlayAdapterTest {
         adapter.start(wirelessPlan) { events += it }
         idle()
         assertEquals(AdapterEvent.Failed(FailureReason.ENGINE, "background start blocked"), events.last())
+    }
+
+    @Test fun aQuietStartShowsCarPlayOnceTheIphoneIsIn() {
+        adapter.start(wirelessPlan.copy(quiet = true)) { events += it }
+        assertTrue(hooks.quiet)
+        hooks.milestones!!(WirelessStartupTimeline.Phase.TCP_ACCEPTED); idle()
+        assertEquals("not yet", 0, hooks.shown)
+        hooks.milestones!!(WirelessStartupTimeline.Phase.SESSION_ACTIVE); idle()
+        hooks.milestones!!(WirelessStartupTimeline.Phase.SESSION_ACTIVE); idle()
+        assertEquals("once", 1, hooks.shown)
     }
 
     @Test fun wirelessMilestonesBecomeProgressUntilTheSessionEnds() {

@@ -83,6 +83,8 @@ object AaSessionSettings {
         perf: com.carlink.core.perf.PerfSession? = null,
         /** Audio delay Normal: the learned audio buffer step ([AaAdaptive]); null leaves DiAuto's own multiplier. */
         audioAuto: com.carlink.core.learn.AudioBufferLadder.State? = null,
+        /** DiAuto's saved full-screen mode, so the bottom bar setting changes only the bottom bar. */
+        savedScreenMode: Int = SCREEN_FULL,
     ): AaSessionValues {
         var problem: String? = null
         val values = buildMap<String, Any> {
@@ -131,6 +133,7 @@ object AaSessionSettings {
             // 0 = follow the screen's rotation. The picture size is agreed once per session, so a
             // turned screen reports ORIENTATION_CHANGED and SessionManager reconnects (issue #31).
             put("screen-orientation", 0)
+            settings.keepsBottomBar(profile)?.let { put(SCREEN_MODE_KEY, screenMode(it, savedScreenMode)) }
             put("night-mode", when (settings.dayNight) {
                 // The stereo's headlight signal (DiAuto's CAR_SIGNAL reads Settings.System car_mode), else sunrise/sunset.
                 DayNight.AUTOMATIC -> if (stereoLights) 6 else 0
@@ -412,6 +415,19 @@ object AaSessionSettings {
         val steps = listOf(InterfaceSize.SMALL, InterfaceSize.MEDIUM, InterfaceSize.LARGE, InterfaceSize.EXTRA_LARGE)
         return steps.filterIndexed { i, _ -> i == 0 || sizePercent(steps[i - 1]) < maxPercent }
     }
+
+    /** DiAuto's full-screen mode with the car's bottom bar kept or hidden; its choice about the top of the screen stays. */
+    fun screenMode(keepBottomBar: Boolean, saved: Int): Int = when {
+        keepBottomBar -> if (saved == SCREEN_BOTH_BARS) saved else SCREEN_BOTTOM_BAR
+        else -> if (saved == SCREEN_AVOID_NOTCH) saved else SCREEN_FULL
+    }
+
+    /** `Settings.FullscreenMode`. */
+    const val SCREEN_MODE_KEY = "fullscreen-mode"
+    const val SCREEN_BOTH_BARS = 0
+    const val SCREEN_FULL = 1
+    const val SCREEN_BOTTOM_BAR = 2
+    const val SCREEN_AVOID_NOTCH = 3
 
     /** DiAuto preference with [sizePercent], read by the Automatic density hook in ":aa". */
     const val SIZE_PERCENT_KEY = "carlink-interface-percent"

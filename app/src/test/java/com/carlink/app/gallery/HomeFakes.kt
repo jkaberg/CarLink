@@ -40,12 +40,7 @@ internal object HomeFakes {
         connectedSince: Long? = null,
         permissionsNeeded: Boolean = false,
         stereo: com.carlink.core.detect.StereoBluetooth? = null,
-        attemptStartedAt: Long? = null,
-    ) = HomeUi(HomeState(link, phones, bluetooth, defaultPhone, connectedSince), prefs, network, permissionsNeeded, stereo = stereo,
-        // A failure's report is built on Home at once; the gallery shows it ready.
-        report = if (link.stage == LinkStage.FAILED) com.carlink.app.ui.diagnostics.previewIssueReport(0) else null,
-        lastPaths = mapOf(iphone.address to WirelessPath.WIFI_DIRECT), lastUsed = iphone.address,
-        attemptStartedAt = attemptStartedAt)
+    ) = HomeUi(HomeState(link, phones, bluetooth, defaultPhone, connectedSince), prefs, network, permissionsNeeded, stereo = stereo)
 
     fun failed(problem: LinkProblem, engine: Engine = Engine.CARPLAY, transport: Transport = Transport.WIRELESS) =
         LinkState(LinkStage.FAILED, engine, transport, if (engine == Engine.CARPLAY) iphone.name else pixel.name,

@@ -1,7 +1,6 @@
 package com.carlink.app.ui.switcher
 
 import android.view.KeyEvent
-import com.carlink.app.R
 import com.carlink.app.switcher.PanelKey
 import com.carlink.app.switcher.panelKey
 import com.carlink.core.core.Engine
@@ -9,45 +8,20 @@ import com.carlink.core.core.LinkStage
 import com.carlink.core.core.LinkState
 import com.carlink.core.settings.WheelAction
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** What the floating switcher's panel and button show for each session state, and what the wheel does in the panel. */
+/** The floating button's dot for each session state, and what the wheel does in its list. */
 class SwitcherContentTest {
     private val connected = LinkState(LinkStage.CONNECTED, Engine.CARPLAY, phoneName = "Ayush’s iPhone", step = 4, stepCount = 4)
 
-    @Test fun connectedShowsTheSessionAndAGreenDot() {
-        assertEquals(SwitcherContent(SwitcherStatus.OK, SwitcherBody.SESSION, SwitchRow.NONE), switcherContent(connected, 0))
-        assertEquals(SwitchRow.ONE, switcherContent(connected, 1).switchRow)
-        // Several other phones: one row that opens the list, so the panel never needs to scroll.
-        assertEquals(SwitchRow.LIST, switcherContent(connected, 3).switchRow)
-    }
-
-    @Test fun reconnectingShowsTheStepsAndAnAmberDot() {
-        for (stage in listOf(LinkStage.WAITING, LinkStage.CONNECTING)) {
-            val content = switcherContent(connected.copy(stage = stage, step = 3), otherPhones = 2)
-            assertEquals(SwitcherStatus.WARN, content.status)
-            assertEquals(SwitcherBody.STEPS, content.body)
-            assertEquals("the steps need the room", SwitchRow.NONE, content.switchRow)
-        }
-    }
-
-    @Test fun aStoppedPictureShowsTheProblemAndARedDot() {
-        val content = switcherContent(connected.copy(stage = LinkStage.FAILED), otherPhones = 1)
-        assertEquals(SwitcherContent(SwitcherStatus.ERR, SwitcherBody.PROBLEM, SwitchRow.NONE), content)
-    }
-
-    @Test fun aWaitingQuestionTurnsTheDotBlue() {
-        assertEquals(SwitcherStatus.LIVE, switcherContent(connected, 0, prompting = true).status)
-        assertEquals(SwitcherStatus.LIVE, switcherContent(connected.copy(stage = LinkStage.FAILED), 0, prompting = true).status)
-    }
-
-    @Test fun theButtonShowsTheRunningPhone() {
-        assertEquals(R.drawable.carlink_ic_iphone, switcherIcon(Engine.CARPLAY).res)
-        assertEquals(R.drawable.carlink_ic_android, switcherIcon(Engine.ANDROID_AUTO).res)
-        // Before the session knows its engine: CarLink's own mark.
-        assertNull(switcherIcon(null).res)
+    @Test fun theDotOnlyShowsWhenSomethingNeedsTheDriver() {
+        assertEquals(SwitcherStatus.OK, switcherStatus(connected))
+        for (stage in listOf(LinkStage.WAITING, LinkStage.CONNECTING))
+            assertEquals(SwitcherStatus.WARN, switcherStatus(connected.copy(stage = stage, step = 3)))
+        assertEquals(SwitcherStatus.ERR, switcherStatus(connected.copy(stage = LinkStage.FAILED)))
+        assertEquals(SwitcherStatus.LIVE, switcherStatus(connected, prompting = true))
+        assertEquals(SwitcherStatus.LIVE, switcherStatus(connected.copy(stage = LinkStage.FAILED), prompting = true))
     }
 
     @Test fun theWheelInThePanel() {

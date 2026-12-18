@@ -5,6 +5,10 @@ CarLink's releases, newest first. Versions follow `major.minor.patch`; each one 
 is what the in-app update popup shows.
 
 ## [Unreleased]
+- A much simpler home screen: it asks which phone to connect, shows a spinner while it connects, and nothing else. A cog opens Settings. Long-press a phone to manage or forget it.
+- The floating button now does one thing: switch phone. It has a switching icon, and opens a short list where one tap connects another phone; the connected phone is greyed out. The screen dimmer moved to Settings › Display, and “Finish setup” to Settings › Connection.
+- A phone that connects over Bluetooth now starts CarPlay or Android Auto in the background: CarLink comes to the front only once the phone is in, and never when it does not get through. (Android Auto on Android 14 and newer still opens CarLink first; Android requires it.)
+- New: the car’s own AC bar stays on screen below CarPlay and Android Auto, on black. On by default on a BYD; Settings › Display › Show the car’s AC bar.
 - Wireless CarPlay and Android Auto no longer stutter and drop because the car is on a 2.4 GHz Wi-Fi network: the car has one radio for that network and the phone, so CarLink now leaves the network while a phone is connected and joins it again about 30 seconds after the phone has gone. On by default on a BYD with Android 10 whose ADB is approved; Settings › Connection › Show advanced › Leave the car’s Wi-Fi while connected. A 5 GHz network is left alone.
 - Google Maps in Android Auto now plans with the car’s charge on older BYDs too (DiLink 3 Tang): with Car model on Automatic, CarLink never learned the battery size there, so Maps was not told the car is electric. It works from the connection after CarLink has read a charge of 50 % or more; choosing your model under Settings › Car works at once.
 - Changing the car model, Share battery or the charging plugs while a phone is connected now reconnects it by itself: the phone is only told about the car’s battery when it connects, so the change used to do nothing until then.

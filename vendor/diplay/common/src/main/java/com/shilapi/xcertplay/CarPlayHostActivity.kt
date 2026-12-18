@@ -951,6 +951,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         loadPersistedSettings()
         locationPermissionAvailable = hasFineLocationPermission()
         setContentView(buildContentView())
+        holdQuietStart() // CarLink
         applyFullscreenMode()
         onBackPressedDispatcher.addCallback(
             this,
@@ -5940,6 +5941,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         try {
             DiPlaySessionService.start(this) // CarLink: Android 8 start/stop race
             next.start()
+            if (CarPlayHostIntegration.quietStart) mainHandler.post(leaveQuietStart) // CarLink
         } catch (error: RuntimeException) {
             appendLog("Connection could not start: ${error.javaClass.simpleName}")
             shutdown(false, "foreground service could not start")
@@ -6327,6 +6329,21 @@ open class CarPlayHostActivity : ComponentActivity() {
         maximumDetectedWidthPixels = width
         maximumDetectedHeightPixels = height
         AirPlayPersistence.saveMaximumDetectedDisplay(this, width, height)
+    }
+
+    // CarLink: a quiet start (CarPlayHostIntegration.quietStart) draws nothing, so the screen before it stays in view.
+    private fun holdQuietStart() {
+        window.decorView.viewTreeObserver.addOnPreDrawListener { !CarPlayHostIntegration.quietStart }
+        // Whatever kept the session from starting, the driver's screen is not held longer than this.
+        if (CarPlayHostIntegration.quietStart) mainHandler.postDelayed(leaveQuietStart, 3_000L)
+    }
+
+    // CarLink
+    private val leaveQuietStart = Runnable {
+        if (CarPlayHostIntegration.quietStart && isActivityStarted && !isFinishing) {
+            appendLog("Quiet start: waiting for the iPhone in the background")
+            moveTaskToBack(true)
+        }
     }
 
     private fun maybeStartCarPlay() {
@@ -7337,6 +7354,10 @@ open class CarPlayHostActivity : ComponentActivity() {
         } else {
             controller.show(WindowInsetsCompat.Type.navigationBars())
         }
+        // CarLink: a kept bottom bar sits on black under the picture; the car's own screens keep their look.
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = android.graphics.Color.BLACK // CarLink
+        controller.isAppearanceLightNavigationBars = false // CarLink
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }

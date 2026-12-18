@@ -25,7 +25,8 @@ interface CarLinkHost {
         BOOT,
 
         /**
-         * A known phone's Bluetooth connected (address, kind and name are set). The host's main
+         * A known phone's Bluetooth connected (address, kind and name are set) and the session cannot
+         * start in the background (`SystemEventReceiver.startsQuietly`). The host's main
          * screen calls `Connection.onBluetoothPhone(context, address, kind, name)` once it is
          * in the foreground: Android does not let a background receiver start the engines.
          */

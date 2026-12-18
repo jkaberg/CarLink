@@ -35,29 +35,23 @@ import com.carlink.app.ui.switcher.SwitchPromptCard
 import com.carlink.app.ui.switcher.SwitcherActions
 import com.carlink.app.ui.switcher.SwitcherButton
 import com.carlink.app.ui.switcher.SwitcherOverlay
-import com.carlink.app.ui.switcher.SwitcherPage
 import com.carlink.app.ui.switcher.SwitcherStatus
 import com.carlink.app.ui.switcher.SwitcherUi
 import com.carlink.app.ui.switcher.switchCandidates
-import com.carlink.app.ui.switcher.switcherContent
+import com.carlink.app.ui.switcher.switcherStatus
 import com.carlink.app.ui.theme.CarLinkTheme
 import com.carlink.app.ui.theme.UiProfile
 import com.carlink.app.ui.theme.UiProfileDetector
-import com.carlink.core.connection.CarPlaySettingsPolicy
 import com.carlink.core.connection.Connection
 import com.carlink.core.connection.SessionRequest
 import com.carlink.core.connection.SessionState
-import com.carlink.core.connection.aa.AaLiveSize
-import com.carlink.core.connection.aa.AaSessionSettings
 import com.carlink.core.connection.toLinkState
 import com.carlink.core.core.Engine
 import com.carlink.core.detect.PairedPhone
 import com.carlink.core.detect.PhonesRepository
-import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.UnifiedSettingsStore
 import com.carlink.core.settings.WheelAction
 import com.carlink.core.settings.WheelKeyBroadcasts
-import com.shilapi.xcertplay.AirPlayPersistence
 import com.shilapi.xcertplay.CarPlayHostActivity
 import com.shilapi.xcertplay.CarPlayHostIntegration
 import kotlinx.coroutines.CoroutineScope
@@ -69,7 +63,7 @@ import kotlin.math.min
 
 /**
  * The floating switcher (main process, main thread): a movable round button over the projection,
- * the panel it opens (Home's own parts, ui/switcher) and the "Switch to …?" prompt. All are
+ * the list of phones it opens (ui/switcher) and the "Switch to …?" prompt. All are
  * TYPE_APPLICATION_OVERLAY windows owned by this process.
  *
  * Why the main process owns them, also over Android Auto (whose activity runs in ":aa"): the
@@ -82,7 +76,7 @@ import kotlin.math.min
  * pause the projection activity underneath (CarPlay's host and DiAuto react to pause), take the
  * driver out of the projection's task, and need its own task/affinity handling. The panel has no
  * text field, so it needs no keyboard; a focusable overlay receives Back and the wheel, and its
- * transparent full-screen window catches taps outside the card without dimming the picture.
+ * full-screen window catches taps outside the card.
  */
 object SwitcherController {
     private const val TAG = "CarLink-Switcher"
@@ -98,8 +92,6 @@ object SwitcherController {
 
     private var session: SessionState = SessionState.Idle
     private var front = FrontState()
-    /** The request that had its picture; a later phase of the same request is a reconnect. */
-    private var connectedRequest: SessionRequest? = null
 
     private var button: ButtonWindow? = null
     private var panel: PanelWindow? = null
@@ -107,8 +99,8 @@ object SwitcherController {
     private var phonesJob: Job? = null
     private var allPhones: List<PairedPhone> = emptyList()
     private var panelUi by mutableStateOf<SwitcherUi?>(null)
-    /** What the button shows: the running phone, its dot, and the ring while its panel is open. */
-    private var buttonLook by mutableStateOf(ButtonLook(null, SwitcherStatus.OK, false))
+    /** What the button shows: its dot, and the ring while its panel is open. */
+    private var buttonLook by mutableStateOf(ButtonLook(SwitcherStatus.OK, false))
     /** Where the panel's card opens (the button's spot, or where it would rest) and the screen it opens on. */
     private var anchor by mutableStateOf(Spot(0, 0))
     private var screenGeometry by mutableStateOf<ButtonGeometry?>(null)
@@ -133,7 +125,7 @@ object SwitcherController {
         closePanel()
     }
 
-    private data class ButtonLook(val engine: Engine?, val status: SwitcherStatus, val active: Boolean)
+    private data class ButtonLook(val status: SwitcherStatus, val active: Boolean)
 
     /** Main process, from Application.onCreate. */
     fun install(application: Application) {
@@ -183,23 +175,9 @@ object SwitcherController {
         observingSession = scope.launch {
             connection.state.collect { state ->
                 session = state
-                trackConnected(state)
                 ProjectionVisibility.forgetDeadEngineProcess(app)
                 evaluate()
             }
-        }
-    }
-
-    /** A size was saved that the running session could not take live; it waits for the driver's reconnect. */
-    private var sizePending = false
-
-    private fun trackConnected(state: SessionState) {
-        val active = state as? SessionState.Active
-        // Any reconnect starts with the saved size, so nothing is waiting any more.
-        if (active?.phase != SessionState.Phase.Connected) sizePending = false
-        when {
-            active?.phase == SessionState.Phase.Connected -> connectedRequest = active.request
-            state !is SessionState.Failed && active?.request != connectedRequest -> connectedRequest = null
         }
     }
 
@@ -245,9 +223,9 @@ object SwitcherController {
         val geometry = geometry()
         val spot = restore(geometry)
         val view = ButtonWindow(themedContext(), windowManager, geometry.button, spot, buttonCallbacks) {
-            Themed { buttonLook.let { SwitcherButton(it.engine, it.status, it.active) } }
+            Themed { buttonLook.let { SwitcherButton(it.status, it.active) } }
         }
-        view.contentDescription = app.getString(R.string.carlink_switcher_bubble)
+        view.contentDescription = app.getString(R.string.carlink_home_switch_phone_heading)
         runCatching { view.show() }.onFailure {
             Log.w(TAG, "cannot add the button", it)
             return
@@ -279,8 +257,7 @@ object SwitcherController {
 
     /** The dot and the ring follow the session; a dot that needs the driver keeps the button at full strength. */
     private fun refreshLook() {
-        val content = switcherContent(session.toLinkState(), 0, prompting = prompt != null)
-        val look = ButtonLook(sessionEngine(), content.status, active = panel != null)
+        val look = ButtonLook(switcherStatus(session.toLinkState(), prompting = prompt != null), active = panel != null)
         if (look == buttonLook) return
         buttonLook = look
         wake()
@@ -333,57 +310,17 @@ object SwitcherController {
 
     // ---- Panel --------------------------------------------------------------------------------
 
-    /** Android Auto on a turning screen (phone, tablet) held upright cannot grow past about Medium. */
-    private fun sizesThatGrow(engine: Engine): List<InterfaceSize>? {
-        if (engine != Engine.ANDROID_AUTO || !com.carlink.core.detect.HeadUnitDetector.handheld(app)) return null
-        val metrics = app.resources.displayMetrics
-        val max = AaSessionSettings.turningMaxPercent(metrics.densityDpi, metrics.widthPixels, metrics.heightPixels)
-        return AaSessionSettings.sizesThatGrow(max)
-    }
-
-    /** The picture's size as a percent (100 % = Small), the unit Smaller and Larger step in. */
-    private fun sizePercent(engine: Engine, size: InterfaceSize, customPercent: Int): Int {
-        val carPlay = engine == Engine.CARPLAY
-        return when {
-            size == InterfaceSize.CUSTOM && carPlay -> CarPlaySettingsPolicy.percentForWidth(AirPlayPersistence.loadWidthPhysicalMm(app))
-            size == InterfaceSize.CUSTOM -> customPercent
-            carPlay -> CarPlaySettingsPolicy.widthMm(size)?.let(CarPlaySettingsPolicy::percentForWidth) ?: 100
-            else -> AaSessionSettings.sizePercent(size)
-        }
-    }
-
-    private fun buildUi(wheel: Boolean): SwitcherUi? {
-        val engine = sessionEngine() ?: return null
-        val settings = UnifiedSettingsStore(app).load()
-        val active = session as? SessionState.Active
-        return SwitcherUi(
-            link = session.toLinkState(),
-            // Core's time of the picture (uptime), as Home shows it, so a restarted CarLink keeps the real duration.
-            connectedSince = active?.connectedAt?.let { it + SystemClock.elapsedRealtime() - SystemClock.uptimeMillis() },
-            reconnecting = active != null && active.phase != SessionState.Phase.Connected && active.request == connectedRequest,
-            otherPhones = candidates(),
-            usbKinds = com.carlink.app.ui.premium.usbPhoneKinds(app),
-            interfaceSize = settings.interfaceSize,
-            sizesThatGrow = sizesThatGrow(engine),
-            sizePercent = sizePercent(engine, settings.interfaceSize, settings.customSizePercent),
-            sizeRange = if (engine == Engine.CARPLAY) CarPlaySettingsPolicy.CUSTOM_PERCENT_RANGE else AaSessionSettings.CUSTOM_PERCENT_RANGE,
-            sizePending = sizePending,
-            dimmer = ScreenDimmer.level,
-            wheel = wheel,
-        )
-    }
-
     private fun openPanel(wheel: Boolean) {
         if (panel != null || !panelMayShow()) return
-        val ui = buildUi(wheel) ?: return
+        if (sessionEngine() == null) return
         val geometry = geometry()
         screenGeometry = geometry
         anchor = button?.spot ?: restore(geometry)
         val repository = PhonesRepository(app).also { it.start() }
         phones = repository
         allPhones = repository.phones.value
-        panelUi = ui.copy(otherPhones = candidates())
-        val view = PanelWindow(themedContext(), windowManager, place = null, onBack = ::onBack, onClose = ::onWheelKey,
+        panelUi = SwitcherUi(session.toLinkState(), candidates(), wheel)
+        val view = PanelWindow(themedContext(), windowManager, place = null, onBack = { closePanel() }, onClose = ::onWheelKey,
             onActivity = ::restartPanelIdle, keyFor = { code -> panelKey(UnifiedSettingsStore(app).load().wheelKeys, code) }) {
             Themed {
                 val shown = panelUi ?: return@Themed
@@ -425,25 +362,7 @@ object SwitcherController {
 
     /** The session moved on (a reconnect, a failure, a new phone in the list): the open panel follows it. */
     private fun refreshPanel() {
-        val ui = panelUi ?: return
-        val link = session.toLinkState()
-        // A confirmation about a session that stopped running no longer applies.
-        val page = if (link.stage != ui.link.stage && ui.page != SwitcherPage.SIZE) SwitcherPage.MAIN else ui.page
-        val active = session as? SessionState.Active
-        panelUi = ui.copy(link = link, page = page,
-            connectedSince = active?.connectedAt?.let { it + SystemClock.elapsedRealtime() - SystemClock.uptimeMillis() },
-            reconnecting = active != null && active.phase != SessionState.Phase.Connected && active.request == connectedRequest,
-            otherPhones = candidates(), usbKinds = com.carlink.app.ui.premium.usbPhoneKinds(app), sizePending = sizePending)
-    }
-
-    private fun onBack() {
-        val ui = panelUi
-        when {
-            ui == null -> closePanel()
-            ui.page == SwitcherPage.CONFIRM_SWITCH && ui.otherPhones.size > 1 -> panelUi = ui.copy(page = SwitcherPage.PHONES)
-            ui.page != SwitcherPage.MAIN -> panelUi = ui.copy(page = SwitcherPage.MAIN)
-            else -> closePanel()
-        }
+        panelUi = panelUi?.copy(link = session.toLinkState(), otherPhones = candidates())
     }
 
     private fun closePanel(reevaluate: Boolean = true) {
@@ -459,91 +378,10 @@ object SwitcherController {
         if (reevaluate) evaluate()
     }
 
-    /** CarPlay's live size, or Android Auto's: true when the picture took it now. */
-    private fun applied(live: Boolean) {
-        sizePending = !live
-        panelUi = panelUi?.copy(sizePending = sizePending)
-    }
-
     private val panelActions = object : SwitcherActions {
-        override fun showPage(page: SwitcherPage) {
-            panelUi = panelUi?.copy(page = page)
-        }
-
-        override fun askSwitch(phone: PairedPhone) {
-            panelUi = panelUi?.copy(page = SwitcherPage.CONFIRM_SWITCH, confirmPhone = phone)
-        }
-
         override fun switchTo(phone: PairedPhone) {
             closePanel()
             Connection.get(app).connect(phone.address, phone.kind, phone.name)
-        }
-
-        override fun setDimmer(level: Int) {
-            val wasOff = ScreenDimmer.level == 0
-            ScreenDimmer.set(app, level)
-            // The dimmer's window is added on top of everything: the button and the panel go back above it.
-            // Posted: this runs inside a click on the panel's own window, which restacking detaches.
-            if (wasOff && ScreenDimmer.level > 0) main.post {
-                button?.restack()
-                panel?.restack()
-            }
-            panelUi = panelUi?.copy(dimmer = ScreenDimmer.level)
-        }
-
-        override fun setInterfaceSize(size: InterfaceSize) {
-            val store = UnifiedSettingsStore(app)
-            val settings = store.load()
-            store.save(settings.copy(interfaceSize = size))
-            val engine = panelUi?.engineOrNull() ?: return
-            panelUi = panelUi?.copy(interfaceSize = size, sizePercent = sizePercent(engine, size, settings.customSizePercent))
-            // The size is agreed when the session starts. A session that can take it live (Android Auto
-            // on a turning screen; CarPlay up to the width it started with) switches now; otherwise the
-            // size is saved and the page offers "Reconnect with the new size", the driver's choice.
-            if (engine == Engine.CARPLAY) {
-                val mm = CarPlaySettingsPolicy.widthMm(size)
-                applied(mm != null && CarPlayHostIntegration.setInterfaceSizeLive(mm))
-                return
-            }
-            AaLiveSize.request(app, AaSessionSettings.sizePercent(size), ::applied)
-        }
-
-        override fun setSizePercent(percent: Int) {
-            val engine = panelUi?.engineOrNull() ?: return
-            val store = UnifiedSettingsStore(app)
-            val settings = store.load()
-            val carPlay = engine == Engine.CARPLAY
-            // The same Custom size Settings uses (DiPlay's width; Android Auto's percent with Automatic DPI), and
-            // the matching size for the other engine, so Custom looks alike on both.
-            val widthMm = if (carPlay) CarPlaySettingsPolicy.widthForPercent(percent) else AaSessionSettings.carPlayWidthForPercent(percent)
-            val aaPercent = if (carPlay) AaSessionSettings.percentForCarPlayWidth(widthMm) else percent
-            AirPlayPersistence.saveWidthPhysicalMm(app, widthMm)
-            store.save(settings.copy(interfaceSize = InterfaceSize.CUSTOM, customSizePercent = aaPercent))
-            if (!carPlay) com.carlink.core.engine.AndroidAutoSettings.write(app, android.os.Bundle().apply { putInt("dpi-pixel-density", 0) })
-            panelUi = panelUi?.copy(interfaceSize = InterfaceSize.CUSTOM, sizePercent = percent)
-            if (carPlay) applied(CarPlayHostIntegration.setInterfaceSizeLive(widthMm))
-            else AaLiveSize.request(app, aaPercent, ::applied)
-        }
-
-        override fun reconnectForSize() {
-            sizePending = false
-            closePanel()
-            Connection.get(app).retry()
-        }
-
-        override fun openStereoLauncher() {
-            closePanel()
-            runCatching {
-                app.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.onFailure { Log.w(TAG, "cannot open the stereo's launcher", it) }
-        }
-
-        override fun openHome() {
-            closePanel()
-            runCatching {
-                app.startActivity(Intent(app, HomeActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-            }.onFailure { Log.w(TAG, "cannot open Home", it) }
         }
 
         override fun retry() {
@@ -551,13 +389,16 @@ object SwitcherController {
             Connection.get(app).retry()
         }
 
-        override fun disconnect() {
+        override fun addPhone() = open(HomeActivity.intent(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+
+        // As the car tile does: Back goes to CarLink's Home.
+        override fun openSettings() = open(HomeActivity.carSettingsIntent(app))
+
+        private fun open(intent: Intent) {
             closePanel()
-            Connection.get(app).disconnect()
+            runCatching { app.startActivity(intent) }.onFailure { Log.w(TAG, "cannot open CarLink", it) }
         }
     }
-
-    private fun SwitcherUi.engineOrNull(): Engine? = link.engine
 
     // ---- Switch prompt ------------------------------------------------------------------------
 

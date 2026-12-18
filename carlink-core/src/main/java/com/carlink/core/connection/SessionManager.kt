@@ -567,8 +567,14 @@ class SessionManager(
         main.postDelayed(usbGoneCheck, grace)
     }
 
-    /** A paired phone's Bluetooth link came up. Never interrupts a running session. */
-    fun onBluetoothPhone(address: String, kind: PhoneKind, phoneName: String?) {
+    /** The session under way shows nothing until its phone is in ([SessionPlan.quiet]). */
+    private var quiet = false
+
+    /**
+     * A paired phone's Bluetooth link came up. Never interrupts a running session. [quiet]: CarLink is not in
+     * front, and comes to the front only when the phone is in, or when the driver must choose between phones.
+     */
+    fun onBluetoothPhone(address: String, kind: PhoneKind, phoneName: String?, quiet: Boolean = false) {
         noteTrigger("bt")
         val engine = kind.engine ?: return
         val failed = _state.value as? SessionState.Failed
@@ -603,7 +609,8 @@ class SessionManager(
                 if (decision is PhoneChoice.Decision.Ask) {
                     note("Bluetooth $engine phone while a phone of the other kind is connected too; asking the driver")
                     _pendingChoice.value = decision.phones
-                } else start(SessionRequest(engine, Transport.WIRELESS, address, labelled(address, phoneName)))
+                    if (quiet) environment.returnHome()
+                } else start(SessionRequest(engine, Transport.WIRELESS, address, labelled(address, phoneName)), quiet = quiet)
             }
         }
     }
@@ -943,7 +950,8 @@ class SessionManager(
         if (!_state.value.isActive) { triggerLabel = label; triggerAtElapsed = SystemClock.elapsedRealtime() }
     }
 
-    private fun start(request: SessionRequest, sameAttempt: Boolean = false) {
+    private fun start(request: SessionRequest, sameAttempt: Boolean = false, quiet: Boolean = false) {
+        if (!sameAttempt) this.quiet = quiet
         _pendingChoice.value = null // a phone is starting: an open "Which phone?" is answered
         // A retry after the phone had connected is a new attempt, as main's reviewed rule has it.
         val keepArm = (sameAttempt || request == perfRequest) && !everConnected
@@ -1096,7 +1104,7 @@ class SessionManager(
         if (warm) warmUp(request)
         val plan = SessionPlan(request.engine, request.transport, path, request.phoneAddress, request.phoneName,
             request.usbAttach, attempt = index + 1, selfMode = request.selfMode,
-            trigger = triggerLabel, triggerAtElapsed = triggerAtElapsed)
+            trigger = triggerLabel, triggerAtElapsed = triggerAtElapsed, quiet = quiet)
         _state.value = SessionState.Active(request, path, index + 1, phase, notice)
         environment.pathStarting(request, path)
         running = request.engine
@@ -1186,6 +1194,7 @@ class SessionManager(
                     profiles.recordSuccess(request, plan.path, took)
                 }
                 everConnected = true
+                quiet = false
                 phoneAnswered = false
                 if (connectedSince == null) connectedSince = now
                 note("${plan.engine} connected on ${where(plan.path, plan.selfMode)} in $took ms")

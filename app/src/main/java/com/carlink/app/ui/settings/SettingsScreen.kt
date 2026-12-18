@@ -167,6 +167,9 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
         }
     }
 
+    val finishCount by vm.finishCount.collectAsStateWithLifecycle()
+    // Re-read when the session changes: the dimmer goes away with it.
+    var dimmer by remember(link.stage) { mutableIntStateOf(com.carlink.app.switcher.ScreenDimmer.level) }
     val goTo = navigate
     val actions = remember(vm) {
         object : SettingsActions {
@@ -176,6 +179,10 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
             override fun setAutoConnectUsb(on: Boolean) = vm.setAutoConnectUsb(on)
             override fun setStartOnBoot(on: Boolean) = vm.setStartOnBoot(on)
             override fun setFloatingSwitcher(on: Boolean) = vm.setFloatingSwitcher(on)
+            override fun setDimmer(level: Int) {
+                com.carlink.app.switcher.ScreenDimmer.set(context, level)
+                dimmer = com.carlink.app.switcher.ScreenDimmer.level
+            }
             override fun setWirelessOnExternalBluetooth(on: Boolean) = vm.setWirelessOnExternalBluetooth(on)
             override fun setUseStereoBluetooth(on: Boolean) = vm.setUseStereoBluetooth(on)
             override fun setBluetoothChoice(choice: com.carlink.core.settings.BluetoothChoice) = vm.setBluetoothChoice(choice)
@@ -216,6 +223,7 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
                 when (setting.overrides) {
                     Overrides.PICTURE -> vm.updateSettings { it.copy(picture = Picture.CUSTOM) }
                     Overrides.INTERFACE_SIZE -> vm.updateSettings { it.copy(interfaceSize = InterfaceSize.CUSTOM) }
+                    Overrides.BOTTOM_BAR -> vm.updateSettings { it.copy(keepBottomBar = value == "0" || value == "2") }
                     null -> Unit
                 }
                 engineValues.value = engineValues.value.orEmpty() + (setting.id to value)
@@ -231,6 +239,7 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
     }
     val ui = SettingsUi(
         ethernetPresent = ethernetPresent,
+        finishCount = finishCount, dimmer = dimmer,
         unified = unified, connection = connection, display = display,
         joinedWifi = network?.joinedSsid,
         // The BYD-only rows follow the car brand the driver chose (or the detected one).

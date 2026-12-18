@@ -71,6 +71,10 @@ over Bluetooth SDP first; nothing starts until CarLink is sure.
   wakes), CarLink starts the last-used phone wirelessly, as a car stereo does when the car starts.
   It does this at most once a minute and not right after a session ended. After you press
   Disconnect or Cancel, automatic starts pause until you connect again or for 10 minutes.
+- **A phone that connects over Bluetooth starts by itself, in the background.** CarLink comes to the
+  front only once CarPlay or Android Auto has the phone; if it does not get through, whatever you had on
+  screen stays. This needs "Display over other apps"; without it, and for Android Auto on Android 14 or
+  newer, CarLink opens first.
 - **A second phone asks first.** Plugging in another phone while a session runs shows
   "Switch to &lt;phone&gt;?" (Switch / Not now) instead of taking over.
 - **Unplugging ends a wired session** and brings Home back; the engines' own USB re-enumeration
@@ -101,9 +105,9 @@ public API (with CarLink's version in the user agent).
 
 ## What the app has
 
-- **One Home screen.** One status and one action: a permission or Bluetooth fix when one is
-  needed, "Connect &lt;phone&gt;?", a step-by-step Connecting view, the running session with its timer,
-  or a plain-language problem with its one-tap fix. A Phones sheet lists paired phones.
+- **One Home screen.** "Which phone?" with a card per paired phone, a spinner while one connects, or
+  a plain-language problem with its one-tap fix. Long-press a card to manage or forget a phone; the
+  cog opens Settings.
 - **Native settings.** Every screen is CarLink's own, never an engine's settings app. Settings
   shared by both engines (picture, interface size, day/night, driving side, sound routing,
   location, connection method) are one setting written into each engine before each session.
@@ -111,8 +115,11 @@ public API (with CarLink's version in the user agent).
   **Display › Resolution, frame rate and video** holds the picture settings (resolution, 60 fps,
   HEVC, interface width). **Lab** (seven taps on the version in About) adds experimental and
   debug options at the end of each Advanced view.
-- **A floating switcher** over CarPlay and Android Auto: a small bubble that opens a panel to
-  switch to another paired phone or open CarLink's Home.
+- **A floating button** over CarPlay and Android Auto: a small button that lists your phones; one tap
+  switches. The connected phone is greyed out, and the cog opens Settings.
+- **The car's AC bar.** **Settings › Display › Show the car's AC bar** keeps the car's own bottom bar
+  on screen below the phone's picture, on black. On by default on a BYD.
+- **Screen dimmer.** **Settings › Display › Screen dimmer**, while a phone is connected.
 - **Diagnostics.** Device checks with one-tap fixes, the live session, and a connection log
   that merges CarPlay, Android Auto and CarLink's own decisions (addresses hidden), shareable.
 - **One identity.** Engine notifications, media sessions, the name the phone shows for the car

@@ -55,7 +55,7 @@ data class GalleryConfig(
 )
 
 /** The low-end head-unit configs render these states (docs/LOW_END_PERFORMANCE.md). */
-private val lowEndEntries = setOf("home/ready-no-phone", "home/ready-phone", "home/connecting-steps", "home/failed-car-hotspot-off", "home/failed-same-wifi-password", "home/connecting-carplay-usb",
+private val lowEndEntries = setOf("home/ready-no-phone", "home/ready-phone", "home/connecting", "home/failed-car-hotspot-off", "home/failed-same-wifi-password", "home/connecting-carplay-usb",
     "home/connected-carplay", "home/failed-wifi-off", "home/sheet-phones", "settings/general-lab", "settings/root", "settings/display", "settings/display-advanced", "settings/sound-advanced-android-auto",
     "home/connecting-notice-wifi", "setup/hello", "setup/device-car", "setup/allow", "setup/pair-iphone", "setup/connect-iphone", "setup/done",
     "setup/pair-cable",
@@ -92,7 +92,7 @@ val galleryConfigs = listOf(
         themes = listOf(ThemeMode.DARK, ThemeMode.LIGHT), entries = lowEndEntries),
     // An ultrawide 1920×720px head unit: a 2160×810dp car canvas.
     GalleryConfig("headunit-ultrawide", UiProfile.CAR, "w1920dp-h720dp-land-mdpi", entries = setOf("home/ready-phone",
-        "home/connecting-steps", "home/failed-car-hotspot-off", "home/connected-carplay")),
+        "home/connecting", "home/failed-car-hotspot-off", "home/connected-carplay")),
 )
 
 /**

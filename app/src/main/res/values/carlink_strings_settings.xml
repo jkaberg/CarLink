@@ -262,8 +262,8 @@
     <string name="carlink_settings_advanced_detail">Engine settings for experienced drivers.</string>
     <string name="carlink_settings_lab">Lab</string>
     <string name="carlink_settings_lab_detail">Experimental and debug options. If a connection stops working, turn them off first.</string>
-    <string name="carlink_settings_floating_switcher">Floating switcher</string>
-    <string name="carlink_settings_floating_switcher_detail">A small button over CarPlay and Android Auto to switch phones, open CarLink or disconnect</string>
+    <string name="carlink_settings_floating_switcher">Floating button</string>
+    <string name="carlink_settings_floating_switcher_detail">A small button over CarPlay and Android Auto to switch phones</string>
     <string name="carlink_settings_floating_switcher_permission">Allow display over other apps</string>
     <string name="carlink_settings_floating_switcher_permission_detail">Android needs this before CarLink can show the button</string>
     <!-- Settings › Car › Car brand (core settings/CarBrand), also the setup's car step. Brand names come from CarBrand.displayName. -->
@@ -406,6 +406,8 @@
     <string name="carlink_settings_wifi_direct_band_5">5 GHz</string>
     <string name="carlink_settings_wifi_direct_band_24">2.4 GHz</string>
     <string name="carlink_settings_reconnecting">Reconnecting, so your phone gets the new car settings.</string>
+    <string name="carlink_settings_bottom_bar">Show the car’s AC bar</string>
+    <string name="carlink_settings_bottom_bar_detail">Keeps the car’s own bottom bar on screen, below CarPlay and Android Auto. Android Auto reconnects when you change it.</string>
     <string name="carlink_settings_pause_home_wifi">Leave the car’s Wi-Fi while connected</string>
     <string name="carlink_settings_pause_home_wifi_detail">When the car is on a 2.4 GHz Wi-Fi network, CarLink leaves it while a phone is connected wirelessly and joins it again afterwards. The car has one radio for both, so this stops stutter and dropped connections. Needs ADB on this screen.</string>
     <string name="carlink_settings_pause_home_wifi_no_adb">CarLink needs ADB over network on this screen, and your approval, to do this.</string>

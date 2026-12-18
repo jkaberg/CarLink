@@ -183,7 +183,10 @@ internal class DiAutoEngineAccess(context: Context) : AaEngineAccess {
     }
 
     override fun setClaimHiddenBottomStrip(claim: Boolean) {
-        HostIntegration.claimHiddenBottomStrip = claim
+        // Only for a full-screen picture: with the car's bottom bar kept, that strip is the bar's.
+        val full = settings.fullscreenMode.value
+        HostIntegration.claimHiddenBottomStrip = claim &&
+            (full == AaSessionSettings.SCREEN_FULL || full == AaSessionSettings.SCREEN_AVOID_NOTCH)
     }
 
     override fun isAccessory(device: UsbDevice) = UsbDeviceCompat.isInAccessoryMode(device)

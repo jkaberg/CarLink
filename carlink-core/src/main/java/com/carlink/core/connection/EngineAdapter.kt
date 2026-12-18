@@ -105,6 +105,8 @@ data class SessionPlan(
     val trigger: String = "",
     /** [android.os.SystemClock.elapsedRealtime] when that trigger fired (the origin of every `PERF ttff` value); 0 = unknown. */
     val triggerAtElapsed: Long = 0L,
+    /** Started by a phone's Bluetooth while the driver is elsewhere: nothing of CarLink shows until the phone is in. */
+    val quiet: Boolean = false,
 )
 
 /** What an engine reports during a session. */

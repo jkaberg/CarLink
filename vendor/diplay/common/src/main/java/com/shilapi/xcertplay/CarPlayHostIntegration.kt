@@ -139,6 +139,14 @@ object CarPlayHostIntegration {
     // ---------------------------------------------------------------- CarLink: session lifecycle
 
     /**
+     * The session starts out of sight: the CarPlay screen gives it the picture's size without drawing a frame,
+     * then goes to the back. The host opens the screen again (and clears this) once the iPhone's session is live.
+     */
+    @Volatile
+    @JvmStatic
+    var quietStart: Boolean = false
+
+    /**
      * What the projection host does that [com.shilapi.xcertplay.orchestration.CarPlayStatus]
      * cannot say (docs/dissection/DIPLAY.md F1, F13, F15). Delivered on the main thread.
      */

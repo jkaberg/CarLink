@@ -26,8 +26,8 @@ import com.carlink.core.settings.CarLinkPreferences
 
 /**
  * CarLink's boot and Bluetooth entry points (each engine's own receivers are removed from the
- * merged manifest). A phone is classified here; the engine is started by the host's main screen in the
- * foreground, which Android allows on every version, rather than from this background receiver.
+ * merged manifest). A phone is classified here; where Android allows it the session starts in the
+ * background ([startsQuietly]), else by the host's main screen in the foreground.
  */
 class SystemEventReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -102,6 +102,11 @@ class SystemEventReceiver : BroadcastReceiver() {
         }
         if (!debounce(context, address)) {
             Log.i(TAG, "Bluetooth $kind link debounced")
+            return
+        }
+        if (startsQuietly(kind, Build.VERSION.SDK_INT, Build.VERSION.SDK_INT < 29 || android.provider.Settings.canDrawOverlays(context))) {
+            EventLog.add("CarLink", "phone Bluetooth connected ($kind); connecting in the background")
+            Connection.onBluetoothPhone(context, address, kind, runCatching { device.name }.getOrNull(), quiet = true)
             return
         }
         EventLog.add("CarLink", "phone Bluetooth connected ($kind); opening Home")
@@ -190,6 +195,14 @@ class SystemEventReceiver : BroadcastReceiver() {
             // Autochips-style quick boot (the stereo sleeps instead of powering off).
             "autochips.intent.action.QB_POWERON",
         )
+        /**
+         * The session starts behind whatever the driver is doing, and only a phone that gets in brings CarLink
+         * to the front. Not without the right to open a screen from the background, and not for Android Auto
+         * on Android 14+, whose microphone service must start with the app in view (AaCommandHandler.start).
+         */
+        internal fun startsQuietly(kind: PhoneKind, sdk: Int, mayOpenScreens: Boolean): Boolean =
+            mayOpenScreens && (kind == PhoneKind.IPHONE || sdk < 34)
+
         private const val DEBOUNCE_MILLIS = 15_000L
 
         /** SDP usually answers in 1–5 s; stays well inside a background broadcast's 60 s limit. */

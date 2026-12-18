@@ -43,6 +43,8 @@ data class CarPlayEngineSettings(
     /** DiPlay's Direct video output; true only when Automatic picture found slow hardware ([PicturePolicy]). */
     val directVideoOutput: Boolean? = null,
     val widthPhysicalMm: Int?,
+    /** DiPlay's "hide bottom bar"; null leaves its own choice (UnifiedSettings.keepsBottomBar). */
+    val hideBottomBar: Boolean? = null,
     /** DiPlay's software HEVC decoder: never on from CarLink (Safe picture turns HEVC off), so an old switch cannot linger. */
     val hevcSoftwareDecoder: Boolean = false,
     /** Call echo cancellation and the clearer-voice filter together (Voice processing). */
@@ -231,6 +233,7 @@ object CarPlaySettingsPolicy {
             // Written every session (no row edits it any more): off unless the policy or Safe picture asks for it.
             directVideoOutput = if (safe) true else (if (settings.picture == Picture.AUTOMATIC) picture.carPlayDirectVideo else null) ?: false,
             widthPhysicalMm = widthMm,
+            hideBottomBar = settings.keepsBottomBar(profile)?.not(),
             voiceProcessing = settings.voiceProcessing,
             audioFocus = settings.audioFocus == AudioFocusMode.PHONE,
             wifiP2pChannel = when (settings.wifiDirectBand) {
@@ -321,6 +324,7 @@ object CarPlaySettingsPolicy {
         values.fps?.let { AirPlayPersistence.saveFps(context, it) }
         values.hevc?.let { AirPlayPersistence.saveHevcEnabled(context, it) }
         values.directVideoOutput?.let { AirPlayPersistence.saveDirectVideoOutput(context, it) }
+        values.hideBottomBar?.let { AirPlayPersistence.saveHideBottomBar(context, it) }
         // Only written when it differs: several of DiPlay's setters commit synchronously (the session start is a hot path).
         if (AirPlayPersistence.loadHevcSoftwareDecoderEnabled(context) != values.hevcSoftwareDecoder) {
             AirPlayPersistence.saveHevcSoftwareDecoderEnabled(context, values.hevcSoftwareDecoder)

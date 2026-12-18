@@ -27,7 +27,6 @@ import com.carlink.app.ui.diagnostics.previewLog
 import com.carlink.core.connection.DETAIL_PHONE_NOT_ANSWERING
 import com.carlink.app.ui.NetworkPreview
 import com.carlink.app.ui.home.HomeContent
-import com.carlink.app.ui.home.NetworkSheet
 import com.carlink.app.ui.home.PhonesSheet
 import com.carlink.core.settings.AdvancedSettings
 import com.carlink.core.settings.SettingsCategory
@@ -81,16 +80,14 @@ private fun homeEntries(): List<GalleryEntry> = with(HomeFakes) { listOf(
         HomeContent(ui(bluetooth = BluetoothAvailability.OFF, phones = emptyList()), actions)
     },
     home("ready-no-phone") { HomeContent(ui(phones = emptyList(), network = null), actions) },
-    // The everyday state: a known phone, Connect, the phones and Connect automatically on the right.
+    // The everyday state: a card per known phone.
     home("ready-phone") {
         HomeContent(ui(phones = listOf(iphone, pixel), network = NetworkPreview(com.carlink.core.settings.WirelessPath.WIFI_DIRECT, ssid = null)),
             actions)
     },
-    // Live steps with core's timings, on step 3 (joining Wi-Fi).
-    home("connecting-steps") {
-        HomeContent(ui(link = connecting(3), phones = listOf(iphoneConnected, pixel),
-            attemptStartedAt = remember { SystemClock.elapsedRealtime() - 6_000 })
-            .copy(usual = com.carlink.app.ui.home.PhoneUsual(5_200, com.carlink.core.settings.WirelessPath.WIFI_DIRECT)), actions)
+    // A spinner, the phone's name and Cancel.
+    home("connecting") {
+        HomeContent(ui(link = connecting(3), phones = listOf(iphoneConnected, pixel)), actions)
     },
     home("connecting-carplay-usb") {
         HomeContent(ui(link = LinkState(LinkStage.CONNECTING, Engine.CARPLAY, Transport.USB, iphone.name, 2, 6,
@@ -110,8 +107,7 @@ private fun homeEntries(): List<GalleryEntry> = with(HomeFakes) { listOf(
     // Why it waits (SessionState.Active.notice): a fresh Wi-Fi Direct link after a slow join.
     home("connecting-notice-wifi") {
         HomeContent(ui(link = connecting(3, notice = com.carlink.core.core.LinkNotice(com.carlink.core.core.LinkNoticeKind.RECOVERING,
-            com.carlink.core.core.LinkRecovery.FRESH_WIFI_DIRECT)), attemptStartedAt = remember { SystemClock.elapsedRealtime() - 14_000 }),
-            actions)
+            com.carlink.core.core.LinkRecovery.FRESH_WIFI_DIRECT))), actions)
     },
     // A path-related failure moved the attempt to the car hotspot.
     home("connecting-notice-next-path") {
@@ -236,11 +232,6 @@ private fun homeEntries(): List<GalleryEntry> = with(HomeFakes) { listOf(
         val ui = ui(phones = listOf(iphone, pixel, unknown))
         HomeContent(ui, actions)
         PhonesSheet(ui, actions, onDismiss = {})
-    },
-    home("sheet-network", opensWindow = true) {
-        val ui = ui(phones = listOf(iphone, pixel))
-        HomeContent(ui, actions)
-        NetworkSheet(ui, actions, onDismiss = {})
     },
 ) }
 

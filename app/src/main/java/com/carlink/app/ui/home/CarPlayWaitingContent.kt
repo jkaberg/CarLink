@@ -47,8 +47,6 @@ object CarPlayWaitingContent {
             override fun fix(problem: LinkProblem) = openHome(context)
             override fun openBluetoothSettings() = openHome(context)
             override fun openPhones() = openHome(context)
-            // No report is built here; Home has it.
-            override fun reportProblem() = openHome(context)
             override fun turnOnDirectVideo() {
                 AirPlayPersistence.saveDirectVideoOutput(context, true)
                 session.retry()
@@ -56,7 +54,7 @@ object CarPlayWaitingContent {
         }
         setContent {
             val state by session.state.collectAsStateWithLifecycle()
-            // The real Bluetooth state and phones for the strip and the dock, while the view is shown.
+            // The real Bluetooth state and phones, while the view is shown.
             val repository = remember { PhonesRepository(context) }
             DisposableEffect(repository) {
                 repository.start()

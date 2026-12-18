@@ -1016,6 +1016,20 @@ class SessionManagerTest {
         assertEquals(null, m.pendingSwitch.value)
     }
 
+    @Test fun aPhoneThatConnectsInTheBackgroundStartsQuietlyAndOpensHomeOnlyToAsk() {
+        val m = manager()
+        m.onBluetoothPhone("CC:DD", PhoneKind.ANDROID, "Pixel", quiet = true); idle()
+        assertTrue("the engine is told", applied.last().quiet)
+        assertFalse("nothing of CarLink shows", "home" in log)
+        // The driver's own Connect shows everything.
+        m.connect("EE:FF", PhoneKind.IPHONE, "iPhone"); idle()
+        assertFalse(applied.last().quiet)
+        m.stop(); idle()
+        env.connected = listOf(PhoneOption("EE:FF", "iPhone", PhoneKind.IPHONE, present = true))
+        m.onBluetoothPhone("CC:DD", PhoneKind.ANDROID, "Pixel", quiet = true); idle()
+        assertTrue("a choice needs the driver", "home" in log)
+    }
+
     @Test fun twoPhonesOfBothKindsOnBluetoothAskInsteadOfRacing() {
         val m = manager()
         env.connected = listOf(PhoneOption("EE:FF", "iPhone", PhoneKind.IPHONE, present = true))

@@ -8,4 +8,9 @@
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:backgroundDimEnabled">false</item>
     </style>
+
+    <!-- CarPlay's screen: no preview window, so the screen before it stays until CarPlay draws (or, in a quiet start, all along). -->
+    <style name="Theme.CarLink.CarPlayHost" parent="Theme.Xcertplay">
+        <item name="android:windowDisablePreview">true</item>
+    </style>
 </resources>

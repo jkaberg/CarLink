@@ -74,6 +74,8 @@ data class UnifiedSettings(
     val wifiDirectBand: WifiDirectBand = WifiDirectBand.AUTOMATIC,
     /** Leave the car's 2.4 GHz Wi-Fi while a phone is connected (HomeWifiPause): the driver's choice, null = on for a BYD only. */
     val pauseHomeWifi: Boolean? = null,
+    /** Keep the car's own bottom bar (a BYD's climate bar) under CarPlay and Android Auto: the driver's choice, null = on for a BYD only. */
+    val keepBottomBar: Boolean? = null,
     /** Android Auto sound stays on the phone (DiAuto's media sink off); the third value of the Sound row. */
     val soundOnPhone: Boolean = false,
 ) {
@@ -90,6 +92,12 @@ data class UnifiedSettings(
 
     /** [pauseHomeWifi] in effect on a car with [profile]. */
     fun pausesHomeWifi(profile: VehicleProfile): Boolean = pauseHomeWifi ?: (profile == VehicleProfile.BYD_DILINK)
+
+    /**
+     * [keepBottomBar] in effect on a car with [profile]; null = nobody chose and the car is not a BYD,
+     * so the engines keep their own setting.
+     */
+    fun keepsBottomBar(profile: VehicleProfile): Boolean? = keepBottomBar ?: true.takeIf { profile == VehicleProfile.BYD_DILINK }
 
     /** The car's wheel speed and gear are shared (the same switch as [shareBattery]). */
     val shareMotion: Boolean get() = shareBattery
@@ -179,6 +187,7 @@ class UnifiedSettingsStore(context: Context) {
         audioFocus = enumOr(prefs.getString("audio_focus", null), AudioFocusMode.AUTOMATIC),
         wifiDirectBand = enumOr(prefs.getString("wifi_direct_band", null), WifiDirectBand.AUTOMATIC),
         pauseHomeWifi = if (prefs.contains("pause_home_wifi")) prefs.getBoolean("pause_home_wifi", false) else null,
+        keepBottomBar = if (prefs.contains("keep_bottom_bar")) prefs.getBoolean("keep_bottom_bar", true) else null,
         soundOnPhone = prefs.getBoolean("sound_on_phone", false),
     )
     }
@@ -227,6 +236,7 @@ class UnifiedSettingsStore(context: Context) {
             .putString("audio_focus", settings.audioFocus.name)
             .putString("wifi_direct_band", settings.wifiDirectBand.name)
             .apply { settings.pauseHomeWifi?.let { putBoolean("pause_home_wifi", it) } ?: remove("pause_home_wifi") }
+            .apply { settings.keepBottomBar?.let { putBoolean("keep_bottom_bar", it) } ?: remove("keep_bottom_bar") }
             .putBoolean("sound_on_phone", settings.soundOnPhone)
             .apply()
     }

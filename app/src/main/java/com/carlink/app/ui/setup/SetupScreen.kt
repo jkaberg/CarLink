@@ -308,7 +308,7 @@ fun SetupScreen(vm: CarLinkViewModel, start: SetupStep, onExit: () -> Unit) {
             phoneKind = kind.name
             if (kind == PhoneKind.UNKNOWN) next()
         }
-        override fun setInterfaceSize(size: InterfaceSize) = vm.setInterfaceSizeLive(size)
+        override fun setInterfaceSize(size: InterfaceSize) = vm.updateSettings { it.copy(interfaceSize = size) }
         override fun makeVisible() = makeVisible()
         override fun turnOnBluetooth() {
             launchOr(system, Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)) { vm.openBluetoothSettings() }

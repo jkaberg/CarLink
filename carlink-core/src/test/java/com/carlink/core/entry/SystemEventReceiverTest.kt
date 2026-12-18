@@ -2,6 +2,8 @@ package com.carlink.core.entry
 
 import android.app.Application
 import android.content.Intent
+import com.carlink.core.core.PhoneKind
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,6 +15,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], application = Application::class)
 class SystemEventReceiverTest {
+    @Test fun aSessionStartsInTheBackgroundWhereAndroidAllowsIt() {
+        val quiet = SystemEventReceiver.Companion::startsQuietly
+        assertTrue(quiet(PhoneKind.ANDROID, 29, true))
+        assertTrue(quiet(PhoneKind.IPHONE, 36, true))
+        assertFalse("its service needs the app in view", quiet(PhoneKind.ANDROID, 34, true))
+        assertFalse("no right to open a screen", quiet(PhoneKind.IPHONE, 29, false))
+    }
+
     @Test fun everyBootActionReachesTheReceiver() {
         val context = RuntimeEnvironment.getApplication()
         assertTrue("com.fyt.boot.ACCON" in SystemEventReceiver.BOOT_ACTIONS)

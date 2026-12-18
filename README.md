@@ -35,15 +35,15 @@ off unless you pick BYD as the car brand.
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/screenshots/home/home_ready-phone_car-landscape_dark.webp"><img src="docs/screenshots/home/home_ready-phone_car-landscape_dark.webp" alt="Home: ready to connect a known phone, with the phones list and the status line"></a><br><sub>Home: one question, your phones, and where each part stands</sub></td>
-    <td width="50%"><a href="docs/screenshots/home/home_connecting-steps_car-landscape_dark.webp"><img src="docs/screenshots/home/home_connecting-steps_car-landscape_dark.webp" alt="Connecting: live steps with timings"></a><br><sub>Connecting: live steps, and a notice when one is slow</sub></td>
+    <td width="50%"><a href="docs/screenshots/home/home_ready-phone_car-landscape_dark.webp"><img src="docs/screenshots/home/home_ready-phone_car-landscape_dark.webp" alt="Home: Which phone? A card per phone"></a><br><sub>Home: pick a phone</sub></td>
+    <td width="50%"><a href="docs/screenshots/home/home_connecting_car-landscape_dark.webp"><img src="docs/screenshots/home/home_connecting_car-landscape_dark.webp" alt="Connecting: a spinner and the phone's name"></a><br><sub>Connecting</sub></td>
   </tr>
   <tr>
-    <td><a href="docs/screenshots/home/home_failed-car-hotspot-off_car-landscape_dark.webp"><img src="docs/screenshots/home/home_failed-car-hotspot-off_car-landscape_dark.webp" alt="A problem: the car hotspot is off, with the fix and a report code"></a><br><sub>A problem: the fix first, and a code to report it</sub></td>
-    <td><a href="docs/screenshots/home/home_connected-carplay_car-landscape_dark.webp"><img src="docs/screenshots/home/home_connected-carplay_car-landscape_dark.webp" alt="Connected: CarPlay running, with the connection details"></a><br><sub>Connected: what runs, how, and a one-tap phone switch</sub></td>
+    <td><a href="docs/screenshots/home/home_failed-car-hotspot-off_car-landscape_dark.webp"><img src="docs/screenshots/home/home_failed-car-hotspot-off_car-landscape_dark.webp" alt="A problem: the car hotspot is off, with its fix"></a><br><sub>A problem: the fix first</sub></td>
+    <td><a href="docs/screenshots/home/home_connected-carplay_car-landscape_dark.webp"><img src="docs/screenshots/home/home_connected-carplay_car-landscape_dark.webp" alt="Connected: the running phone is marked"></a><br><sub>Connected: tap another phone to switch</sub></td>
   </tr>
   <tr>
-    <td><a href="docs/screenshots/switcher/switcher_panel_car-landscape_dark.webp"><img src="docs/screenshots/switcher/switcher_panel_car-landscape_dark.webp" alt="Floating button and its panel over CarPlay"></a><br><sub>Over CarPlay and Android Auto: a movable button and its panel</sub></td>
+    <td><a href="docs/screenshots/switcher/switcher_panel_car-landscape_dark.webp"><img src="docs/screenshots/switcher/switcher_panel_car-landscape_dark.webp" alt="Floating button and its list of phones over CarPlay"></a><br><sub>Over CarPlay and Android Auto: a movable button to switch phones</sub></td>
     <td><a href="docs/screenshots/settings/settings_root_car-landscape_dark.webp"><img src="docs/screenshots/settings/settings_root_car-landscape_dark.webp" alt="Settings: categories on the left, flat rows on the right"></a><br><sub>Settings: short pages, one-tap choices</sub></td>
   </tr>
   <tr>
@@ -72,13 +72,13 @@ them, and tells you when another projection app is getting in the way.
 - **Plug and play.** Plugging in starts at once; the last phone reconnects by itself when CarLink
   comes to the front.
 - **Switch phones.** A second phone asks "Switch to &lt;phone&gt;?" instead of taking over.
-- **A movable button over CarPlay and Android Auto.** Drag it anywhere out of your way; it shows an
-  iPhone or the Android robot and one status dot. Tap it for the phone switch, a screen dimmer,
-  picture size, the stereo's own apps, and back to CarLink. It stays clear of CarPlay's dock and
-  Android Auto's rail and never dims the map.
-- **Simple by default, complete when you need it.** Home asks one question with one button, shows
-  your phones and where Bluetooth, the network, the phone and the picture stand, and leads with the
-  fix when something is wrong. Settings are short pages with one-tap choices; each category's
+- **A movable button over CarPlay and Android Auto.** Drag it anywhere out of your way. Tap
+  it, then tap a phone to switch to it; the cog opens Settings. It stays clear of CarPlay's dock
+  and Android Auto's rail.
+- **The car's own AC bar stays.** On a BYD the climate bar stays on screen below CarPlay and
+  Android Auto (**Settings › Display › Show the car's AC bar**).
+- **Simple by default, complete when you need it.** Home asks which phone, shows a spinner while it
+  connects, and leads with the fix when something is wrong. Settings are short pages with one-tap choices; each category's
   **Advanced** has every engine option, split into CarPlay and Android Auto.
 - **Steering-wheel buttons.** Learn the car's buttons for voice, calls, media, a navigation knob
   (Left, Right, Up, Down, Select), Back, Home and "CarLink controls". A learned knob also walks
@@ -228,7 +228,7 @@ point it out and offer to turn it off where the stereo allows it.
 **How do I set up the steering-wheel buttons?** **Settings › Car › Steering-wheel buttons**: pick
 an action, press the car's button. For a navigation knob, learn Left, Right and Select (CarPlay
 ignores the knob until they are learned). Learn "CarLink controls" to open the floating button's
-panel from the wheel.
+list of phones from the wheel.
 
 **Does it start by itself when the car starts?** Turn on **Settings › Connection › Start when the
 car turns on**. Some stereos also need CarLink allowed in their own auto-start list.
