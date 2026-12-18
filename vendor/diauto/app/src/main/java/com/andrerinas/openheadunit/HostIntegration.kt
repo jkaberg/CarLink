@@ -312,6 +312,31 @@ object HostIntegration {
     var playbackPcm: ((channel: Int, data: ByteArray, length: Int) -> Unit)? = null
 
     /**
+     * CarLink: one video throughput window (the engine's own 5 s tick, from the output thread): the
+     * window's length and its rendered, fed, dropped and skipped frame counts and the ms spent waiting
+     * for an input buffer. Called once per window, never per frame.
+     */
+    @Volatile
+    @JvmStatic
+    var onVideoWindow: ((elapsedMs: Long, rendered: Long, fed: Long, dropped: Long, skipped: Long, inputWaitMs: Long) -> Unit)? = null
+
+    /**
+     * CarLink: the latency multiplier for an audio track about to be built ([channel] is Channel.ID_AUD, ID_AU1 or
+     * ID_AU2; [configured] the engine's own value). Null, or a null result, keeps it. Asked once per track.
+     */
+    @Volatile
+    @JvmStatic
+    var audioBufferMultiplier: ((channel: Int, configured: Int) -> Int?)? = null
+
+    /**
+     * CarLink: an audio track was torn down, with its AudioTrack underrun count and how long it played. Called once
+     * per track from its own playback thread, never per buffer.
+     */
+    @Volatile
+    @JvmStatic
+    var onAudioStreamEnd: ((channel: Int, underruns: Int, playedMs: Long) -> Unit)? = null
+
+    /**
      * CarLink: the stream type for an audio track about to be built ([channel] is Channel.ID_AUD, ID_AU1 or
      * ID_AU2; [stream] the engine's own choice). Null, or a null result, keeps the engine's choice. Asked
      * once per track, so per prompt for the speech channels; car volume groups' routes still win.

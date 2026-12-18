@@ -298,7 +298,13 @@ object Connection {
         val settings = effectiveSettings(stored, wifi)
         val profile = vehicleProfile(app)
         // Every start, so the HEVC fallback knows whether this attempt sends HEVC (presets: never).
-        val picture = CarPlayHevcMemory(app).apply(automaticPicture(app, settings))
+        val automatic = automaticPicture(app, settings, plan)
+        val picture = CarPlayHevcMemory(app).apply(automatic?.first ?: PicturePolicy.ENGINE_DEFAULTS)
+        // The adaptive loop (docs/perf/ADAPTIVE.md): this session's rung and audio buffer, judged when it ends.
+        com.carlink.core.learn.Adaptive.begin(app, plan.engine, automatic?.second,
+            targetFps = if (plan.engine == Engine.CARPLAY) picture.carPlayFps else picture.aaFps)
+        val audioAuto = if (settings.audioDelay == com.carlink.core.settings.AudioDelay.NORMAL)
+            com.carlink.core.learn.Adaptive.audioState(app, plan.engine) else null
         // The session's performance experiments (docs/perf/): decided once per connection request in
         // SessionManager.start (every attempt of it reuses the set), handed to the engine with its
         // other settings.
@@ -323,6 +329,7 @@ object Connection {
                 val fineLocation = app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 CarPlaySettingsPolicy.apply(app, CarPlaySettingsPolicy.map(settings, plan.path, profile, fineLocation,
                     brandName = CarLinkCore.config.accessoryName, picture = picture, audioStreams = QzdHeadUnit.audioStreams(app),
+                    audioStep = audioAuto?.index ?: 0,
                     bydHeadUnit = VehicleProfile.detect(app) == VehicleProfile.BYD_DILINK))
             }
             Engine.ANDROID_AUTO -> {
@@ -337,7 +344,7 @@ object Connection {
                     bydHeadUnit = VehicleProfile.detect(app) == VehicleProfile.BYD_DILINK,
                     bydDiLink5 = android.os.Build.MODEL == "DiLink5.1",
                     stereoLights = HeadUnitSignals.lightsNight(app) != null, audioStreams = QzdHeadUnit.audioStreams(app),
-                    perf = perf)
+                    perf = perf, audioAuto = audioAuto)
                 values.problem?.let { Log.w(TAG, "Android Auto settings: $it") }
                 AaSessionSettings.apply(app, values)
             }
@@ -345,8 +352,8 @@ object Connection {
     }
 
     /** Automatic picture from this device's decoders ([PicturePolicy]); probed once, on the session worker. */
-    private fun automaticPicture(app: Context, settings: UnifiedSettings): PictureChoice {
-        if (settings.picture != com.carlink.core.settings.Picture.AUTOMATIC) return PicturePolicy.ENGINE_DEFAULTS
+    private fun automaticPicture(app: Context, settings: UnifiedSettings, plan: SessionPlan): Pair<PictureChoice, com.carlink.core.learn.Adaptive.Applied>? {
+        if (settings.picture != com.carlink.core.settings.Picture.AUTOMATIC) return null
         var choice = runCatching { PicturePolicy.choose(DeviceCapabilities.read(app)) }.getOrDefault(PicturePolicy.ENGINE_DEFAULTS)
         com.carlink.core.diagnostics.EventLog.add("CarLink", "Automatic picture: ${choice.summary}")
         // A known stereo's overrides, only under Automatic: a driver's Picture choice is never overridden.
@@ -354,7 +361,9 @@ object Connection {
             choice = quirk.apply(choice)
             com.carlink.core.diagnostics.EventLog.add("CarLink", "Stereo quirk profile ${quirk.id}: ${quirk.describe()} (${quirk.evidence})")
         }
-        return choice
+        // The rung this car, phone and path earned (never above the ceiling just chosen); no rung changes mid-session.
+        val applied = com.carlink.core.learn.Adaptive.applyPicture(app, plan.engine, plan, choice)
+        return applied.choice to applied
     }
 
     /** Each engine's own checks, in [Problem] terms. */

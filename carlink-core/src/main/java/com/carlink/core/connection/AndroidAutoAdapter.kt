@@ -109,6 +109,9 @@ class AndroidAutoAdapter internal constructor(
         val kind = intent.getStringExtra(AaProtocol.EXTRA_KIND) ?: return@receiver
         val detail = intent.getStringExtra(AaProtocol.EXTRA_DETAIL)
         Log.i(TAG, "engine event $kind${detail?.let { " ($it)" } ?: ""}")
+        // The learning loop keeps its own open session, so a late event after the adapter's own end still counts.
+        if (kind == AaProtocol.KIND_QUALITY) return@receiver com.carlink.core.learn.Adaptive.onAndroidAutoQuality(app, detail)
+        if (kind == AaProtocol.KIND_AUDIO) return@receiver com.carlink.core.learn.Adaptive.onAndroidAutoAudio(app, detail)
         val s = session ?: return@receiver
         if (kind == "PHONE_INFO") return@receiver learnPhone(s.plan, detail)
         deliver(s, s.tracker.onEvent(kind, detail, clock()))

@@ -74,6 +74,8 @@ object AaSessionSettings {
         stereoLights: Boolean = false,
         audioStreams: Map<String, Int> = emptyMap(),
         perf: com.carlink.core.perf.PerfSession? = null,
+        /** Audio delay Normal: the learned audio buffer step ([AaAdaptive]); null leaves DiAuto's own multiplier. */
+        audioAuto: com.carlink.core.learn.AudioBufferLadder.State? = null,
     ): AaSessionValues {
         var problem: String? = null
         val values = buildMap<String, Any> {
@@ -114,6 +116,11 @@ object AaSessionSettings {
             put("cluster-map-enabled", false)
             put(com.carlink.core.detect.ScreenType.KEY, com.carlink.core.detect.ScreenType.encode())
             putPicture(settings, panelDensityDpi, picture)
+            put(AaAdaptive.AUTO_KEY, audioAuto != null)
+            if (audioAuto != null) {
+                put(AaAdaptive.LEVEL_KEY, audioAuto.index)
+                put(AaAdaptive.CLEAN_KEY, audioAuto.cleanSeconds)
+            }
             // 0 = follow the screen's rotation. The picture size is agreed once per session, so a
             // turned screen reports ORIENTATION_CHANGED and SessionManager reconnects (issue #31).
             put("screen-orientation", 0)

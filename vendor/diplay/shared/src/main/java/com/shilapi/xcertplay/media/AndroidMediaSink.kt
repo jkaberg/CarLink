@@ -3097,6 +3097,7 @@ private class AudioRenderer(
         if (statsWindowStartNs == 0L) statsWindowStartNs = now
         if (!force && now - statsWindowStartNs < STATS_WINDOW_NS) return
         val underruns = track?.underrunCount ?: 0
+        val underrunsBeforeWindow = statsLastUnderruns // CarLink
         val lastRx = lastArrivalNs.get()
         val currentTrack = track
         val playbackHeadFrames = currentTrack?.playbackHeadPosition
@@ -3144,6 +3145,7 @@ private class AudioRenderer(
             runCatching { report(decoderLine) }
         }
         statsLastUnderruns = underruns
+        HostStats.onAudioWindow?.invoke(channelName ?: "UNKNOWN", (underruns - underrunsBeforeWindow).coerceAtLeast(0), (now - statsWindowStartNs) / 1_000_000L, playbackStarted) // CarLink
         maxWriteMs = 0L
         writtenFramesThisWindow = 0L
         writeErrorsThisWindow = 0

@@ -20,6 +20,7 @@ internal class VideoStats(
     private val decodeMicros = IntArray(1024)
     private var decodeSamples = 0
     private var late = 0
+    private var lastDecodeP90Ms = -1 // CarLink: the last window's decode p90 for [HostStats]
     private var pacingDelayNanos = 0L
     // Arrival minus the iPhone's frame time, per frame. The two clocks share no epoch, so the smallest value of
     // this window and the twelve before it (about a minute) stands for a frame that was not held up.
@@ -69,9 +70,11 @@ internal class VideoStats(
     @Synchronized fun onPacingDelay(ns: Long) { pacingDelayNanos = ns }
 
     private fun decodeSummary(): String {
+        lastDecodeP90Ms = -1 // CarLink
         if (decodeSamples == 0) return ""
         val sorted = decodeMicros.copyOf(decodeSamples).also { it.sort() }
         fun percentileMs(p: Int) = sorted[(decodeSamples - 1) * p / 100] / 1000
+        lastDecodeP90Ms = percentileMs(90) // CarLink
         val delay = if (pacingDelayNanos > 0) " delay=%dms".format(pacingDelayNanos / 1_000_000) else ""
         return " decode p50=%dms p90=%dms late=%d".format(percentileMs(50), percentileMs(90), late) + delay
     }
@@ -110,6 +113,7 @@ internal class VideoStats(
             touchAvgMs, maxTouchLatencyNs / 1_000_000, touchSamples, TouchLatencyProbe.maxSendNs / 1_000_000,
         ) + decodeSummary() + senderLag
         TouchLatencyProbe.maxSendNs = 0
+        if (label.isEmpty()) HostStats.onVideoWindow?.invoke(seconds, received / seconds, rendered / seconds, lastDecodeP90Ms, late, recoveries) // CarLink
         Log.i(TAG, line)
         windowStartNs = now
         received = 0; rendered = 0; recoveries = 0; bytes = 0; maxArrivalGapNs = 0

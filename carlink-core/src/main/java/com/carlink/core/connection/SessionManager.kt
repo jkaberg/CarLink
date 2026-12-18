@@ -769,6 +769,9 @@ class SessionManager(
     /** "Forget and re-pair": the phone's connection record goes, so no stale path ranking survives. */
     fun forgetPhone(phoneAddress: String) = profiles.forget(phoneAddress)
 
+    /** "Reset learned" ([com.carlink.core.learn.Learned.resetAll]): the connection history of every phone. */
+    fun forgetAllPhones() = profiles.clear()
+
     fun onSettingsChanged() {
         if (_state.value !is SessionState.Blocked) return
         note("settings changed; checking the blocked request again")

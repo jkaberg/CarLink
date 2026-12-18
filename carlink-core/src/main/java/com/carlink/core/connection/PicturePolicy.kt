@@ -35,6 +35,8 @@ data class PictureChoice(
     val carPlayDirectVideo: Boolean? = null,
     /** DiAuto `view-mode` SurfaceView on a constrained unit (no GPU pass per frame); null keeps the engine's. */
     val aaSurfaceView: Boolean? = null,
+    /** The Android Auto resolution [aaResolutionId] stands for (0 = the panel's class); null when nothing is known. The ladder's ceiling. */
+    val aaResolved: AaResolution? = null,
 )
 
 /**
@@ -147,6 +149,7 @@ object PicturePolicy {
             carPlayFps = carPlayFps,
             carPlayHevc = carPlayHevc,
             aaSurfaceView = if (caps.signals.constrained) true else null,
+            aaResolved = aa,
             summary = summary,
         )
     }
