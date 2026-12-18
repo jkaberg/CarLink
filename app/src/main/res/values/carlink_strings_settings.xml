@@ -364,7 +364,7 @@
     <string name="carlink_settings_advanced_general">Rendering, debug logs and frame counter</string>
     <string name="carlink_settings_experimental">Experimental</string>
     <string name="carlink_settings_group_this_stereo">This stereo</string>
-    <string name="carlink_settings_picture_more">Resolution, frame rate and video</string>
+    <string name="carlink_settings_picture_more">More display settings</string>
     <string name="carlink_settings_picture_more_detail">Full screen, split-screen resizing, Android Auto density, and CarLink’s own size</string>
     <string name="carlink_settings_group_other_apps">Other projection apps</string>
     <string name="carlink_settings_other_apps_title">Turn off %1$s</string>
