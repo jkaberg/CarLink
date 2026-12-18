@@ -595,6 +595,14 @@ class SessionManager(
                 // (user request, 2026-10-09: "show that a device is available to switch").
                 val current = (_state.value as SessionState.Active).request
                 val samePhone = current.phoneAddress?.equals(address, ignoreCase = true) == true
+                // Between two recovery attempts no engine runs, so this link is the phone coming back, not our own dial.
+                val waiting = wirelessRecovery
+                if (samePhone && waiting != null) {
+                    note("the phone's Bluetooth is back; reconnecting now")
+                    main.removeCallbacks(waiting)
+                    waiting.run()
+                    return
+                }
                 if (!samePhone && _pendingSwitch.value?.phoneAddress?.equals(address, ignoreCase = true) != true &&
                     address !in offeredThisSession) {
                     offeredThisSession += address
@@ -950,6 +958,12 @@ class SessionManager(
         if (!_state.value.isActive) { triggerLabel = label; triggerAtElapsed = SystemClock.elapsedRealtime() }
     }
 
+    /** The picture was lost: the next `PERF ttff` counts from here, not from what started the drive's first session. */
+    private fun noteDrop() {
+        triggerLabel = "drop"
+        triggerAtElapsed = SystemClock.elapsedRealtime()
+    }
+
     private fun start(request: SessionRequest, sameAttempt: Boolean = false, quiet: Boolean = false) {
         if (!sameAttempt) this.quiet = quiet
         _pendingChoice.value = null // a phone is starting: an open "Which phone?" is answered
@@ -1169,6 +1183,7 @@ class SessionManager(
                 val now = clock()
                 if (current.phase == SessionState.Phase.Connected) {
                     recordProjectionLoss()
+                    noteDrop()
                     // The picture was lost and the engine reconnects: a new wait, with fresh deadlines.
                     a.startedAt = now
                     a.totalFired = false
@@ -1397,8 +1412,10 @@ class SessionManager(
         if ((request.selfMode || plan.path == WirelessPath.HEADUNIT_SERVER) && stage != null)
             return note("stall: ${where(plan.path, request.selfMode)}, ${StallPlaybook.phaseName(stage).lowercase()} has taken $waited ms; still waiting")
         val key = a.index to stage
+        // A phone that was just projecting and is now silent gets one nudge, not two: a fresh attempt helps it more.
+        val seed = if (recoveringWireless(a) && plan.engine == Engine.ANDROID_AUTO && stage != null && order(stage) == 0) 1 else 0
         val (action, used) = StallPlaybook.next(StallPlaybook.actions(plan.engine, plan.transport, stage),
-            recoveries[key] ?: 0, a.index + 1 < a.paths.size)
+            recoveries[key] ?: seed, a.index + 1 < a.paths.size)
         recoveries[key] = used
         val usual = profiles.usualMillis(request, plan.path, stage)
         val phaseName = StallPlaybook.phaseName(stage)
@@ -1522,7 +1539,7 @@ class SessionManager(
 
     /**
      * Once a wireless session (Android Auto or CarPlay) has worked, a transient failure must not require a tap while
-     * driving. Stop the failed engine attempt and retry after a 10 second pause, at most four
+     * driving. Stop the failed engine attempt and retry after a pause (2, 5, then 10 s; none once the phone's Bluetooth is back), at most four
      * times (the budget starts again after a minute of stable picture). Never retry blocked permissions, USB, self mode or
      * a deliberate exit. A failed recovery then leaves the driver's Try again action available.
      */
@@ -1541,9 +1558,10 @@ class SessionManager(
             }
         } else {
             if (wirelessRecoveryCount >= MAX_WIRELESS_RECOVERIES) return false
-            WIRELESS_RECOVERY_DELAY_MILLIS
+            WIRELESS_RECOVERY_DELAYS_MILLIS[wirelessRecoveryCount]
         }
         val current = _state.value as? SessionState.Active ?: return false
+        if (current.phase == SessionState.Phase.Connected) noteDrop()
         wirelessRecoveryCount++
         if (redial) {
             redialAttempts++
@@ -1689,7 +1707,8 @@ class SessionManager(
         const val MAX_QUICK_RETRIES = 2
 
         private const val MAX_WIRELESS_RECOVERIES = 4
-        private const val WIRELESS_RECOVERY_DELAY_MILLIS = 10_000L
+        /** Short first: most drops are over by then (Tang 2026-12-18: 10 s of a 2 min recovery was this pause alone). */
+        private val WIRELESS_RECOVERY_DELAYS_MILLIS = longArrayOf(2_000L, 5_000L, 10_000L, 10_000L)
         private val RECOVERABLE_WIRELESS_FAILURES = setOf(
             FailureReason.LINK_TOO_WEAK, FailureReason.PHONE_DID_NOT_ANSWER,
             FailureReason.PHONE_REFUSED_WIFI, FailureReason.PHONE_NEVER_REACHED_CAR,

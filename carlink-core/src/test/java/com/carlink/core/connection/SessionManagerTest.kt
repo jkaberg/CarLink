@@ -213,7 +213,7 @@ class SessionManagerTest {
         val m = manager()
         m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
         androidAuto.emit(AdapterEvent.Connected); idle()
-        for (delay in listOf(10_000L, 10_000L, 10_000L, 10_000L)) {
+        for (delay in listOf(2_000L, 5_000L, 10_000L, 10_000L)) {
             val before = starts.size
             androidAuto.emit(AdapterEvent.Failed(FailureReason.LINK_TOO_WEAK, "stream timeout")); idle()
             assertTrue(m.state.value is SessionState.Active)
@@ -232,6 +232,24 @@ class SessionManagerTest {
         assertEquals("a repeated Bluetooth event must not reset the budget", 5, starts.size)
         m.retry(); idle()
         assertEquals(6, starts.size)
+    }
+
+    @Test fun thePhonesBluetoothEndsTheRecoveryPause() {
+        paths = listOf(WirelessPath.WIFI_DIRECT)
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        androidAuto.emit(AdapterEvent.Connected); idle()
+        m.onBluetoothPhone("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertEquals("a running session is left alone", 1, starts.size)
+        androidAuto.emit(AdapterEvent.Failed(FailureReason.LINK_TOO_WEAK, null)); idle()
+        m.onBluetoothPhone("CC:DD", PhoneKind.ANDROID, "Other"); idle()
+        assertEquals("another phone does not end it", 1, starts.size)
+        m.onBluetoothPhone("aa:bb", PhoneKind.ANDROID, "Pixel"); idle()
+        assertEquals(2, starts.size)
+        assertEquals("drop", androidAuto.plan?.trigger)
+        m.onBluetoothPhone("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        advance(9_000)
+        assertEquals("the pause's own start does not come on top", 2, starts.size)
     }
 
     @Test fun recoveryWaitsForTeardownAndIgnoresOldEvents() {
