@@ -13,8 +13,13 @@ import com.carlink.core.diagnostics.EventLog
  * Add an experiment to [EXPERIMENTS] with a row in docs/perf/LEDGER.md.
  */
 object Perf {
-    /** Every experiment CarLink knows; empty until the first one ships (docs/perf/LEDGER.md). */
-    val EXPERIMENTS: List<PerfExperiment> = emptyList()
+    // Experiment keys, one const per experiment (DiAuto reads them from `HostIntegration.experiments`).
+    // Experiment keys go here, in key order.
+
+    /** Every experiment CarLink knows (docs/perf/LEDGER.md has a row for each). None is built in yet. */
+    val EXPERIMENTS: List<PerfExperiment> = listOf(
+        // Experiments go here, in key order.
+    )
 
     private const val PREFS = "carlink_perf"
     const val TAG = "PERF"
@@ -32,12 +37,19 @@ object Perf {
         registry = PerfExperiments(EXPERIMENTS, PrefsStore(prefs), abTesting = fieldBuild, buildCode = buildCode) {
             EventLog.add(TAG, it)
         }
+        // SessionManager decides each connection request's experiments on the main thread; the facts
+        // scan the codec list, so read them now, off it.
+        Thread({ runCatching { facts(context.applicationContext) } }, "carlink-perf-facts").start()
     }
 
     val experiments: PerfExperiments? get() = registry
 
-    /** The device facts, read once per process. Scans the codec list: call off the main thread. */
-    fun facts(context: Context): PerfDeviceFacts = facts ?: PerfDeviceFacts.read(context).also { facts = it }
+    /**
+     * The device facts, read once per process and safe to ask from any thread (one scan; others wait
+     * for it). The scan walks the codec list, so a caller on the main thread waits for it too.
+     */
+    fun facts(context: Context): PerfDeviceFacts =
+        facts ?: synchronized(this) { facts ?: PerfDeviceFacts.read(context).also { facts = it } }
 
     /** The Diagnostics export's block: device facts, build kind and each experiment's state. */
     fun exportBlock(context: Context): String = buildString {

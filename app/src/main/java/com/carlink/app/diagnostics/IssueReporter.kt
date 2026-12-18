@@ -47,7 +47,7 @@ object IssueReporter {
             withPhone(context, numbered, log, start?.timeMillis)
         }
         val session = sessions.firstOrNull()
-        val (titleRes, bodyRes) = failureCopyRes(session?.problem)
+        val (titleRes, bodyRes) = failureCopyRes(session?.problem, session?.engine)
         val engineName = session?.engine?.let {
             context.getString(if (it == Engine.CARPLAY) R.string.carlink_engine_carplay else R.string.carlink_engine_android_auto)
         } ?: ""
@@ -133,7 +133,7 @@ object IssueReporter {
     fun session(last: LastSession): GitHubIssueReport.Session? = when (val state = last.state) {
         is SessionState.Failed -> GitHubIssueReport.Session(state.request.engine, state.request.transport, state.path,
             state.request.phoneName, failed = true, problem = state.reason.toLinkProblem(), reason = state.reason,
-            detail = state.detail, atMillis = last.atMillis)
+            detail = com.carlink.core.connection.EngineWording.clean(state.detail), atMillis = last.atMillis)
         is SessionState.Blocked -> GitHubIssueReport.Session(state.request.engine, state.request.transport, null,
             state.request.phoneName, failed = true, problem = state.problems.firstOrNull()?.toLinkProblem(),
             detail = "blocked: " + state.problems.joinToString(","), atMillis = last.atMillis)
@@ -152,7 +152,7 @@ object IssueReporter {
             phoneName = phone.phoneName,
             failed = false,
             reason = problem?.let { p -> FailureReason.entries.firstOrNull { it.name == p.kind } },
-            detail = problem?.let { "last recorded problem: ${it.kind} at ${it.stage ?: "start"}" + (it.detail?.let { d -> ": $d" } ?: "") },
+            detail = problem?.let { "last recorded problem: ${it.kind} at ${it.stage ?: "start"}" + (com.carlink.core.connection.EngineWording.clean(it.detail)?.let { d -> ": $d" } ?: "") },
             atMillis = problem?.atMillis,
         )
     }

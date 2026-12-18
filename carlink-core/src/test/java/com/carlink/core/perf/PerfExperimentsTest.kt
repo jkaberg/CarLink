@@ -106,3 +106,10 @@ class PerfExperimentsTest {
 
     @Test(expected = IllegalArgumentException::class) fun rejectsBadKeys() { PerfExperiment("Bad Key", "") }
 }
+
+class PerfRegistryTest {
+    @Test fun shippedExperimentsAreValidAndUnique() {
+        val keys = Perf.EXPERIMENTS.map { it.key }
+        assertEquals(keys.toSet().size, keys.size)
+    }
+}

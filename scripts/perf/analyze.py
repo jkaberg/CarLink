@@ -25,7 +25,7 @@ START = re.compile(r"^start (CARPLAY|ANDROID_AUTO) (\S+)")
 WARMUP = re.compile(r"Bluetooth warm-up finished in (\d+) ms")
 TIMING = re.compile(r"(WIRED_TIMING|WIRELESS_TIMING) (\S+) (?:plug|start)\+(\d+)ms")
 PERF = re.compile(r"PERF (\S+) (.*)")
-KV = re.compile(r"(\w[\w.]*)=(\S+)")
+KV = re.compile(r"(\w[\w.-]*)=(\S+)")
 
 
 def parse(path):
@@ -92,6 +92,25 @@ def summarise_perf(rows):
     maxes = [int(r["max"]) for r in rows if r.get("max", "").lstrip("-").isdigit()]
     if maxes:
         out["max"] = max(maxes)
+    # Any other number on a PERF line (a flow or ping counter, a gap in ms): summed over the session.
+    # "...-max" gauges take their worst value, "...-min" their lowest, and averages, "...-ms" times and
+    # per-window percentiles ("...-p50", "...-p95") their mean. A trailing "ms" on the value is ignored.
+    keys = {k for r in rows for k in r} - {"p50", "p95", "p99", "max", "n", "s"}
+    number = re.compile(r"^(\d+(?:\.\d+)?)(?:ms)?$")
+    for key in sorted(keys):
+        values = [float(m.group(1)) for r in rows if (m := number.match(r.get(key, "")))]
+        if not values:
+            continue
+        if key.endswith("-max"):
+            out[key] = max(values)
+        elif key.endswith("-min"):
+            out[key] = min(values)
+        elif key.endswith(("-avg", "-ms", "-p50", "-p95")):
+            out[key] = round(statistics.mean(values), 1)
+        else:
+            out[key] = int(sum(values))
+        if isinstance(out[key], float) and out[key].is_integer() and not key.endswith(("-avg", "-ms")):
+            out[key] = int(out[key])
     out["periods"] = len(rows)
     return out
 
