@@ -403,6 +403,7 @@ class AapService : Service(), UsbReceiver.Listener {
     }
 
     private fun updateMediaNotification(meta: MediaPlayback.MediaMetaData) {
+        if (!HostIntegration.mediaNotification) return // CarLink
         if (!App.provide(this).settings.syncMediaSessionWithAaMetadata) return
         mediaNotification.notify(
             metadata = meta,

@@ -44,6 +44,7 @@ object HostIntegration {
 
     /** CarLink: a key the host keeps (its own controls button); true consumes it, so the phone never gets it. */
     @Volatile var hostKey: ((android.view.KeyEvent) -> Boolean)? = null // CarLink
+    @Volatile var mediaNotification = true // CarLink: false leaves only the session's notification; the media session is unaffected
 
     /**
      * Sees every engine toast first; returns true when the host handled it (showed its own status

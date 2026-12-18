@@ -71,6 +71,7 @@ object AaEngineHooks {
         }
         // Directions on the call stream after a hands-free call left the mode stuck in a call (CallModeGuard).
         HostIntegration.trackStream = CallModeGuard::trackStream
+        HostIntegration.mediaNotification = false // one CarLink notification; the picture and the media session show the song
         AaAdaptive.install(app) // video windows and the audio underrun ladder (docs/perf/ADAPTIVE.md)
         val resume = ResumeMusic(app.getSharedPreferences("carlink_resume_music_aa", Context.MODE_PRIVATE), "aa_playing")
         val dashboard = AaDashboardFeed({ kind, detail -> sendQuietly(app, kind, detail) })
