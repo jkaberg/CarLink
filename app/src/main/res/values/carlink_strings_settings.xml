@@ -327,6 +327,9 @@
     <string name="carlink_wheel_key_timed_out">No button arrived. The stereo may keep that one for itself.</string>
     <string name="carlink_wheel_key_cancel">Cancel</string>
     <string name="carlink_settings_setup_again">Set up again</string>
+    <string name="carlink_settings_reset_learned">Reset learned</string>
+    <string name="carlink_settings_reset_learned_detail">Forget what CarLink learned on this car: picture and audio steps, which connection works best, and switched-off fixes. Settings stay.</string>
+    <string name="carlink_settings_reset_learned_done">CarLink starts learning again from the next connection</string>
     <string name="carlink_settings_setup_again_detail">Permissions, car brand and pairing a phone, step by step</string>
     <string name="carlink_settings_aa_on_screen">Android Auto on this screen (experimental)</string>
     <string name="carlink_settings_aa_on_screen_unsupported">Not supported by Android Auto on this device: Google switches off its car mode on screens it does not support as phones (for example Samsung tablets). It works where Android Auto is installed as a system app, as on many Android head units.</string>

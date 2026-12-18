@@ -392,6 +392,9 @@ private fun LazyListScope.generalPage(ui: SettingsUi, actions: SettingsActions, 
             GroupDivider()
             LinkRow(stringResource(R.string.carlink_settings_backup_restore), { openSheet(SheetKey.of(EssentialSheet.BACKUP)) },
                 stringResource(R.string.carlink_settings_backup_restore_detail))
+            GroupDivider()
+            LinkRow(stringResource(R.string.carlink_settings_reset_learned), actions::resetLearned,
+                stringResource(R.string.carlink_settings_reset_learned_detail))
             // The version and its seven-tap Lab unlock live on About now.
             if (ui.unified.labUnlocked) {
                 GroupDivider()

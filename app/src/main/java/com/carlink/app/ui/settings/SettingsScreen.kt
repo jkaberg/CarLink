@@ -182,6 +182,10 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
             override fun setRootMode(on: Boolean) = vm.setRootMode(on)
             override fun setAutoCarHotspot(on: Boolean) = vm.setAutoCarHotspot(on)
             override fun setAndroidAutoOnScreen(on: Boolean) = vm.setAndroidAutoOnScreen(on)
+            override fun resetLearned() {
+                com.carlink.core.learn.Learned.resetAll(context) // main thread: the connection history lives there
+                toast(R.string.carlink_settings_reset_learned_done)
+            }
             override fun openOverlayPermission() = vm.fix(com.carlink.core.core.LinkProblem.OVERLAY)
             override fun resumeAutoConnect() = vm.resumeAutoConnect()
             override fun setThemeMode(mode: ThemeMode) = vm.setThemeMode(mode)

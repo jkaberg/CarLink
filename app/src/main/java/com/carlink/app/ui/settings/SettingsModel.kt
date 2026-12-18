@@ -96,6 +96,8 @@ interface SettingsActions {
     fun setAndroidAutoOnScreen(on: Boolean) {}
     /** Android's "Display over other apps" screen for CarLink. */
     fun openOverlayPermission() {}
+    /** Forgets what CarLink learned on this car (picture and audio steps, path memory, experiment kills). */
+    fun resetLearned() {}
     fun resumeAutoConnect() {}
     fun setThemeMode(mode: ThemeMode) {}
     fun setUiProfileMode(mode: UiProfileMode) {}
