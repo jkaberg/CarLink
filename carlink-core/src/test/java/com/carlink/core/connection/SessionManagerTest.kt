@@ -139,10 +139,8 @@ class SessionManagerTest {
         var leaveAsync = false
         var leaveDone: (() -> Unit)? = null
         var onLeaveFinished: () -> Unit = {}
-        var perfSessions = 0
         var abandoned = 0
         override fun abandonTrialHotspot() { abandoned++ }
-        override fun startPerfSession() { perfSessions++ }
         override fun carHotspotIsTrial(request: SessionRequest) = trial
         override fun leaveTrialHotspot(why: String, next: WirelessPath?, done: () -> Unit): Boolean {
             trialWhy += why
@@ -182,13 +180,13 @@ class SessionManagerTest {
         paths = listOf(WirelessPath.WIFI_DIRECT)
         val m = manager()
         m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
-        assertEquals(1, env.perfSessions)
+        assertEquals(1, perfDecisions)
         androidAuto.emit(AdapterEvent.Connected); idle()
         androidAuto.emit(AdapterEvent.Failed(FailureReason.LINK_TOO_WEAK, "stream timeout")); idle()
         advance(10_000)
-        assertEquals("a recovery of the same request keeps the arm", 1, env.perfSessions)
+        assertEquals("a recovery of the same request keeps the arm", 1, perfDecisions)
         m.retry(); idle()
-        assertEquals("a new request decides again", 2, env.perfSessions)
+        assertEquals("a new request decides again", 2, perfDecisions)
     }
 
     @Test fun wirelessRecoveryRetriesFourTimesThenOffersTryAgain() {
@@ -445,22 +443,22 @@ class SessionManagerTest {
         problems = { _, _ -> listOf(Problem.BLUETOOTH_OFF) }
         val m = manager()
         m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
-        assertEquals(1, env.perfSessions)
+        assertEquals(1, perfDecisions)
         m.retry(); idle()
         m.onSettingsChanged(); idle()
         // The same blocked request starting again (Bluetooth or Home re-firing) keeps its arm too.
         m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
-        assertEquals(1, env.perfSessions)
+        assertEquals(1, perfDecisions)
         // Another phone is another attempt.
         m.connect("CC:DD", PhoneKind.ANDROID, "Other"); idle()
-        assertEquals(2, env.perfSessions)
+        assertEquals(2, perfDecisions)
         // So is the same phone after it connected.
         problems = { _, _ -> emptyList() }
         m.connect("CC:DD", PhoneKind.ANDROID, "Other"); idle()
         androidAuto.emit(AdapterEvent.Connected); idle()
         m.disconnect(); idle()
         m.connect("CC:DD", PhoneKind.ANDROID, "Other"); idle()
-        assertEquals(3, env.perfSessions)
+        assertEquals(3, perfDecisions)
     }
 
     @Test fun aTrialHotspotThatCannotBeUsedFallsBackToTheNextPath() {
