@@ -513,3 +513,11 @@ DiPlay's battery reader already makes:
 car. The id that part 3 put down to the Song Plus is simply the CAN one. The A/C `getTemprature(3)`
 uses a fixed `0x48a00010` and areas 1/2 the AC_TEMP_MAIN/DEPUTY fields; CAN cabin set point
 `0x13B00030` read 22, as the SDK logged. CarLink's `ev/BydCarData` now tries the detected protocol's IDs first, then the other set.
+
+### 5. Headlights and odometer (#3, 2026-12-18)
+
+Not read on a car yet. `scripts/byd_signals.sh <ip:port>` polls the candidates and prints every change while
+the lights are switched. From the same BYDAutoFeatureIds: device LIGHT 1004, LIGHT_SMALL_LIGHT_STATE 1222,
+LIGHT_LOW_BEAM_LIGHTS_STATE 1214, LIGHT_ILLUMINATION_LEVEL 1210 (small ids, the CAN family DiLink 3 uses) and
+LIGHT_SIDE_LIGHT 0x38A00008, LIGHT_LOW_BEAM_LIGHT 0x38A0000A. Odometer: STATISTIC_TOTAL_MILEAGE 0x4A502010 on
+1014 (`getTotalMileageValue`, int).
