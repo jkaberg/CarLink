@@ -524,3 +524,19 @@ the lights are switched. From the same BYDAutoFeatureIds: device LIGHT 1004, LIG
 LIGHT_LOW_BEAM_LIGHTS_STATE 1214, LIGHT_ILLUMINATION_LEVEL 1210 (small ids, the CAN family DiLink 3 uses) and
 LIGHT_SIDE_LIGHT 0x38A00008, LIGHT_LOW_BEAM_LIGHT 0x38A0000A. Odometer: STATISTIC_TOTAL_MILEAGE 0x4A502010 on
 1014 (`getTotalMileageValue`, int).
+
+### 6. Background starts and the ignition (Tang, DiLink 3, 2026-12-19)
+
+Read from the car's `services.jar`, and matched with its log:
+
+- `ActivityManagerService` refuses to bind a service, deliver a manifest broadcast or start a provider of a
+  third-party app (`ssc_skip ... ignored !!!`) unless the app is allowed. `isAccOff()` is asked first: with
+  the ignition off the answer is no for every app, also one that the "Background start disabled" list allows.
+- The list is one number per app uid in the service `bg_datacache` (1 = blocked). An install or update writes
+  1 again. Access needs `ACCESS_APPOPSDATA` (signature), so neither CarLink nor the adb shell can change it.
+- `persist.sys.relatestart` switches the whole check; it concerns every app, so CarLink leaves it alone.
+- An accessibility service lost while the ignition is off (an app restart, `uiautomator`) is refused once and not
+  asked for again. `WheelKeyServiceWatch` writes it back when the car is in use. `uiautomator` also drops other
+  apps' accessibility services: do not use it on the car with the ignition off.
+- Not proven: that BYD sends `com.byd.action.ACC_ON`. Another app on the car listens for it; no sender was found
+  in the framework.

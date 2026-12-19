@@ -5,6 +5,7 @@ CarLink's releases, newest first. Versions follow `major.minor.patch`; each one 
 is what the in-app update popup shows.
 
 ## [Unreleased]
+- BYD: the wheel buttons CarLink handles come back by themselves after the car has been off, with Android Auto too. Before, only opening CarPlay brought them back.
 - BYD: while a phone is connected wirelessly, the car no longer searches for other Wi-Fi networks. On a drive those searches kept the car’s radio away from the phone for up to 41% of the time. It also can’t join a slow 2.4 GHz network halfway. Settings › Connection › Keep the car’s Wi-Fi quiet while connected; needs the car’s ADB approved.
 
 ## [1.3.0] - 2026-12-19

@@ -149,6 +149,7 @@ object Connection {
         prewarmWhenIdle(app)
         afterProbe(app) { homeShown(app) }
         get(app).onPrivacyMayHaveChanged() // the driver comes back from Quick settings
+        wheelKeyService?.check("home")
     }
 
     /**
@@ -177,6 +178,9 @@ object Connection {
             }
         })
     }
+
+    /** Set with the session layer; brings a BYD's wheel-button service back. */
+    @Volatile private var wheelKeyService: WheelKeyServiceWatch? = null
 
     private const val CAR_START_BLUETOOTH_WAIT_MILLIS = 15_000L
 
@@ -261,6 +265,7 @@ object Connection {
         HomeWifiPause.install(app, manager) {
             unified.load().let { it.wifiDirectBand != com.carlink.core.settings.WifiDirectBand.GHZ_2_4 && it.pausesHomeWifi(vehicleProfile(app)) }
         }
+        wheelKeyService = WheelKeyServiceWatch.install(app, manager.state)
         // A stereo sleeping at ignition off ends a CarPlay re-dial (cp-reconnect-long); runtime-only broadcast.
         runCatching {
             androidx.core.content.ContextCompat.registerReceiver(app, object : android.content.BroadcastReceiver() {
