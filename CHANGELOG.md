@@ -5,6 +5,7 @@ CarLink's releases, newest first. Versions follow `major.minor.patch`; each one 
 is what the in-app update popup shows.
 
 ## [Unreleased]
+- Android Auto: Picture › Balanced and Light no longer make everything larger and cut off the top and bottom. They now look the same size as Best, only less sharp.
 - Android Auto: one loading screen less. The window Android Auto opens in now looks exactly like CarLink’s own “Connecting to …” screen, instead of showing a second one with another background, logo and text.
 - BYD, Android Auto: fixed calls that stayed on the phone instead of the car’s speakers. CarLink dropped the phone’s Bluetooth music link so early that the car never connected its calls.
 - BYD: the wheel buttons CarLink handles come back by themselves after the car has been off, with Android Auto too. Before, only opening CarPlay brought them back.

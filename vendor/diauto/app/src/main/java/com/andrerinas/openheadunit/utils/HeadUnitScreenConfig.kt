@@ -28,6 +28,8 @@ object HeadUnitScreenConfig {
     
     // Flag to determine if the projection should stretch and ignore aspect ratio
     private var stretchToFill: Boolean = false 
+    /** CarLink: the picture is smaller than the window and drawn larger to cover it ([scaleFactor]). */
+    private var enlarged = false
     
     // Forced scale for older devices (Legacy fix)
     var forcedScale: Boolean = false
@@ -524,7 +526,11 @@ object HeadUnitScreenConfig {
         }
 
         scaleFactor = 1.0f
-        if (!isSmallScreen) {
+        isPortraitScaled = false // CarLink: not left over from an earlier, larger screen or smaller picture
+        // CarLink: a picture smaller than the window on either side (720p on a 1080p panel) is enlarged to cover it, as
+        // on a large screen. Without the scale its margins came out as 0: cut off, stretched, or with black bars.
+        enlarged = getNegotiatedWidth() < screenWidthPx || getNegotiatedHeight() < screenHeightPx // CarLink
+        if (!isSmallScreen || enlarged) { // CarLink: enlarged
             val sWidth = screenWidthPx.toFloat()
             val sHeight = screenHeightPx.toFloat()
             if (getNegotiatedWidth() > 0 && getNegotiatedHeight() > 0) {
@@ -613,6 +619,7 @@ object HeadUnitScreenConfig {
             return 1.0f
         }
         if (turning() && turnRegionW > 0) return getNegotiatedWidth().toFloat() / turnRegionW // CarLink
+        if (enlarged) return divideOrOne(getNegotiatedWidth() * scaleFactor, screenWidthPx.toFloat()) // CarLink
 
         if (getNegotiatedWidth() > screenWidthPx) {
             return divideOrOne(getNegotiatedWidth().toFloat(), screenWidthPx.toFloat())
@@ -628,6 +635,7 @@ object HeadUnitScreenConfig {
             return 1.0f
         }
         if (turning() && turnRegionH > 0) return getNegotiatedHeight().toFloat() / turnRegionH // CarLink
+        if (enlarged) return divideOrOne(getNegotiatedHeight() * scaleFactor, screenHeightPx.toFloat()) // CarLink
 
         if (getNegotiatedHeight() > screenHeightPx) {
             return if (stretchToFill) {
@@ -655,9 +663,24 @@ object HeadUnitScreenConfig {
             val hook = com.andrerinas.openheadunit.HostIntegration.automaticDensityDpi
             if (turning() && turnRegionW > 0) {
                 ((hook?.invoke(densityDpi, screenWidthPx, screenHeightPx) ?: densityDpi) * turnScale).roundToInt().coerceAtLeast(1)
-            } else hook?.invoke(densityDpi, getNegotiatedWidth() - getWidthMargin(), getNegotiatedHeight() - getHeightMargin())
+            } else hook?.invoke((densityDpi * pictureShare()).roundToInt(), getNegotiatedWidth() - getWidthMargin(), getNegotiatedHeight() - getHeightMargin())
                 ?: densityDpi
         }
+    }
+
+    /**
+     * CarLink: how much less this picture is enlarged at 1080p. A 720p picture on a 1080p panel is drawn 1.5 times
+     * larger, so its density is 1.5 times lower: the same size, fewer pixels. 1 at 1080p and above on any screen.
+     */
+    private fun pictureShare(): Float {
+        val w = getNegotiatedWidth()
+        val h = getNegotiatedHeight()
+        if (w <= 0 || h <= 0) return 1f
+        fun drawnAt(long: Int, short: Int): Float {
+            val (pw, ph) = if (h > w) short to long else long to short
+            return maxOf(screenWidthPx.toFloat() / pw, screenHeightPx.toFloat() / ph, 1f)
+        }
+        return (drawnAt(1920, 1080) / drawnAt(maxOf(w, h), minOf(w, h))).coerceAtMost(1f)
     }
 
     fun getPixelAspectRatioE4(): Int {

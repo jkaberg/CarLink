@@ -55,6 +55,29 @@ class HeadUnitScreenConfigSessionTest {
         assertTrue(HeadUnitScreenConfig.isResolutionLocked)
     }
 
+    /** CarLink: BYD's climate bar leaves 1920x990; a smaller picture keeps the size and the margins of the full one. */
+    @Test fun aSmallerPictureLooksTheSameSizeAndIsNotCutOff() {
+        val asked = mutableListOf<Triple<Int, Int, Int>>()
+        com.andrerinas.openheadunit.HostIntegration.automaticDensityDpi = { dpi, w, h -> asked += Triple(dpi, w, h); dpi }
+        try {
+            for ((id, resolution) in listOf(0 to Resolution._1920x1080, 2 to Resolution._1280x720)) {
+                HeadUnitScreenConfig.resetForTest()
+                HeadUnitScreenConfig.init(context, metrics, settings().apply { resolutionId = id })
+                HeadUnitScreenConfig.updateSurfaceDimensions(1920, 990)
+                HeadUnitScreenConfig.beginSession()
+                assertEquals(resolution, HeadUnitScreenConfig.negotiatedResolutionType)
+                assertEquals(0, HeadUnitScreenConfig.getWidthMargin())
+                assertEquals(if (id == 0) 90 else 60, HeadUnitScreenConfig.getHeightMargin())
+                assertEquals(1f, HeadUnitScreenConfig.getScaleX(), 0.001f)
+                assertEquals(1080f / 990f, HeadUnitScreenConfig.getScaleY(), 0.001f)
+                HeadUnitScreenConfig.getDensityDpi()
+            }
+        } finally {
+            com.andrerinas.openheadunit.HostIntegration.automaticDensityDpi = null
+        }
+        assertEquals(listOf(Triple(160, 1920, 990), Triple(107, 1280, 660)), asked)
+    }
+
     // The fault of #61: this dropped the lock and re-chose _1080x1920 under a 1920x1080 stream.
     @Test fun aWindowThatTurnsUnderASessionKeepsItsResolution() {
         announceFullScreen()
