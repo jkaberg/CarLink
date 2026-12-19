@@ -144,14 +144,20 @@ on the DiLink extras the engines were written for: head-up display, instrument c
 steering-wheel keys. The picker shows what CarLink detected about the screen (for example "Detected:
 Generic"); until you choose, **Other / Generic** applies.
 
-## Share battery (BYD)
+## Share car data (BYD)
 
-On a BYD, **Settings › Car › Share battery with the phone** tells the phone the car's charge.
-In CarPlay, Apple Maps warns when the charge is low and offers chargers on the way (it does not show
-the battery %). Google Maps in Android Auto treats the car as electric: it shows the charge on
-arrival, suggests charging stops with charging time, and updates the plan while you drive. Google
-Maps receives the battery level and the car model's data (weight, battery size, charging speed).
-It is off by default.
+**Settings › Car › Share car data** tells the phone the car's charge, wheel speed and gear. It is on
+by default once the car has approved CarLink over ADB, and you can turn it off.
+
+- **Google Maps in Android Auto** treats the car as electric: it shows the charge on arrival, suggests
+  charging stops with charging time, and updates the plan while you drive. It receives the battery
+  level and the car model's data (weight, battery size, charging speed).
+- **Apple Maps in CarPlay** warns when the charge is low and offers chargers on the way (it does not
+  show the battery %). It also keeps your position moving in tunnels and car parks, where GPS is lost.
+- **Android Auto** gets the speed, the gear and the parking brake (on in P). It may then lock typing
+  and some apps while the car moves, as it does in a car with Android Auto built in.
+
+For charge planning:
 
 - Tap **Battery reading** once: the car may ask to allow CarLink; choose Allow.
 - **Car model** sets the battery size and how much energy the car uses. With **Automatic**, CarLink
@@ -162,15 +168,6 @@ It is off by default.
 - The model's figures are estimates from published data. CarLink also reads the outside
   temperature (heating in winter uses more energy) and the battery's state of health (a worn
   battery holds less than the model's battery size) when the car reports them.
-
-## Share speed and gear (BYD)
-
-**Settings › Navigation › Share speed and gear with the phone** tells the phone the car's wheel
-speed and gear. It is off by default.
-
-- In CarPlay, Apple Maps keeps your position moving in tunnels and car parks, where GPS is lost.
-- Android Auto gets the speed, the gear and the parking brake (on in P). Android Auto may then lock
-  typing and some apps while the car moves, as it does in a car with Android Auto built in.
 
 ## Steering-wheel buttons
 

@@ -37,8 +37,16 @@
 > - **Adapts by itself:** picture quality and sound buffer follow the connection.
 > - **Steadier Wi-Fi on DiLink 3:** leaves a 2.4 GHz network while a phone is connected, and rejoins
 >   it afterwards. \*
+> - **Charge planning on DiLink 3:** Google Maps in Android Auto shows the charge on arrival and plans
+>   charging stops, and Apple Maps warns at a low charge. Automatic car detection now works on older
+>   BYDs like the Tang. \*
+> - **Speed and gear shared with the phone:** CarPlay keeps your position moving in tunnels. \*
 > - **BYD integration:** song and caller on the dashboard \*, calls answered on the phone's own
 >   screen \*, directions on the navigation volume, and the AC bar kept on screen.
+> - **Wheel buttons on a BYD:** answer and hang up work for CarPlay and Android Auto calls without
+>   setup. With no call, the answer button opens Siri or Google Assistant \*.
+> - **Better screen rotation:** Android Auto changes between portrait and landscape sooner, and is no
+>   longer cut off after the turn.
 > - **Android Auto on DiLink 3:** uses the full screen, and music plays through CarLink instead of the
 >   car's Bluetooth.
 > - **Simpler:** a new Home, a one-tap phone switcher and fewer settings.
@@ -67,12 +75,14 @@ dongle, account or ads.
 - **Automatic:** detects the phone, reconnects the last one, and adapts picture and sound to the link.
 - **Wireless over Wi-Fi Direct:** no router or hotspot needed. The car's hotspot or a shared Wi-Fi
   network also work.
+- **Portrait and landscape:** CarPlay, Android Auto and CarLink's own screens follow a rotating screen.
+  On a BYD the phone reconnects after a turn.
 - **Several phones:** switch with the floating button.
 - **Steering-wheel buttons:** voice, calls, media and navigation knob.
 - **Diagnostics:** a shareable log that shows what went wrong, and how the connection performed.
 
-- **BYD extras:** the integration listed above, and the battery level shared with the phone for
-  EV routing.
+- **BYD extras:** charge planning, turn-by-turn directions on the dashboard and head-up display, and
+  the integration listed above.
 
 ## Install
 
