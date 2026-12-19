@@ -5,6 +5,10 @@ CarLink's releases, newest first. Versions follow `major.minor.patch`; each one 
 is what the in-app update popup shows.
 
 ## [Unreleased]
+
+## [1.4.0] - 2026-12-19
+The first stable release. It also has everything from the test versions 1.1.0 to 1.3.0.
+
 - Android Auto: Picture › Balanced and Light no longer make everything larger and cut off the top and bottom. They now look the same size as Best, only less sharp.
 - Android Auto: one loading screen less. The window Android Auto opens in now looks exactly like CarLink’s own “Connecting to …” screen, instead of showing a second one with another background, logo and text.
 - BYD, Android Auto: fixed calls that stayed on the phone instead of the car’s speakers. CarLink dropped the phone’s Bluetooth music link so early that the car never connected its calls.

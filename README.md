@@ -10,11 +10,11 @@
 
 **CarPlay and Android Auto in one app, for Android car stereos and tablets.**
 
-[![Release](https://img.shields.io/github/v/release/jkaberg/CarLink?include_prereleases&label=release)](https://github.com/jkaberg/CarLink/releases)
+[![Release](https://img.shields.io/github/v/release/jkaberg/CarLink?label=release)](https://github.com/jkaberg/CarLink/releases)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![Android 7.1+](https://img.shields.io/badge/Android-7.1%2B-3DDC84?logo=android&logoColor=white)](#install)
 
-[**Download**](https://github.com/jkaberg/CarLink/releases) ·
+[**Download**](https://github.com/jkaberg/CarLink/releases/latest) ·
 [User guide](docs/USER_GUIDE.md) ·
 [Troubleshooting](docs/TROUBLESHOOTING.md) ·
 [Changelog](CHANGELOG.md) ·
@@ -90,7 +90,7 @@ dongle, account or ads.
 
 You need Android 7.1 or newer on the car stereo or tablet. Install CarLink there, not on your phone.
 
-1. Download an APK from [Releases](https://github.com/jkaberg/CarLink/releases):
+1. Download an APK from the [latest release](https://github.com/jkaberg/CarLink/releases/latest):
    `arm64-v8a` for most stereos, or the one without a suffix if unsure.
 2. Open it, and allow installs from that source when Android asks.
 3. Open CarLink and follow the setup. For wireless, pair from the phone's Bluetooth settings.
