@@ -60,19 +60,8 @@ fun CarLinkTheme(
     }
     val context = LocalContext.current
     val systemDensity = LocalDensity.current
-    // The car canvas follows the physical screen, not the window, so split screen keeps sizes.
     val screenShortSidePx = remember(context) { screenShortSidePx(context) }
-    val scale = interfaceScale.coerceIn(0.85f, 1.35f)
-    val density = when (profile) {
-        UiProfile.CAR -> Density(
-            density = screenShortSidePx / CAR_CANVAS_SHORT_SIDE_DP * scale,
-            fontScale = systemDensity.fontScale.coerceIn(1f, 1.3f),
-        )
-        UiProfile.HANDHELD -> Density(
-            density = systemDensity.density * scale * largeHandheldScale(LocalConfiguration.current),
-            fontScale = systemDensity.fontScale.coerceIn(0.85f, 1.3f),
-        )
-    }
+    val density = carLinkDensity(profile, interfaceScale, systemDensity, LocalConfiguration.current, screenShortSidePx)
     val reduceMotion = remember {
         runCatching {
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -111,6 +100,19 @@ fun CarLinkTheme(
 private const val CAR_CANVAS_SHORT_SIDE_DP = 810f
 
 /**
+ * The density CarLink draws with. The car canvas follows the physical screen ([shortSidePx]), not the window, so split
+ * screen keeps sizes. Also for the Android Auto window, which is not Compose (engine/ConnectingOverlay.kt).
+ */
+internal fun carLinkDensity(profile: UiProfile, interfaceScale: Float, system: Density,
+                            configuration: android.content.res.Configuration, shortSidePx: Float): Density {
+    val scale = interfaceScale.coerceIn(0.85f, 1.35f)
+    return when (profile) {
+        UiProfile.CAR -> Density(shortSidePx / CAR_CANVAS_SHORT_SIDE_DP * scale, system.fontScale.coerceIn(1f, 1.3f))
+        UiProfile.HANDHELD -> Density(system.density * scale * largeHandheldScale(configuration), system.fontScale.coerceIn(0.85f, 1.3f))
+    }
+}
+
+/**
  * Large-handheld scale: a tablet mounted in a dash is read from
  * arm's length, like a head unit, so the HANDHELD profile grows by
  * `min(longSide / 1100dp, shortSide / 690dp)`, clamped to 1–1.35×. A Redmi Pad Pro in landscape
@@ -127,7 +129,7 @@ internal fun largeHandheldScale(configuration: android.content.res.Configuration
 }
 
 @Suppress("DEPRECATION") // getRealMetrics is the API-25-compatible way to read the panel size.
-private fun screenShortSidePx(context: android.content.Context): Float {
+internal fun screenShortSidePx(context: android.content.Context): Float {
     val manager = context.getSystemService(android.hardware.display.DisplayManager::class.java)
     val display = manager?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
     val metrics = android.util.DisplayMetrics()

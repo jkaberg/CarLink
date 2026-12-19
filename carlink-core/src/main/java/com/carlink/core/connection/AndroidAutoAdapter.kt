@@ -282,6 +282,7 @@ class AndroidAutoAdapter internal constructor(
         }
         val evExtras: Intent.() -> Unit = {
             batteryExtras(); motionExtras(); ttffExtras()
+            putExtra(AaProtocol.EXTRA_PHONE_NAME, plan.phoneName)
             if (dashboard) putExtra(AaProtocol.EXTRA_DASHBOARD, true)
         }
         if (plan.selfMode) send(AaProtocol.COMMAND_START_SELF) { putExtra(AaProtocol.EXTRA_VEHICLE_PROFILE, profile); evExtras() }

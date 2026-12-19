@@ -27,6 +27,8 @@ internal object AaProtocol {
     const val EXTRA_USB_DEVICE = "usb_device"
     /** [com.carlink.core.settings.VehicleProfile] name; gates BYD-only engine behaviour. */
     const val EXTRA_VEHICLE_PROFILE = "vehicle_profile"
+    /** The phone's name, for "Connecting to …" in the projection window. */
+    const val EXTRA_PHONE_NAME = "phone_name"
     /** `PERF ttff`: the trigger time ([android.os.SystemClock.elapsedRealtime], one clock for both processes), what fired it, and the wireless path. */
     const val EXTRA_TTFF_T0 = "ttff_t0"
     const val EXTRA_TTFF_TRIGGER = "ttff_trigger"

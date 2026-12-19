@@ -251,7 +251,8 @@ object EngineChrome {
         when (chrome) {
             HostIntegration.Chrome.LOADING -> {
                 val content = root.findViewById<LinearLayout>(AaR.id.loading_default_content) ?: return
-                calmUsbReconnect(root)
+                val reconnecting = calmUsbReconnect(root)
+                if (ConnectingOverlay.show(root as ViewGroup, content, !reconnecting)) return
                 // Custom loading media (an Android Auto option) keeps its own black stage.
                 if (content.visibility == View.VISIBLE) {
                     root.background = atmosphere(t).apply { alpha = 0xF2 }
@@ -330,7 +331,7 @@ object EngineChrome {
      * replaced. Hold it back: the last picture stays up for [USB_CALM_MILLIS], then the overlay
      * fades in if the drop was a real stall. The styler runs on every show, so each show resets it.
      */
-    private fun calmUsbReconnect(root: View) {
+    private fun calmUsbReconnect(root: View): Boolean {
         root.animate().cancel()
         val reconnecting = root.findViewById<TextView>(AaR.id.overlay_text)?.text?.toString() ==
             root.context.getString(AaR.string.connection_interrupted)
@@ -340,6 +341,7 @@ object EngineChrome {
         } else {
             root.alpha = 1f
         }
+        return reconnecting
     }
 
     private fun styleExitRow(view: View, t: Tokens, stop: String) {

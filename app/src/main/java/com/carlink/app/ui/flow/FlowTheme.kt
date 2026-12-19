@@ -55,7 +55,10 @@ private val FlowLight = FlowColors(
 
 /** Follows CarLink's theme (the car's or the system's day/night). */
 internal val flowColors: FlowColors
-    @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) FlowDark else FlowLight
+    @Composable get() = flowColorsFor(MaterialTheme.colorScheme.background.luminance() < 0.5f)
+
+/** Also for the Android Auto window, which is not Compose (engine/ConnectingOverlay.kt). */
+internal fun flowColorsFor(dark: Boolean): FlowColors = if (dark) FlowDark else FlowLight
 
 /** Sizes: the board's on the car canvas; about 0.6× of them on phones and tablets (Material scale). */
 @Immutable
@@ -82,7 +85,9 @@ private val HandheldSizes = FlowSizes(
 )
 
 internal val flowSizes: FlowSizes
-    @Composable get() = if (CarLinkTokens.profile == UiProfile.CAR) CarSizes else HandheldSizes
+    @Composable get() = flowSizesFor(CarLinkTokens.profile)
+
+internal fun flowSizesFor(profile: UiProfile): FlowSizes = if (profile == UiProfile.CAR) CarSizes else HandheldSizes
 
 internal fun flowText(size: TextUnit, weight: FontWeight = FontWeight.Normal, line: Float = 1.3f, tracking: TextUnit = 0.sp) =
     TextStyle(

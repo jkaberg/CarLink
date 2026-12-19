@@ -2,6 +2,8 @@
 <!-- Window-level colors only; Compose UI uses ui/theme/CarLinkTheme.kt. -->
 <resources>
     <color name="carlink_icon_background">#0D0D0E</color>
+    <!-- FlowColors.bg: the Android Auto window before its first drawing. -->
+    <color name="carlink_projection_background">#F4F4F2</color>
     <color name="carlink_window_background">#F2F4F7</color>
     <color name="carlink_accent">#2F5BD3</color>
 </resources>

@@ -1,10 +1,6 @@
 package com.carlink.app.ui.home
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -377,12 +374,16 @@ private fun Connecting(ui: HomeUi, actions: HomeActions, primary: FocusRequester
     }
 }
 
+/** Degrees at [millis] of the frame clock: one turn a second. */
+internal fun spinnerTurn(millis: Long): Float = millis % 1_000 * 0.36f
+
 @Composable
 private fun Spinner(size: Dp) {
     val c = flowColors
-    val turn = if (LocalReduceMotion.current) null
-        else rememberInfiniteTransition(label = "spinner").animateFloat(0f, 360f, infiniteRepeatable(tween(1_000, easing = LinearEasing)), "turn")
-    Canvas(Modifier.size(size).graphicsLayer { rotationZ = turn?.value ?: 0f }) {
+    // From the frame clock, not from when the spinner appeared: Android Auto's window carries on at the same angle.
+    val turn = remember { mutableFloatStateOf(0f) }
+    if (!LocalReduceMotion.current) LaunchedEffect(Unit) { while (true) withInfiniteAnimationFrameMillis { turn.floatValue = spinnerTurn(it) } }
+    Canvas(Modifier.size(size).graphicsLayer { rotationZ = turn.floatValue }) {
         val stroke = Stroke(this.size.width * 0.055f, cap = StrokeCap.Round)
         val inset = stroke.width / 2
         val box = Size(this.size.width - stroke.width, this.size.height - stroke.width)

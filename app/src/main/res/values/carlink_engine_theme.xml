@@ -27,6 +27,13 @@
         <item name="android:windowBackground">@color/dialog_background_light</item>
     </style>
 
+    <!-- Android Auto's window opens as Home's connecting screen (engine/ConnectingOverlay.kt): no blue DiAuto
+         background first, and no opening animation. -->
+    <style name="Theme.CarLink.Projection" parent="AppTheme">
+        <item name="android:windowBackground">@color/carlink_projection_background</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
     <!-- CarLink's entry in Android Auto's exit menu, in place of DiAuto's Quick Settings. -->
     <string name="carlink_engine_open_carlink">Open CarLink</string>
 </resources>

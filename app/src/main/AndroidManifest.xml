@@ -68,6 +68,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Opens looking like Home's connecting screen (engine/ConnectingOverlay.kt). -->
+        <activity
+            android:name="com.andrerinas.openheadunit.aap.AapProjectionActivity"
+            android:theme="@style/Theme.CarLink.Projection"
+            tools:replace="android:theme" />
+
         <!-- Lets Macrobenchmark and Perfetto trace the release build from adb (no debugging, no
              data access); Android's recommended setting for measuring release builds. -->
         <profileable android:shell="true" tools:targetApi="29" />
