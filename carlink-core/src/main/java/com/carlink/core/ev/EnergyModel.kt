@@ -13,8 +13,8 @@ import kotlin.math.roundToLong
  * v1.2" as recovered from Maps by Open-HMG (design/EV_ROUTING_ANDROID_AUTO.md); the values are
  * computed here from an [EvProfile], nothing is copied.
  *
- * Fields Maps re-plans on when they move (road load, auxiliary drain) depend only on the profile, so
- * they stay put during a session; only the energy and capacity follow the car.
+ * Maps re-plans when the road load moves far (A by 50 N, C by 0.05), so [encode]'s road temperature and
+ * factor are held by the caller (AaVehicleEnergy); the energy and capacity follow the car.
  */
 object EnergyModel {
     const val AIR_DENSITY = 1.225f
@@ -27,11 +27,19 @@ object EnergyModel {
     private const val MAX_BATTERY_POWER_W = 250_000
     private const val SPIN_W = 300f
     private const val SPIN_W_PER_MPS = 40f
-    private const val DRIVETRAIN_SHARE = 0.06f
+    internal const val DRIVETRAIN_SHARE = 0.06f
 
     // Battery loss I²R: loss = P² · R / V². 2e-7 per W sits between Ford's (≈0.03 Ω at 400 V) and
     // Open-HMG's (0.1 Ω at 650 V) packs: 2 kW lost at 100 kW.
     private const val BATTERY_LOSS_PER_W = 2.0e-7
+
+    /**
+     * Cold: tyres roll harder and the air is denser. Per °C under [DEFAULT_OUTSIDE_C]; with the denser air
+     * it adds the 12 to 16 % that EV-database's motorway figures at -10 °C showed missing on three BYDs
+     * (Atto 3, Seal U, Sealion 7; 2026-12-19).
+     */
+    private const val COLD_ROLLING_PER_C = 0.015f
+    private const val COLDEST_C = -30f
 
     /** Climate and electronics while driving, by outside temperature (°C → W). */
     private val AUX_DRAIN = listOf(
@@ -60,7 +68,9 @@ object EnergyModel {
      * The model's bytes (the message itself; DiAuto puts it in `SensorBatch.vehicle_energy_model`).
      * The energy is [percent] of [capacityWh] ([EvReading.energyWh]), so Maps' battery % equals the dash.
      */
-    fun encode(percent: Double, capacityWh: Long, profile: EvProfile, outsideC: Float = DEFAULT_OUTSIDE_C): ByteArray {
+    fun encode(percent: Double, capacityWh: Long, profile: EvProfile, outsideC: Float = DEFAULT_OUTSIDE_C,
+        roadC: Float = outsideC, roadFactor: Float = 1f): ByteArray {
+        val road = roadLoad(profile, roadC, roadFactor)
         require(capacityWh in EvCapacity.MIN_WH..EvCapacity.MAX_WH) { "capacity $capacityWh Wh" }
         val energy = EvReading(percent, null, 0, false, 0).energyWh(capacityWh)
         return ProtoWriter().apply {
@@ -73,9 +83,9 @@ object EnergyModel {
                 uint32(10, profile.dcPeakW.toLong())
             }
             message(2) { // road load
-                message(1) { float(1, profile.roadLoadA) }
-                message(2) { float(1, profile.roadLoadB) }
-                message(3) { float(1, profile.roadLoadC) }
+                message(1) { float(1, road.roadLoadA) }
+                message(2) { float(1, road.roadLoadB) }
+                message(3) { float(1, road.roadLoadC) }
             }
             message(3) { // drivetrain loss by speed: wheel power → loss
                 for (speed in SPEEDS_MPS) message(7) {
@@ -106,6 +116,25 @@ object EnergyModel {
             }
         }.toByteArray()
     }
+
+    /**
+     * [profile]'s road load at [outsideC], times the car's learned [factor]. The air's density is in C here,
+     * so the density field stays at [AIR_DENSITY]: sending both could count it twice.
+     */
+    fun roadLoad(profile: EvProfile, outsideC: Float, factor: Float = 1f): EvProfile {
+        val t = outsideC.coerceIn(COLDEST_C, DEFAULT_OUTSIDE_C)
+        return profile.copy(
+            roadLoadA = profile.roadLoadA * (1 + COLD_ROLLING_PER_C * (DEFAULT_OUTSIDE_C - t)) * factor,
+            roadLoadB = profile.roadLoadB * factor,
+            roadLoadC = profile.roadLoadC * ((DEFAULT_OUTSIDE_C + KELVIN) / (t + KELVIN)) * factor,
+        )
+    }
+
+    /** [AUX_DRAIN] at [outsideC], between its points. */
+    internal fun auxDrainW(outsideC: Float): Double =
+        interpolate(AUX_DRAIN.map { (c, w) -> c.toDouble() to w.toDouble() }, outsideC.toDouble())
+
+    private const val KELVIN = 273.15f
 
     internal fun drivetrainLossW(speedMps: Float, wheelPowerW: Int): Int =
         (SPIN_W + SPIN_W_PER_MPS * speedMps + DRIVETRAIN_SHARE * wheelPowerW).roundToInt()

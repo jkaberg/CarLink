@@ -12,10 +12,10 @@ import com.carlink.core.perf.Perf
  * these yet; the screens that own "Reset learned" use this API.
  */
 object Learned {
-    /** The preference files of every memory: picture and audio ladders, HEVC, wireless paths, Wi-Fi Direct crashes, connection history. */
+    /** The preference files of every memory: picture and audio ladders, HEVC, wireless paths, Wi-Fi Direct crashes, connection history, the car's pack and consumption. */
     internal val FILES = listOf(
         PrefsLearnedStore.FILE, "carlink_picture_memory", "carlink_path_memory", "carlink_wifi_direct_crash",
-        "carlink_connection_profiles",
+        "carlink_connection_profiles", com.carlink.core.connection.aa.EvBatteryFeed.PREFS,
     )
 
     /** Forgets every learned memory, revives every experiment its kill switch turned off, and logs it. */
@@ -26,7 +26,7 @@ object Learned {
         CarPlayHevcMemory.suspect = false
         Adaptive.forgetOpen()
         runCatching { Connection.get(app).forgetAllPhones() }
-        EventLog.add("CarLink", "Reset learned: picture and audio steps, HEVC and path memory, connection history and experiment kills cleared")
+        EventLog.add("CarLink", "Reset learned: picture and audio steps, HEVC and path memory, connection history, battery size, consumption and experiment kills cleared")
     }
 
     /** "Chosen because" lines for the Diagnostics export, one per remembered decision. */
@@ -51,6 +51,7 @@ object Learned {
         if (app.getSharedPreferences("carlink_picture_memory", Context.MODE_PRIVATE).getBoolean(CarPlayHevcMemory.KEY_FAILED, false)) {
             out += "CarPlay uses H.264: HEVC gave no picture on this screen before"
         }
+        out += com.carlink.core.connection.aa.EvBatteryFeed.consumptionReasons(app)
         Perf.experiments?.let { reg ->
             val killed = reg.experiments.mapNotNull { e -> reg.killedBecause(e.key)?.let { "${e.key} (${it})" } }
             if (killed.isNotEmpty()) out += "Experiments turned off on this car: ${killed.joinToString()}"

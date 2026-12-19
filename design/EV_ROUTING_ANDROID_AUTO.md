@@ -98,6 +98,58 @@ trims are out. Automatic picks a size class from the measured pack.
   as the first reading reaches `:aa`, so a slow ADB read no longer decides the session.
 - The first session on an Automatic car only learns, and its log says why EV was not announced.
 
+## Learned consumption (2026-12-19)
+
+Maps cannot know what this car really uses: the model's road load comes from published figures. CarLink
+measures it and sends a corrected one. No setting, no screen; "Reset learned" clears it, and the log and
+the Diagnostics export say what was learned.
+
+**Research**
+- Maps' prediction runs on Google's servers from the energy model; the phone reads only the current energy
+  and capacity. A new model makes it plan again when road load A moves by 50 N, B by 5 or C by 0.05
+  (Open-HMG, `docs/ENERGY-MODEL.md`).
+- Open-HMG's Hyundai/Kia mod learns one factor on the road load from 10 km motorway stretches; on an EV6
+  it took the error from +10 % to -1 % by the second day. One factor, because motorway data cannot tell
+  rolling from air resistance. Vahidi, Stefanopoulou and Peng (Vehicle System Dynamics, 2005) found the
+  same limit for mass and grade: the estimate is only good when the driving excites each parameter.
+- A physical model with a car-specific online correction is also what the recent studies use (Chalmers:
+  6.3 % error before adaptation, 5.0 % after; Guo, Energy 290, 2024: least squares with forgetting).
+- ABRP works the same way: one reference consumption, learned from live data.
+
+**What the checks found in our own model**
+- Tang: 14 % under EV-database's mild motorway figure (270 Wh/km at 110 km/h); the Atto 3, Seal U 87 and
+  Sealion 7 were within 4 %. Its Cd·A was 0.827; Cd 0.335 × 2.83 m² is 0.948. It is still about 5 % under.
+- Cold: 12 to 16 % under at -10 °C on those three. Only the heater was modelled. `EnergyModel.roadLoad` now
+  adds stiffer tyres (1.5 % per °C under 15) and denser air. The tyre share is fitted to those figures.
+
+**How it works** (`ConsumptionLearner`, `RoadFactor`, `EvBatteryFeed`)
+1. A stretch is 10 km or more at 60 km/h or more on average, with at least 10 steps of the battery reading
+   used (0.1 kWh, or 1 % on cars that report only that).
+2. ratio = (energy used - drivetrain spin - climate table - climb - speed gained) ÷ the model's road load
+   at the speeds driven and the outside temperature.
+3. The factor is a distance-weighted mean that fades (half after 300 km). The model counts as 60 km of
+   driving, 20 km on Automatic. Limits 0.75 to 1.5, saved per car model.
+4. Maps gets it at the next session. Three stretches in a row more than 15 % off the same way mean the
+   car changed (a trailer on or off): then it moves at once, during the drive.
+
+**Objections, and what was done**
+- *Hills:* 100 m over 10 km is 0.7 kWh in a Tang, over a quarter of the stretch. GPS height takes it out; without
+  a height a stretch counts 0.3 and never as a change; over 250 m it is dropped.
+- *The speed reads high:* GPS speed corrects the distance.
+- *The pack estimate moves with each reading,* which looks like energy used: it is held for the session.
+- *Cold learned twice:* the factor is measured against the model at that temperature.
+- *Planning again for every degree:* the road load's temperature moves in 5 °C steps.
+- *Town driving teaches nothing,* on purpose: braking and the heater hide the road load there.
+- *Headwind* looks like consumption. It averages out, but 30 km of strong wind can count as a change; that
+  is also right for the rest of that drive, and it goes back the same way.
+- *Not used:* the car's slope sensor, its power reading and lifetime counters (BYDMate, Overdrive). Their addresses
+  are not confirmed on a DiLink 3 CAN car, and the battery reading is fine enough.
+- *Automatic cannot recognise a Tang:* the head unit only says "BYD AUTO", and 80 to 87 kWh packs are in several
+  models. Its smaller prior lets it learn faster instead.
+
+**Not proven yet:** everything here is tested on simulated drives. A real drive has to show that the
+stretches' ratios agree with each other, and that Maps' arrival % gets closer.
+
 ## Data flow
 
 ```

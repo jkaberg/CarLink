@@ -123,6 +123,8 @@ internal object AaProtocol {
     const val EXTRA_EV_PLUGS = "ev_plugs"
     /** On every start: the % at and below which the phone is told the battery is low. */
     const val EXTRA_EV_LOW_PERCENT = "ev_low_percent"
+    /** On every start and [COMMAND_BATTERY]: the car's learned road load factor ([com.carlink.core.ev.RoadFactor]). */
+    const val EXTRA_EV_ROAD_FACTOR = "ev_road_factor"
     /** A reading (on [COMMAND_BATTERY], and on a start when one is at hand). */
     const val EXTRA_BATTERY_PERCENT = "battery_percent"
     const val EXTRA_BATTERY_RANGE_KM = "battery_range_km"

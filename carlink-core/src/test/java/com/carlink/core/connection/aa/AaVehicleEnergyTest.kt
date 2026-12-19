@@ -57,6 +57,31 @@ class AaVehicleEnergyTest {
         assertTrue(!batch.contains(com.carlink.core.ev.EnergyModel.encode(64.0, 60_500, profile)))
     }
 
+    @Test fun theLearnedFactorReachesTheModelAndAChangeIsSentAtOnce() {
+        val profile = EvCarModel.ATTO3_60.profileFor(60_500)
+        AaVehicleEnergy.configure(start(percent = 64.0).putExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 1.1f))
+        AaVehicleEnergy.onSensorStarted(23, sender)
+        assertTrue(sent.last().second.contains(com.carlink.core.ev.EnergyModel.encode(64.0, 60_500, profile, roadFactor = 1.1f)))
+        val before = sent.size
+        AaVehicleEnergy.onReading(reading(64.0).putExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 1.1f))
+        assertEquals(before, sent.size)
+        AaVehicleEnergy.onReading(reading(64.0).putExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 1.4f))
+        assertTrue(sent.last().second.contains(com.carlink.core.ev.EnergyModel.encode(64.0, 60_500, profile, roadFactor = 1.4f)))
+        AaVehicleEnergy.onReading(reading(64.0).putExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 9f)) // nonsense is ignored
+        assertEquals(before + 1, sent.size)
+    }
+
+    @Test fun aDegreeColderDoesNotMoveTheRoadLoad() {
+        val profile = EvCarModel.ATTO3_60.profileFor(60_500)
+        AaVehicleEnergy.configure(start())
+        AaVehicleEnergy.onSensorStarted(23, sender)
+        AaVehicleEnergy.onReading(reading(64.0).putExtra(AaProtocol.EXTRA_OUTSIDE_C, 0))
+        AaVehicleEnergy.onReading(reading(63.0).putExtra(AaProtocol.EXTRA_OUTSIDE_C, -2))
+        assertTrue(sent.last().second.contains(com.carlink.core.ev.EnergyModel.encode(63.0, 60_500, profile, -2f, roadC = 0f)))
+        AaVehicleEnergy.onReading(reading(62.0).putExtra(AaProtocol.EXTRA_OUTSIDE_C, -6))
+        assertTrue(sent.last().second.contains(com.carlink.core.ev.EnergyModel.encode(62.0, 60_500, profile, -6f)))
+    }
+
     private fun ByteArray.contains(part: ByteArray) =
         (0..size - part.size).any { i -> part.indices.all { this[i + it] == part[it] } }
 

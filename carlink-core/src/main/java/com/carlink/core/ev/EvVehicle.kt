@@ -96,8 +96,8 @@ enum class EvCarModel(val label: String, val capacityKwh: Double?, val profile: 
     EMAX7_72("eMAX 7 / M6 71.8 kWh", 71.8, EvProfile.of(1925, 0.868f, 115, 7)),
     HAN_85("Han EV 85.4 kWh RWD", 85.44, EvProfile.of(2165, 0.601f, 120, 11)),
     HAN_85_AWD("Han EV 85.4 kWh AWD", 85.44, EvProfile.of(2335, 0.601f, 120, 11)),
-    TANG_86("Tang EV 86.4 kWh", 86.4, EvProfile.of(2530, 0.827f, 110, 7)),
-    TANG_109("Tang EV 108.8 kWh", 108.8, EvProfile.of(2635, 0.827f, 170, 11)),
+    TANG_86("Tang EV 86.4 kWh", 86.4, EvProfile.of(2530, 0.948f, 110, 7)),
+    TANG_109("Tang EV 108.8 kWh", 108.8, EvProfile.of(2635, 0.948f, 170, 11)),
     ;
 
     val capacityWh: Long? get() = capacityKwh?.let { (it * 1000).roundToLong() }

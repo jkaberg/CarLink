@@ -98,4 +98,35 @@ class EvBatteryFeedTest {
         assertEquals(82_500L, intent.getLongExtra(AaProtocol.EXTRA_EV_CAPACITY_WH, 0))
         assertTrue(intent.hasExtra(AaProtocol.EXTRA_BATTERY_PERCENT))
     }
+
+    @Test fun aDriveTeachesTheNextSessionAndResetForgetsIt() {
+        val ev = EvCarModel.ATTO3_60
+        fun factor() = extras().getFloatExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 0f)
+        assertEquals(1f, factor(), 0f)
+        val sent = mutableListOf<Intent>()
+        feed.start { extras -> sent += Intent().apply(extras) }
+        // 100 km/h on the flat, using 30 % more than the model says: 30 s a reading, 0.1 kWh steps.
+        val v = 100 / 3.6
+        val p = com.carlink.core.ev.EnergyModel.roadLoad(ev.profile!!, 15f, 1.3f)
+        val wheelW = ((p.roadLoadA + p.roadLoadB * v + p.roadLoadC * v * v) * v).toInt()
+        val watts = wheelW + com.carlink.core.ev.EnergyModel.drivetrainLossW(v.toFloat(), wheelW) + 450
+        var at = 1_000L
+        var wh = 38_400.0
+        repeat(80) {
+            reading = EvReading(wh / 600, (wh / 100).toLong() * 100, 310, false, at)
+            shadowOf(Looper.getMainLooper()).idleFor(EvBatteryFeed.POLL_MILLIS, TimeUnit.MILLISECONDS)
+            repeat(60) { at += 500; feed.onSpeed(at, v) }
+            wh -= watts * 30 / 3600
+        }
+        feed.stop()
+        assertEquals(1f, sent.first().getFloatExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 0f), 0f)
+        assertEquals(1f, sent.last().getFloatExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 0f), 0f) // no height: never mid-drive
+        assertTrue("${factor()}", factor() in 1.04f..1.3f)
+        assertEquals(1, EvBatteryFeed.consumptionReasons(app).size)
+        settings = settings.copy(evModel = EvCarModel.TANG_86)
+        assertEquals(1f, factor(), 0f) // another car starts from its own model
+        settings = settings.copy(evModel = ev)
+        com.carlink.core.learn.Learned.resetAll(app)
+        assertEquals(1f, factor(), 0f)
+    }
 }

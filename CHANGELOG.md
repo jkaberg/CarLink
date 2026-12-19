@@ -5,6 +5,8 @@ CarLink's releases, newest first. Versions follow `major.minor.patch`; each one 
 is what the in-app update popup shows.
 
 ## [Unreleased]
+- Google Maps’ charge on arrival now follows your own car: CarLink learns from motorway driving how much energy it really needs (tyres, roof box, trailer) and tells Maps at the next connection, or at once after a big change. Nothing to set; Reset learned clears it. BYD, Android Auto.
+- Google Maps now counts on higher consumption in cold weather for every BYD model, and always for the Tang: both were too optimistic.
 
 ## [1.2.0] - 2026-12-19
 - New pair button beside the cog, on Home and in the floating button’s list: it opens the car’s own Bluetooth screen. On a BYD, “Pair a phone” in Settings now opens that screen too.

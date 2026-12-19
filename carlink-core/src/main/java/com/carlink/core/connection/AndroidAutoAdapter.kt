@@ -299,6 +299,7 @@ class AndroidAutoAdapter internal constructor(
             }
         }
         ev?.start { extras -> send(AaProtocol.COMMAND_BATTERY, extras) }
+        ev?.let { motion?.onSpeed = it::onSpeed }
         if (!plan.selfMode) {
             runCatching { carMusicLink?.start(plan.phoneAddress) { session === s && stopToken == null } }
                 .onFailure { Log.w(TAG, "car music link: $it") }

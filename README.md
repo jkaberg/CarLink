@@ -40,6 +40,8 @@
 > - **Charge planning on DiLink 3:** Google Maps in Android Auto shows the charge on arrival and plans
 >   charging stops, and Apple Maps warns at a low charge. Automatic car detection now works on older
 >   BYDs like the Tang. \*
+> - **Learns your car's consumption:** Google Maps' charge on arrival follows what your car really uses,
+>   and it counts on more in the cold. \*
 > - **Speed and gear shared with the phone:** CarPlay keeps your position moving in tunnels. \*
 > - **BYD integration:** song and caller on the dashboard \*, calls answered on the phone's own
 >   screen \*, directions on the navigation volume, and the AC bar kept on screen.

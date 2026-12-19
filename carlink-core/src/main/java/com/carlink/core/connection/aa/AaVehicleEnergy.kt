@@ -9,6 +9,7 @@ import com.carlink.core.ev.EvCapacity
 import com.carlink.core.ev.EvCarModel
 import com.carlink.core.ev.EvReading
 import com.carlink.core.ev.ProtoWriter
+import com.carlink.core.ev.RoadFactor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -24,12 +25,15 @@ import kotlin.math.roundToInt
  *   first value goes out at once if a reading is here, else with the first reading that arrives.
  * - Every reading is sent, and the last one again every [RESEND_MILLIS]; a send counts only when the
  *   transport took it. A reading older than [FRESH_MILLIS] is not sent (Maps keeps the last model).
+ * - The road load follows the learned factor and the temperature in steps of [ROAD_STEP_C], so Maps does
+ *   not plan the route again for every degree.
  * - [clear] on the session's stop only, so an engine-internal reconnect keeps the EV.
  */
 object AaVehicleEnergy : HostIntegration.VehicleSensors {
     private const val TAG = "CarLink-EV"
     const val FRESH_MILLIS = 3 * 60_000L
     const val RESEND_MILLIS = 30_000L
+    internal const val ROAD_STEP_C = 5f
     private const val FUEL_TYPE_ELECTRIC = 10
     /** Android Auto's SensorType numbers, and the matching `SensorBatch` fields. */
     internal const val SENSOR_ENERGY_MODEL = 23
@@ -41,6 +45,8 @@ object AaVehicleEnergy : HostIntegration.VehicleSensors {
 
     @Volatile private var capability: Capability? = null
     @Volatile private var reading: EvReading? = null
+    @Volatile private var roadFactor = 1f
+    @Volatile private var roadC: Float? = null
     private val senders = HashMap<Int, (Int, ByteArray) -> Boolean>()
     private var resendStarted = false
     private val resend = Executors.newSingleThreadScheduledExecutor { Thread(it, "carlink-ev").apply { isDaemon = true } }
@@ -54,7 +60,8 @@ object AaVehicleEnergy : HostIntegration.VehicleSensors {
             intent.getIntArrayExtra(AaProtocol.EXTRA_EV_PLUGS) ?: intArrayOf(),
             intent.getIntExtra(AaProtocol.EXTRA_EV_LOW_PERCENT, 20),
         ) else null
-        readingFrom(intent)?.let { reading = it }
+        roadFactorFrom(intent)
+        readingFrom(intent)?.let { reading = it; holdRoadTemperature(it) }
     }
 
     /** A [AaProtocol.COMMAND_BATTERY]: keep it and send it to a started sensor. */
@@ -62,9 +69,11 @@ object AaVehicleEnergy : HostIntegration.VehicleSensors {
         val next = readingFrom(intent) ?: return
         if (capability == null) return // no EV session: a late reading after the stop
         val before = reading
+        val changed = roadFactorFrom(intent)
         reading = next
+        holdRoadTemperature(next)
         // Unchanged readings only keep it fresh; the resend timer repeats the model.
-        if (before == null || before.copy(takenAtMillis = 0) != next.copy(takenAtMillis = 0)) sendAll()
+        if (changed || before == null || before.copy(takenAtMillis = 0) != next.copy(takenAtMillis = 0)) sendAll()
     }
 
     /** The session stopped. */
@@ -72,6 +81,8 @@ object AaVehicleEnergy : HostIntegration.VehicleSensors {
     fun clear() {
         capability = null
         reading = null
+        roadFactor = 1f
+        roadC = null
         senders.clear()
     }
 
@@ -111,13 +122,25 @@ object AaVehicleEnergy : HostIntegration.VehicleSensors {
     internal fun batch(type: Int, ev: Capability, now: EvReading): ByteArray = ProtoWriter().apply {
         if (type == SENSOR_ENERGY_MODEL) {
             bytes(SENSOR_ENERGY_MODEL, EnergyModel.encode(now.percent, ev.capacityWh, ev.model.profileFor(ev.capacityWh),
-                now.outsideC?.toFloat() ?: EnergyModel.DEFAULT_OUTSIDE_C))
+                now.outsideC?.toFloat() ?: EnergyModel.DEFAULT_OUTSIDE_C, roadC ?: EnergyModel.DEFAULT_OUTSIDE_C, roadFactor))
         } else message(SENSOR_FUEL) { // FuelData
             int32(1, now.percent.roundToInt().coerceIn(0, 100))
             int32(2, now.rangeKm.coerceAtLeast(0) * 1000) // metres
             bool(3, now.percent <= ev.lowPercent)
         }
     }.toByteArray()
+
+    /** Whether the factor changed. */
+    private fun roadFactorFrom(intent: Intent): Boolean {
+        val next = intent.getFloatExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, roadFactor)
+            .takeIf { it.toDouble() in RoadFactor.MIN..RoadFactor.MAX } ?: return false
+        return (next != roadFactor).also { roadFactor = next }
+    }
+
+    private fun holdRoadTemperature(now: EvReading) {
+        val c = now.outsideC?.toFloat() ?: return
+        if (roadC.let { it == null || kotlin.math.abs(c - it) >= ROAD_STEP_C }) roadC = c
+    }
 
     private fun readingFrom(intent: Intent): EvReading? {
         if (!intent.hasExtra(AaProtocol.EXTRA_BATTERY_PERCENT)) return null

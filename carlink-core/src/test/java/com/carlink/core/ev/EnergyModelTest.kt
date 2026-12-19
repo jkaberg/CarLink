@@ -85,7 +85,7 @@ class EnergyModelTest {
         // At the battery, 100 km/h, mild weather. Ranges are owner and test figures (kWh/100 km).
         val expected = mapOf(
             EvCarModel.DOLPHIN_60 to 14.5..18.0, EvCarModel.ATTO3_60 to 16.0..20.0, EvCarModel.SEAL_82 to 14.5..18.0,
-            EvCarModel.SEALION7_82 to 17.5..22.0, EvCarModel.TANG_86 to 19.0..23.5, EvCarModel.TANG_109 to 19.5..24.0, EvCarModel.HAN_85 to 15.0..19.0,
+            EvCarModel.SEALION7_82 to 17.5..22.0, EvCarModel.TANG_86 to 22.0..25.5, EvCarModel.TANG_109 to 22.0..26.0, EvCarModel.HAN_85 to 15.0..19.0,
         )
         for ((car, range) in expected) {
             val p = car.profile!!
@@ -95,6 +95,24 @@ class EnergyModelTest {
             val kwhPer100Km = batteryW / v * 100_000 / 3_600_000
             assertTrue("${car.name}: $kwhPer100Km kWh/100 km", kwhPer100Km in range)
         }
+    }
+
+    @Test fun coldMotorwayMatchesPublishedFigures() {
+        // EV-database "Highway - Cold Weather": 110 km/h, -10 °C, heater on (read 2026-12-19), Wh/km.
+        val published = mapOf(EvCarModel.ATTO3_60 to 257, EvCarModel.SEAL_U_87 to 285, EvCarModel.SEALION7_91 to 290, EvCarModel.TANG_86 to 332)
+        for ((car, expected) in published) {
+            val p = EnergyModel.roadLoad(car.profile!!, -10f)
+            val v = 110 / 3.6f
+            val wheelW = ((p.roadLoadA + p.roadLoadB * v + p.roadLoadC * v * v) * v).toInt()
+            val whPerKm = (wheelW + EnergyModel.drivetrainLossW(v, wheelW) + EnergyModel.auxDrainW(-10f)) / v / 3.6
+            assertEquals(car.name, 1.0, whPerKm / expected, 0.08)
+        }
+    }
+
+    @Test fun mildWeatherAndNoLearningKeepTheProfile() {
+        assertEquals(atto3, EnergyModel.roadLoad(atto3, 15f))
+        assertEquals(atto3, EnergyModel.roadLoad(atto3, 30f))
+        assertEquals(atto3.roadLoadC * 1.2f, EnergyModel.roadLoad(atto3, 20f, 1.2f).roadLoadC, 1e-4f)
     }
 
     @Test fun chargeTablesRunFromFullDown() {

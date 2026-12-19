@@ -26,6 +26,8 @@ internal class AaMotionFeed(
     private val handler: Handler = Handler(Looper.getMainLooper()),
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
+    /** Each speed read (time, m/s), for the learned consumption. Main thread. */
+    var onSpeed: (Long, Double) -> Unit = { _, _ -> }
     private var send: ((Intent.() -> Unit) -> Unit)? = null
     private var reader: VehicleSpeedSource? = null
     private var last: Motion? = null
@@ -64,6 +66,7 @@ internal class AaMotionFeed(
             val to = send ?: return
             reader?.drain()?.let(::latest)?.let { now ->
                 val at = clock()
+                onSpeed(at, now.metersPerSecond)
                 if (now != last || at - lastSentAt >= KEEP_MILLIS) {
                     to { put(now, at) }
                     last = now
