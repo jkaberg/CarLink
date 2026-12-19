@@ -516,8 +516,8 @@ uses a fixed `0x48a00010` and areas 1/2 the AC_TEMP_MAIN/DEPUTY fields; CAN cabi
 
 ### 5. Headlights and odometer (#3, 2026-12-18)
 
-Read on the Tang, parked in daylight, 2026-12-19 (getInt): the light sensor SENSOR_LIGHT 0x12D00014 on device
-SENSOR 1043 answers 5 (levels 1-5), which suits day and night better than the headlights. LIGHT
+Read on the Tang, parked in a garage with its door open, 2026-12-19 (getInt): the light sensor SENSOR_LIGHT 0x12D00014 on device
+SENSOR 1043 answers 5 (levels 1-5; 5 is probably bright), which suits day and night better than the headlights. LIGHT
 AUTO_SWITCH 321912880 answers 1. The small ids, SIDE_LIGHT, LOW_BEAM_LIGHT and the odometer answer -10011, so they
 are not available there. How the sensor's levels follow dusk is not known yet. `scripts/byd_signals.sh <ip:port>` polls the candidates and prints every change while
 the lights are switched. From the same BYDAutoFeatureIds: device LIGHT 1004, LIGHT_SMALL_LIGHT_STATE 1222,
