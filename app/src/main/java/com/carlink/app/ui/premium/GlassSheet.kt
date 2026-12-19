@@ -1,7 +1,6 @@
 package com.carlink.app.ui.premium
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -23,7 +22,6 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.heading
@@ -35,7 +33,7 @@ import com.carlink.app.ui.theme.UiProfile
 /**
  * The one sheet of CarLink (Settings choices, Home's Phones and Network): Concept E's panel rising
  * from the bottom edge with a slim handle, always in E's colours and type. It is opaque on purpose:
- * glass over moving content is not faked (RESEARCH_PREMIUM_UX §5.2).
+ * glass over moving content is not faked.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

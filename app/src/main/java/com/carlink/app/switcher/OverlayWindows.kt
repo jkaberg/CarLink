@@ -86,16 +86,6 @@ internal abstract class OverlayWindow(context: Context, protected val windowMana
         owner.destroy()
     }
 
-    /** Back on top of overlays added since (the screen dimmer); its content is composed again. */
-    fun restack() {
-        if (!isAttachedToWindow) return
-        runCatching {
-            windowManager.removeViewImmediate(this)
-            windowManager.addView(this, params)
-        }
-        if (isFocusableInTouchMode) requestFocus()
-    }
-
     protected fun overlayParams(width: Int, height: Int, flags: Int, title: String) = WindowManager.LayoutParams(
         width, height, overlayType,
         flags or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,

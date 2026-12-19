@@ -49,7 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.carlink.app.R
-import com.carlink.app.ui.components.engineName
 import com.carlink.app.ui.components.focusRing
 import com.carlink.app.ui.flow.FlowSegmented
 import com.carlink.app.ui.flow.FlowSwitch
@@ -59,7 +58,6 @@ import com.carlink.app.ui.flow.flowSizes
 import com.carlink.app.ui.flow.flowText
 import com.carlink.app.ui.theme.CarLinkTokens
 import com.carlink.app.ui.theme.UiProfile
-import com.carlink.core.core.Engine
 
 /*
  * Settings building blocks in Concept E (concepts/E/build.py `srow`): flat rows on the ground,
@@ -122,13 +120,6 @@ internal fun GroupHeader(text: String, color: Color = flowColors.dim, @DrawableR
     }
 }
 
-/** "CARPLAY" / "ANDROID AUTO" header with the engine's glyph. */
-@Composable
-internal fun EngineHeader(engine: Engine, color: Color? = null) {
-    GroupHeader(engineName(engine), color = color ?: flowColors.dim,
-        icon = if (engine == Engine.CARPLAY) R.drawable.carlink_ic_phone_iphone else R.drawable.carlink_ic_android)
-}
-
 /** A rounded glass tile with a glyph: the leading mark of a row (the switcher's lists). */
 @Composable
 internal fun RowGlyph(@DrawableRes icon: Int, tint: Color = MaterialTheme.colorScheme.onSurface) {
@@ -151,10 +142,6 @@ internal fun Tag(text: String, color: Color, @DrawableRes icon: Int? = null) {
         Text(text, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
     }
 }
-
-@Composable
-internal fun NextConnectionTag() =
-    Tag(stringResource(R.string.carlink_settings_applies_next), CarLinkTokens.colors.warning, R.drawable.carlink_ic_schedule)
 
 /** The one tag Settings rows carry in Concept E: the few engine values that change at once. */
 @Composable
@@ -352,8 +339,3 @@ internal fun RailTile(title: String, @DrawableRes icon: Int, selected: Boolean, 
     }
 }
 
-/** A round glass icon button (back, close). */
-@Composable
-internal fun RoundGlassButton(@DrawableRes icon: Int, contentDescription: String, onClick: () -> Unit) {
-    com.carlink.app.ui.premium.RoundGlassIconButton(icon, contentDescription, onClick)
-}

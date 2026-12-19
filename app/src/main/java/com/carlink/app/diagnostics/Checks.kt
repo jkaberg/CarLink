@@ -56,7 +56,7 @@ enum class CheckId {
     UNISOC_USB,
 }
 
-/** The single recovery action a failing check offers (DESIGN_SPEC §6.5). */
+/** The single recovery action a failing check offers. */
 sealed interface CheckFix {
     data object OpenBluetoothSettings : CheckFix
     data object OpenAppSettings : CheckFix

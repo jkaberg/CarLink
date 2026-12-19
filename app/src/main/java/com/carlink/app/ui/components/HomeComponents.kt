@@ -1,12 +1,5 @@
 package com.carlink.app.ui.components
 
-import android.os.SystemClock
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
-import kotlinx.coroutines.delay
 import java.util.Locale
 
 /*
@@ -30,24 +23,3 @@ fun formatElapsed(millis: Long): String {
     return ltr(text)
 }
 
-/**
- * Milliseconds since [since] (an elapsedRealtime timestamp), updated once a second while
- * [since] is set. Returns 0 when it is null.
- */
-@Composable
-fun rememberElapsedMillis(since: Long?): State<Long> {
-    val state = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(since) {
-        if (since == null) {
-            state.longValue = 0L
-            return@LaunchedEffect
-        }
-        while (true) {
-            val elapsed = SystemClock.elapsedRealtime() - since
-            state.longValue = elapsed
-            // Wake on the next whole second so the display never skips a digit.
-            delay(1000 - (elapsed % 1000) + 5)
-        }
-    }
-    return state
-}

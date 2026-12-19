@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Window-level colors only; Compose UI uses ui/theme/CarLinkTheme.kt (design/DESIGN_SPEC.md §5.1). -->
+<!-- Window-level colors only; Compose UI uses ui/theme/CarLinkTheme.kt. -->
 <resources>
     <color name="carlink_icon_background">#0D0D0E</color>
     <color name="carlink_window_background">#F2F4F7</color>
-    <color name="carlink_window_surface">#F2F4F7</color>
     <color name="carlink_accent">#2F5BD3</color>
 </resources>

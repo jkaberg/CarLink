@@ -79,7 +79,7 @@ The screenshot gallery renders every screen state without any device or emulator
 ./gradlew --no-daemon :app:recordScreenshots   # rewrites docs/screenshots
 ```
 
-See [screenshots/README.md](screenshots/README.md) for the configurations, the index and how to
+See [screenshots/README.md](screenshots/README.md) for the configurations and how to
 add a state.
 
 ## Testing on a device

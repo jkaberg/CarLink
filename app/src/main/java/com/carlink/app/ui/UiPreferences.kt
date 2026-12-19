@@ -40,7 +40,7 @@ class UiPreferences(context: Context) : UpdatePrefs {
         get() = prefs.getBoolean(KEY_FINISH_CARD, false)
         set(value) = prefs.edit().putBoolean(KEY_FINISH_CARD, value).apply()
 
-    /** Follow the car/system day-night mode by default (DESIGN_SPEC §5.1). */
+    /** Follow the car/system day-night mode by default. */
     var themeMode: ThemeMode
         get() = enumOr(prefs.getString(KEY_THEME, null), ThemeMode.FOLLOW_SYSTEM)
         set(value) = prefs.edit().putString(KEY_THEME, value.name).apply()

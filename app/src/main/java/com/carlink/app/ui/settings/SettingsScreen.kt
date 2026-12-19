@@ -92,7 +92,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * CarLink's Settings, entirely native: one set of Essentials for both engines, every engine
- * option under "Show advanced", and a hidden Lab (design/REBUILD_PLAN.md, RESEARCH_PREMIUM_UX §8).
+ * option under "Show advanced", and a hidden Lab.
  * The engines' own settings screens are never opened.
  */
 @Composable

@@ -10,7 +10,7 @@ The index of CarLink's documentation: what each page covers and who it is for. S
 | [README › Install](../README.md#install) | Download, install and verify the APK |
 | [USER_GUIDE.md](USER_GUIDE.md) | First-time setup, how a phone is detected and connected, updates, the screens and settings, car brand, slower head units, connection times, known limits |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Every "why it's waiting" and failure message on Home and what to do, plus how to report a problem with Diagnostics › Share log |
-| [screenshots/README.md](screenshots/README.md) | Every screen and state, on tablet, car-display and phone sizes, light and dark |
+| [screenshots/README.md](screenshots/README.md) | How to render every screen and state on every size |
 | [CHANGELOG.md](../CHANGELOG.md) | What changed in each release |
 
 ## For developers
@@ -38,15 +38,8 @@ Each note says at the top whether it is current or superseded.
 |---|---|---|
 | [REBUILD_V2.md](../design/REBUILD_V2.md) | current | The connection layer the app runs (`SessionManager`, adapters, wireless policy) |
 | [RESEARCH_PLUG_AND_PLAY.md](../design/RESEARCH_PLUG_AND_PLAY.md) | current | How shipping receivers make wireless CarPlay and Android Auto "just work" |
-| [HOME_V2_RATIONALE.md](../design/HOME_V2_RATIONALE.md) | current | The "Instrument" UI: Home, Settings, Diagnostics, About |
-| [RESEARCH_HOME_V2.md](../design/RESEARCH_HOME_V2.md) | current | Research behind the UI |
 | [RESEARCH_2026-10_R8_PLATFORM.md](../design/RESEARCH_2026-10_R8_PLATFORM.md) | current | R8 shrinking, platform changes, other receiver projects |
 | [RESEARCH_2026-11_BYD_CAR_DATA.md](../design/RESEARCH_2026-11_BYD_CAR_DATA.md) | current | BYD car models and what CarLink reads from the car over local ADB (#115) |
-| [RESEARCH_README.md](../design/RESEARCH_README.md) | current | Research behind this documentation and the README |
-| [logo/LOGO_RESEARCH.md](../design/logo/LOGO_RESEARCH.md) | current | Logo research, the four concepts and the chosen "Cast" mark |
-| [RESEARCH_PREMIUM_UX.md](../design/RESEARCH_PREMIUM_UX.md) | superseded (visual direction) | Earlier in-car UX research |
-| [DESIGN_SPEC.md](../design/DESIGN_SPEC.md) | partly superseded | The v1 UI spec for BYD DiLink units |
-| [REBUILD_PLAN.md](../design/REBUILD_PLAN.md) | superseded | The v1 connection layer plan |
 
 ## Archive
 

@@ -8,7 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * "Graphite and Ion" (design/RESEARCH_PREMIUM_UX.md §6.1): a near-black graphite canvas lit by
+ * "Graphite and Ion": a near-black graphite canvas lit by
  * one soft light source, glass cards, and a single cyan "Ion" accent reserved for things the
  * driver can tap. The day variant is a warm graphite, not a white Material sheet. All text
  * pairs are ≥4.5:1 on the surfaces they are used on.

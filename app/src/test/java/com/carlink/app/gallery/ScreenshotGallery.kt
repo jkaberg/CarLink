@@ -36,7 +36,7 @@ import java.time.Duration
  *
  * [display] is the Robolectric qualifier string for the panel. [splitWidthDp] (in the panel's
  * system dp) emulates split screen: CarLink's car profile scales from the panel's short side
- * (DESIGN_SPEC §5.0), so a ⅓ split on a 1920×1080 head unit is a 640px-wide window on a
+ *, so a ⅓ split on a 1920×1080 head unit is a 640px-wide window on a
  * 1080px-short panel, i.e. a 480×810dp canvas. Robolectric always sizes the activity window to
  * the panel, so the harness narrows Configuration and the layout itself and crops the image.
  */

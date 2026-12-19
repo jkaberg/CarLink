@@ -49,7 +49,7 @@ enum class LinkStage {
 
 /**
  * Why an attempt could not start or failed, so the UI can offer the matching fix
- * (DESIGN_SPEC §4.2). [ENGINE] means the engine reported a failure; see [LinkState.detail].
+ *. [ENGINE] means the engine reported a failure; see [LinkState.detail].
  */
 enum class LinkProblem {
     CARPLAY_AUTH_MISSING,

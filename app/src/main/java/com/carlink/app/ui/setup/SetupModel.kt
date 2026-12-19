@@ -181,9 +181,6 @@ object SetupPermissions {
     fun runtimePermissions(sdk: Int = Build.VERSION.SDK_INT): List<String> =
         (connectionPermissions(sdk) + DevicePreflight.laterPermissions(sdk)).distinct()
 
-    fun missingIn(permissions: List<SetupPermission>, group: SetupGroup): List<SetupPermission> =
-        permissions.filter { it.item.group == group && !it.granted }
-
     /**
      * What Home's "Finish setup" card counts: what was skipped or refused that never blocks a
      * connection (microphone, notifications, background, overlay). The cable link consent is Home's

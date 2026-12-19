@@ -1,10 +1,8 @@
 ## Screenshots
 
-| Ready | Connecting | Car brand |
+| Home | Switch phone | Settings |
 |---|---|---|
-| ![Home, ready to connect](https://raw.githubusercontent.com/jkaberg/CarLink/{{TAG}}/docs/screenshots/home/home_ready-iphone-usual_tablet_dark.webp) | ![Connecting by cable](https://raw.githubusercontent.com/jkaberg/CarLink/{{TAG}}/docs/screenshots/home/home_connecting-carplay-usb_tablet_dark.webp) | ![Car brand picker](https://raw.githubusercontent.com/jkaberg/CarLink/{{TAG}}/docs/screenshots/setup/setup_car_tablet_dark.webp) |
-
-More in the [screenshot gallery](https://github.com/jkaberg/CarLink/tree/{{TAG}}/docs/screenshots).
+| ![Home](https://raw.githubusercontent.com/jkaberg/CarLink/{{TAG}}/docs/screenshots/home/home_ready-phone_car-landscape_dark.webp) | ![Switch phone](https://raw.githubusercontent.com/jkaberg/CarLink/{{TAG}}/docs/screenshots/switcher/switcher_panel_car-landscape_dark.webp) | ![Settings](https://raw.githubusercontent.com/jkaberg/CarLink/{{TAG}}/docs/screenshots/settings/settings_root_car-landscape_dark.webp) |
 
 ## Download and install
 

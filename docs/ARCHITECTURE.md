@@ -49,8 +49,7 @@ Modules:
 
 Design and engineering references: [design/REBUILD_V2.md](../design/REBUILD_V2.md) (the current
 connection design), [dissection/DIPLAY.md](dissection/DIPLAY.md) and
-[dissection/DIAUTO.md](dissection/DIAUTO.md) (how each engine works and fails),
-[design/HOME_V2_RATIONALE.md](../design/HOME_V2_RATIONALE.md) (the current UI). CarLink ships in
+[dissection/DIAUTO.md](dissection/DIAUTO.md) (how each engine works and fails). CarLink ships in
 **English only**, including the engines' screens (`androidResources.localeFilters` in
 [`app/build.gradle.kts`](../app/build.gradle.kts)). It picks a size profile automatically (Settings › Display › Screen type):
 **Car display** (large touch targets and text, sized from the panel's pixels) or **Phone or

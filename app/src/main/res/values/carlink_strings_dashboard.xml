@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Home dashboard (design/RESEARCH_PREMIUM_UX.md §7.3). English only. -->
+<!-- Home dashboard. English only. -->
 <resources>
     <string name="carlink_home_settings">Settings</string>
 
@@ -73,7 +73,6 @@
     <string name="carlink_home_switch_body">%1$s will stop.</string>
     <string name="carlink_home_switch_action">Switch</string>
 
-    <string name="carlink_home_path_server">the head unit server</string>
 
     <string name="carlink_home_same_wifi_title">Password for %1$s</string>
     <string name="carlink_home_wifi_dialog_title">Add your Wi-Fi</string>

@@ -134,8 +134,6 @@ public API (with CarLink's version in the user agent).
 - **One identity.** Engine notifications, media sessions, the name the phone shows for the car
   and the projection screens' own chrome say CarLink.
 
-Screenshots of every screen and state: [screenshots/README.md](screenshots/README.md).
-
 ## Car brand
 
 First-time setup and **Settings › Car › Car brand** ask which car the screen is in: makes

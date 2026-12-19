@@ -47,3 +47,6 @@ release-signing.properties
 
 # Local release output (scripts/release.sh)
 /dist/
+
+# The rendered screenshot gallery; only the README's images are tracked.
+/docs/screenshots/**/*.webp

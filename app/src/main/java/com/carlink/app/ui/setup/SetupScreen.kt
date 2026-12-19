@@ -18,7 +18,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,7 +42,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -107,7 +104,6 @@ import com.carlink.app.ui.home.noticeText
 import com.carlink.app.ui.home.oneTapFix
 import com.carlink.app.ui.premium.Eyebrow
 import com.carlink.app.ui.premium.GlassButton
-import com.carlink.app.ui.premium.GlassCard
 import com.carlink.app.ui.premium.IonButton
 import com.carlink.app.ui.premium.TellTale
 import com.carlink.app.ui.settings.GlassGroup
@@ -405,21 +401,6 @@ private fun launchOr(launcher: androidx.activity.result.ActivityResultLauncher<I
 }
 
 // ---- Stateless content ------------------------------------------------------------------------
-
-/** The light of the current step: accent while setting up, green once a phone is found or connected, red on a failure. */
-@Composable
-private fun stepColor(ui: SetupUi): Color {
-    val c = flowColors
-    return when {
-        ui.step == SetupStep.DONE -> c.ok
-        ui.step != SetupStep.PAIR && ui.step != SetupStep.CONNECT -> c.accText
-        sessionOf(ui)?.stage == LinkStage.FAILED -> c.err
-        sessionOf(ui)?.stage == LinkStage.CONNECTED -> c.ok
-        ui.pairing is PairingSession.State.BluetoothOff && !ui.cable -> c.warn
-        ui.phone != null && ui.phone.kind != PhoneKind.UNKNOWN -> c.ok
-        else -> c.accText
-    }
-}
 
 /** The session started from this setup (its phone, or a cable), or null for anything else. */
 private fun sessionOf(ui: SetupUi): LinkState? {

@@ -150,9 +150,7 @@ stops or watches a session goes through it. Main thread. Also on `Connection`:
   chosen). A brand whose profile differs from the current one re-installs the CarPlay hooks, so it
   applies from the next connection without a restart; a brand with the same profile only relabels.
 - `vehicleProfile(context)`: what the engines see, the chosen brand's profile (only BYD is
-  `BYD_DILINK`), or `VehicleProfile.detect` when nothing was chosen. `setVehicleProfile` still
-  works but is deprecated: `BYD_DILINK` stores BYD, `GENERIC` keeps a chosen non-BYD brand and
-  otherwise stores Other.
+  `BYD_DILINK`), or `VehicleProfile.detect` when nothing was chosen.
 - `effectiveSettings(settings, wifi)`: the settings with the car's own hotspot filled in where
   the firmware lets it be read.
 

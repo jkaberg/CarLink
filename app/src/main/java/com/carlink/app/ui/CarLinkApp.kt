@@ -34,7 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlink.core.core.LinkStage
 import com.carlink.core.settings.SettingsCategory
 
-/** CarLink's screens (DESIGN_SPEC §4.1). Home is the hub; everything is one level below it. */
+/** CarLink's screens. Home is the hub; everything is one level below it. */
 enum class Route {
     HOME, SETTINGS, DIAGNOSTICS, ABOUT,
     /** First-time setup from its welcome (first launch, Settings › General › Set up again). */

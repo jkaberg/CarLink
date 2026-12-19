@@ -621,25 +621,6 @@ internal fun methodIcon(method: ConnectionMethod): Int = when (method) {
     ConnectionMethod.HEADUNIT_SERVER -> R.drawable.carlink_ic_phone_android
 }
 
-internal fun dayNightIcon(mode: DayNight): Int = when (mode) {
-    DayNight.AUTOMATIC -> R.drawable.carlink_ic_brightness_auto
-    DayNight.DAY -> R.drawable.carlink_ic_light_mode
-    DayNight.NIGHT -> R.drawable.carlink_ic_dark_mode
-    DayNight.SCHEDULE -> R.drawable.carlink_ic_schedule
-}
-
-internal fun themeIcon(mode: ThemeMode): Int = when (mode) {
-    ThemeMode.FOLLOW_SYSTEM -> R.drawable.carlink_ic_brightness_auto
-    ThemeMode.DARK -> R.drawable.carlink_ic_dark_mode
-    ThemeMode.LIGHT -> R.drawable.carlink_ic_light_mode
-}
-
-internal fun layoutIcon(mode: UiProfileMode): Int = when (mode) {
-    UiProfileMode.AUTO -> R.drawable.carlink_ic_devices
-    UiProfileMode.CAR -> R.drawable.carlink_ic_directions_car
-    UiProfileMode.HANDHELD -> R.drawable.carlink_ic_tablet_android
-}
-
 /** CarLink's own Advanced rows of a page, shown whatever engine tab is open (they apply to both engines). */
 private fun LazyListScope.carLinkAdvanced(page: SettingsCategory, ui: SettingsUi, actions: SettingsActions, openSheet: (String) -> Unit) {
     val u = ui.unified

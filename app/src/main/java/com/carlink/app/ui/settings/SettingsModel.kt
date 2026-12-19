@@ -29,7 +29,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
- * Everything Settings renders (design/RESEARCH_PREMIUM_UX.md §8), so previews and the screenshot
+ * Everything Settings renders, so previews and the screenshot
  * gallery can draw it without a ViewModel or engines.
  */
 @Immutable
@@ -182,17 +182,6 @@ internal val SettingsCategory.icon: Int
         SettingsCategory.GENERAL -> R.drawable.carlink_ic_tune
     }
 
-@get:DrawableRes
-internal val SettingsCategory.selectedIcon: Int
-    get() = when (this) {
-        SettingsCategory.CONNECTION -> R.drawable.carlink_ic_link_filled
-        SettingsCategory.DISPLAY -> R.drawable.carlink_ic_display_settings_filled
-        SettingsCategory.SOUND -> R.drawable.carlink_ic_volume_up_filled
-        SettingsCategory.NAVIGATION -> R.drawable.carlink_ic_navigation_filled
-        SettingsCategory.CAR -> R.drawable.carlink_ic_directions_car_filled
-        SettingsCategory.GENERAL -> R.drawable.carlink_ic_tune_filled
-    }
-
 /** The bottom sheets Settings opens; saved by [key] so a rotation keeps the sheet open. */
 internal enum class EssentialSheet {
     CONNECTION_METHOD, CAR_HOTSPOT, SAME_WIFI, PICTURE, INTERFACE_SIZE, DAY_NIGHT, NIGHT_START, NIGHT_END,
@@ -321,14 +310,6 @@ internal fun renderingLabel(mode: com.carlink.app.ui.theme.RenderingMode): Strin
     },
 )
 
-/** The row's value: the choice, and for Automatic what it picked on this device. */
-@Composable
-internal fun renderingValue(display: com.carlink.app.ui.DisplayPrefs): String =
-    if (display.renderingMode == com.carlink.app.ui.theme.RenderingMode.AUTO) {
-        stringResource(R.string.carlink_settings_rendering_auto_value, stringResource(
-            if (display.autoLite) R.string.carlink_settings_rendering_lite else R.string.carlink_settings_rendering_full))
-    } else renderingLabel(display.renderingMode)
-
 @Composable
 internal fun layoutLabel(mode: UiProfileMode): String = stringResource(
     when (mode) {
@@ -352,8 +333,6 @@ internal fun carLinkScaleLabel(scale: Float): String = stringResource(
         else -> R.string.carlink_settings_size_default
     },
 )
-
-internal fun percentText(scale: Float): String = "${Math.round(scale * 100)}%"
 
 /** Minutes after midnight as 24-hour "HH:MM" (tabular digits, no locale surprises in the car). */
 internal fun clockText(minute: Int): String {

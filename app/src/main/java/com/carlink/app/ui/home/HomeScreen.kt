@@ -56,7 +56,7 @@ import com.carlink.core.settings.WirelessPath
 import com.carlink.core.settings.isValid
 import kotlinx.coroutines.launch
 
-/** The modes of Home's stage (design/RESEARCH_PREMIUM_UX.md §7.3). */
+/** The modes of Home's stage. */
 internal enum class HomeMode {
     PERMISSION, BLUETOOTH_OFF, READY_EMPTY, READY_PHONE,
     /** Idle on a stereo where wireless cannot start for this phone (external Bluetooth module): the cable is the way. */

@@ -30,7 +30,7 @@ sealed class Control {
     ) : Control()
 }
 
-/** One engine-specific setting, edited natively in CarLink (design/REBUILD_PLAN.md "Advanced"). */
+/** One engine-specific setting, edited natively in CarLink. */
 data class AdvancedSetting(
     val id: String,
     val engine: Engine,
@@ -60,7 +60,6 @@ class EngineAccess(val context: Context) {
     fun aaInt(key: String, default: Int): Int = if (androidAuto.containsKey(key)) androidAuto.getInt(key, default) else default
     fun aaBool(key: String, default: Boolean): Boolean =
         if (androidAuto.containsKey(key)) androidAuto.getBoolean(key, default) else default
-    fun aaString(key: String, default: String): String = androidAuto.getString(key) ?: default
 
     fun putAa(key: String, value: Any) {
         val bundle = Bundle()

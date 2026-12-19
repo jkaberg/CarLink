@@ -241,17 +241,6 @@ object Connection {
         if (CarBrandStore(app).set(brand)) CarPlayAdapter.install(app, brand.profile)
     }
 
-    /**
-     * Before car brands: [VehicleProfile.BYD_DILINK] stores [CarBrand.BYD]; [VehicleProfile.GENERIC]
-     * keeps a chosen non-BYD brand and otherwise stores [CarBrand.OTHER].
-     */
-    @Deprecated("Choose a car brand; its profile follows from it.", ReplaceWith("Connection.setCarBrand(context, brand)"))
-    fun setVehicleProfile(context: Context, profile: VehicleProfile) {
-        val current = carBrand(context)
-        val brand = if (current != null && current.profile == profile) current else CarBrand.fromProfile(profile)
-        setCarBrand(context, brand)
-    }
-
     private fun create(app: Context): SessionManager {
         val unified = UnifiedSettingsStore(app)
         val adapters = mapOf(

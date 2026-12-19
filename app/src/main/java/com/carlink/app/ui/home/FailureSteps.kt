@@ -115,10 +115,3 @@ internal fun ForgetRepairDialog(phones: List<PairedPhone>, initial: PairedPhone?
 internal fun failedPhone(ui: HomeUi): PairedPhone? =
     ui.home.phones.firstOrNull { it.name == ui.home.link.phoneName } ?: ui.home.defaultPhone
 
-/** A "Forget and re-pair" glass button that asks first. */
-@Composable
-internal fun RepairButton(phone: PairedPhone, onRepair: (PairedPhone) -> Unit) {
-    var asking by rememberSaveable { mutableStateOf(false) }
-    GlassButton(stringResource(R.string.carlink_repair_action), { asking = true }, icon = R.drawable.carlink_ic_bluetooth_searching)
-    if (asking) ForgetRepairDialog(listOf(phone), phone, { asking = false; onRepair(it) }, { asking = false })
-}

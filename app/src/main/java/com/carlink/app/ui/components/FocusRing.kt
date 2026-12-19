@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.carlink.app.ui.theme.CarLinkTokens
 
 /**
- * The D-pad/rotary focus ring (DESIGN_SPEC §7.2): a stroke ([color], `primary` by default) drawn
+ * The D-pad/rotary focus ring: a stroke ([color], `primary` by default) drawn
  * while the element after this modifier, or one of its children, has focus. With a [gap] the ring
  * sits that far outside the element (Home's Concept E ring); a parent must not clip it. Touch
  * never focuses clickables, so the ring stays hidden for touch.

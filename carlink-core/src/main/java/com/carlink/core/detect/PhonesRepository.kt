@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** A phone paired with the car, as Home lists it (DESIGN_SPEC §4.3). */
+/** A phone paired with the car, as Home lists it. */
 data class PairedPhone(
     val address: String,
     val name: String,

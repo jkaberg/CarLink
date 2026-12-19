@@ -254,8 +254,7 @@ verify.
 
 ## UI rules
 
-- Visual direction: the "Instrument" dashboard language (`design/HOME_V2_RATIONALE.md`,
-  `design/RESEARCH_HOME_V2.md`): full-bleed dark canvas, bold type, one hero status, translucent
+- Visual direction: the "Instrument" dashboard language: full-bleed dark canvas, bold type, one hero status, translucent
   cards faked without real-time blur (head-unit GPUs are weak).
 - English only. No hard-coded strings in code; prefix new strings `carlink_`.
 - Two size profiles from `UiProfile`: CAR (76dp targets, 24sp minimum text) and HANDHELD

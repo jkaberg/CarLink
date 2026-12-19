@@ -28,22 +28,19 @@ enum class WidthClass { COMPACT, MEDIUM, EXPANDED, LARGE }
 /** Height classes; a short window (split screen, ultrawide) stacks less. */
 enum class HeightClass { COMPACT, MEDIUM, EXPANDED }
 
-data class WindowLayout(val width: WidthClass, val height: HeightClass, val widthDp: Dp, val heightDp: Dp) {
-    val isTwoPane: Boolean get() = width >= WidthClass.EXPANDED && heightDp >= 400.dp
-    val isLandscape: Boolean get() = widthDp > heightDp
-}
+data class WindowLayout(val width: WidthClass, val height: HeightClass, val widthDp: Dp, val heightDp: Dp)
 
 val LocalWindowLayout = staticCompositionLocalOf {
     WindowLayout(WidthClass.COMPACT, HeightClass.MEDIUM, 400.dp, 800.dp)
 }
 
-/** True when the system animator scale is 0 (DESIGN_SPEC §5.7 "reduce motion"). */
+/** True when the system animator scale is 0. */
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
 /**
  * Root of every CarLink screen: colors (following the car or system day/night by default),
  * profile-specific typography and sizes, the window size class, and, for [UiProfile.CAR], the
- * density that maps the screen's short side to an 810dp canvas (DESIGN_SPEC §5.0).
+ * density that maps the screen's short side to an 810dp canvas.
  *
  * @param interfaceScale the driver's "Interface size" (0.9–1.3).
  * @param liteRendering solid fills and stepped animations for low-end GPUs ([LocalLiteRendering]).
@@ -98,7 +95,7 @@ fun CarLinkTheme(
             LocalReduceMotion provides reduceMotion,
             LocalLiteRendering provides liteRendering,
             LocalMinimumInteractiveComponentSize provides dimens.minTouch,
-            // Overscroll stretch reads as lag on head-unit panels (DESIGN_SPEC §8).
+            // Overscroll stretch reads as lag on head-unit panels.
             LocalOverscrollFactory provides if (profile == UiProfile.CAR) null else LocalOverscrollFactory.current,
         ) {
             MaterialTheme(
@@ -114,7 +111,7 @@ fun CarLinkTheme(
 private const val CAR_CANVAS_SHORT_SIDE_DP = 810f
 
 /**
- * Large-handheld scale (design/RESEARCH_HOME_V2.md §4): a tablet mounted in a dash is read from
+ * Large-handheld scale: a tablet mounted in a dash is read from
  * arm's length, like a head unit, so the HANDHELD profile grows by
  * `min(longSide / 1100dp, shortSide / 690dp)`, clamped to 1–1.35×. A Redmi Pad Pro in landscape
  * (≈1460×914dp) gets ≈1.32× and reads like the 1440×810dp car canvas; an 800×1280dp tablet gets
@@ -151,7 +148,7 @@ internal fun heightClass(height: Dp) = when {
     else -> HeightClass.EXPANDED
 }
 
-/** Day/night is a 300 ms cross-fade of the same layout (DESIGN_SPEC §5.1). */
+/** Day/night is a 300 ms cross-fade of the same layout. */
 @Composable
 private fun animatedScheme(target: ColorScheme, reduceMotion: Boolean): ColorScheme {
     val spec = tween<androidx.compose.ui.graphics.Color>(if (reduceMotion) 0 else CarMotion.THEME)

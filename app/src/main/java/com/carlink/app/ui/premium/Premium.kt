@@ -71,7 +71,7 @@ import java.util.Locale
 import kotlin.random.Random
 
 /**
- * Graphite and Ion materials (design/RESEARCH_PREMIUM_UX.md §5–6). Three materials only:
+ * Graphite and Ion materials. Three materials only:
  * Atmosphere (background), Glass (cards, chips) and solid Ion (the primary button). No runtime
  * blur and no shadows: head-unit GPUs are mid-range, so depth comes from light and tone.
  */
@@ -263,7 +263,7 @@ fun IconTile(@DrawableRes icon: Int, modifier: Modifier = Modifier, tint: Color?
 
 /**
  * Solid Ion pill: the one primary action of a state. A top-lit sheen and a hairline highlight
- * make it read as a lit control rather than a flat Material pill (RESEARCH_HOME_V2 §4).
+ * make it read as a lit control rather than a flat Material pill.
  */
 @Composable
 fun IonButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null) {

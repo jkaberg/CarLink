@@ -161,7 +161,7 @@ fun QrPanel(title: String, url: String, size: Dp, modifier: Modifier = Modifier)
 
 /**
  * Parked reading in a sheet: from the end edge at [com.carlink.app.ui.theme.CarLinkDimens.sideSheetWidth]
- * on wide windows (DESIGN_SPEC §5.5 level 3 + scrim), full screen on compact ones. [onBack]
+ * on wide windows, full screen on compact ones. [onBack]
  * handles Back (e.g. leave a sub-page); tapping the scrim or Close dismisses.
  */
 @Composable

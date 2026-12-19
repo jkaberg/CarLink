@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate CarLink's icon drawables from Material Symbols Rounded (Apache License 2.0).
 
-Only the glyphs CarLink uses are shipped, as vector drawables (DESIGN_SPEC §5.8): weight 400,
+Only the glyphs CarLink uses are shipped, as vector drawables: weight 400,
 optical size 48, outlined (fill 0) and, where listed, filled (fill 1) for selected/active states.
 
     python3 scripts/fetch_icons.py
@@ -33,10 +33,10 @@ ICONS = {
     "mic": False, "location_on": False, "notifications": False, "battery_charging_full": False,
     "layers": False, "terminal": False, "play_arrow": True, "eject": False, "stop_circle": False,
     "open_in_new": False, "keyboard": False, "open_with": False, "text_fields": False,
-    # Onboarding (DESIGN_SPEC §6.4)
+    # Onboarding
     "local_parking": False, "wifi_find": False, "tablet_android": False, "aspect_ratio": False,
     "android": False, "power_settings_new": False, "p2p": False, "bluetooth_searching": False,
-    # Home and Connecting (DESIGN_SPEC §6.1, §6.2)
+    # Home and Connecting
     "expand_more": False, "expand_less": False, "pause_circle": False,
     # Diagnostics and About
     "gavel": False, "groups": False, "description": False, "bug_report": False, "content_copy": False,
@@ -49,7 +49,7 @@ ICONS = {
     "skip_next": False, "skip_previous": False,
 }
 
-# Directional glyphs mirror in RTL layouts (DESIGN_SPEC §7.3); device and media glyphs do not.
+# Directional glyphs mirror in RTL layouts; device and media glyphs do not.
 AUTO_MIRRORED = {"arrow_back", "arrow_forward", "chevron_right", "open_in_new", "ios_share"}
 
 TEMPLATE = """<?xml version="1.0" encoding="utf-8"?>

@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Component sizes (DESIGN_SPEC §5.3, §5.6), one set per [UiProfile]. */
+/** Component sizes, one set per [UiProfile]. */
 @Immutable
 data class CarLinkDimens(
     val minTouch: Dp,
@@ -90,20 +90,17 @@ val Inter = FontFamily(
 /** Inter Display: tighter spacing drawn for large sizes (hero and display text only). */
 val InterDisplay = FontFamily(Font(R.font.carlink_inter_display_semibold, FontWeight.SemiBold))
 
-/** DESIGN_SPEC §5.7: explains state changes only; nothing longer than 350 ms, no overshoot. */
+/** Motion explains state changes only; nothing longer than 350 ms, no overshoot. */
 object CarMotion {
     val Standard = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
-    val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
-    const val PRESS = 90
     const val SHORT = 150
     const val MEDIUM = 250
-    const val LONG = 350
     const val THEME = 300
 }
 
 /**
- * RESEARCH_PREMIUM_UX §6.2: Inter; SemiBold with tight tracking only at display sizes (≥48sp
+ * Inter; SemiBold with tight tracking only at display sizes (≥48sp
  * on the car canvas), Regular/Medium for anything read while driving.
  */
 private fun style(size: TextUnit, line: TextUnit, medium: Boolean = false, tracking: TextUnit = 0.sp,
