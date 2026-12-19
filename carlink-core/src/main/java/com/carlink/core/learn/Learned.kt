@@ -12,21 +12,22 @@ import com.carlink.core.perf.Perf
  * these yet; the screens that own "Reset learned" use this API.
  */
 object Learned {
-    /** The preference files of every memory: picture and audio ladders, HEVC, wireless paths, Wi-Fi Direct crashes, connection history, the car's pack and consumption. */
+    /** The preference files of every memory: picture and audio ladders, HEVC, wireless paths, Wi-Fi Direct crashes, connection history. */
     internal val FILES = listOf(
         PrefsLearnedStore.FILE, "carlink_picture_memory", "carlink_path_memory", "carlink_wifi_direct_crash",
-        "carlink_connection_profiles", com.carlink.core.connection.aa.EvBatteryFeed.PREFS,
+        "carlink_connection_profiles",
     )
 
     /** Forgets every learned memory, revives every experiment its kill switch turned off, and logs it. */
     fun resetAll(context: Context) {
         val app = context.applicationContext
         FILES.forEach { app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().apply() }
+        com.carlink.core.connection.aa.EvBatteryFeed.forgetConsumption(app)
         Perf.experiments?.reviveAll()
         CarPlayHevcMemory.suspect = false
         Adaptive.forgetOpen()
         runCatching { Connection.get(app).forgetAllPhones() }
-        EventLog.add("CarLink", "Reset learned: picture and audio steps, HEVC and path memory, connection history, battery size, consumption and experiment kills cleared")
+        EventLog.add("CarLink", "Reset learned: picture and audio steps, HEVC and path memory, connection history, consumption and experiment kills cleared")
     }
 
     /** "Chosen because" lines for the Diagnostics export, one per remembered decision. */

@@ -33,7 +33,7 @@ class EvBatteryFeedTest {
     private val feed = EvBatteryFeed(app, { settings }, { profile }, read = { reads++; reading }, lowPercent = { 15 },
         handler = Handler(Looper.getMainLooper()))
 
-    @After fun tearDown() { feed.stop(); EvDebugReading.reading = null }
+    @After fun tearDown() { feed.stop(); driving.stop(); EvDebugReading.reading = null }
 
     private fun extras() = Intent().apply(feed.startExtras())
 
@@ -99,34 +99,60 @@ class EvBatteryFeedTest {
         assertTrue(intent.hasExtra(AaProtocol.EXTRA_BATTERY_PERCENT))
     }
 
-    @Test fun aDriveTeachesTheNextSessionAndResetForgetsIt() {
-        val ev = EvCarModel.ATTO3_60
-        fun factor() = extras().getFloatExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 0f)
-        assertEquals(1f, factor(), 0f)
-        val sent = mutableListOf<Intent>()
-        feed.start { extras -> sent += Intent().apply(extras) }
-        // 100 km/h on the flat, using 30 % more than the model says: 30 s a reading, 0.1 kWh steps.
+    private var wall = 1_000_000_000L
+    private var at = 1_000L
+
+    /** 100 km/h on the flat, the car using [factor] times the model's road load; 30 s a reading, 0.1 kWh steps. */
+    private fun drive(feed: EvBatteryFeed, readings: Int, factor: Float, outsideC: Int) {
         val v = 100 / 3.6
-        val p = com.carlink.core.ev.EnergyModel.roadLoad(ev.profile!!, 15f, 1.3f)
+        val p = com.carlink.core.ev.EnergyModel.roadLoad(EvCarModel.ATTO3_60.profile!!, outsideC.toFloat(), factor)
         val wheelW = ((p.roadLoadA + p.roadLoadB * v + p.roadLoadC * v * v) * v).toInt()
-        val watts = wheelW + com.carlink.core.ev.EnergyModel.drivetrainLossW(v.toFloat(), wheelW) + 450
-        var at = 1_000L
+        val watts = wheelW + com.carlink.core.ev.EnergyModel.drivetrainLossW(v.toFloat(), wheelW) + com.carlink.core.ev.EnergyModel.auxDrainW(outsideC.toFloat())
         var wh = 38_400.0
-        repeat(80) {
-            reading = EvReading(wh / 600, (wh / 100).toLong() * 100, 310, false, at)
+        repeat(readings) {
+            reading = EvReading(wh / 600, (wh / 100).toLong() * 100, 310, false, at, outsideC)
             shadowOf(Looper.getMainLooper()).idleFor(EvBatteryFeed.POLL_MILLIS, TimeUnit.MILLISECONDS)
-            repeat(60) { at += 500; feed.onSpeed(at, v) }
+            repeat(60) { at += 500; feed.onSpeed(at, v); if (it % 2 == 0) gpsTo?.invoke(at, v, 50.0) }
             wh -= watts * 30 / 3600
         }
-        feed.stop()
-        assertEquals(1f, sent.first().getFloatExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 0f), 0f)
-        assertEquals(1f, sent.last().getFloatExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 0f), 0f) // no height: never mid-drive
-        assertTrue("${factor()}", factor() in 1.04f..1.3f)
-        assertEquals(1, EvBatteryFeed.consumptionReasons(app).size)
+    }
+    private var gpsTo: ((Long, Double?, Double?) -> Unit)? = null
+    private val driving = EvBatteryFeed(app, { settings }, { profile }, read = { reading }, lowPercent = { 15 },
+        handler = Handler(Looper.getMainLooper()), wallClock = { wall }, gps = { to -> gpsTo = to; { gpsTo = null } })
+    private fun factor() = Intent().apply(driving.startExtras()).getFloatExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 0f)
+
+    @Test fun aLongTripIsCorrectedWhileDrivingAndRemembered() {
+        val sent = mutableListOf<Intent>()
+        assertEquals(1f, factor(), 0f)
+        driving.start { extras -> sent += Intent().apply(extras) }
+        drive(driving, 60, 1.25f, 15) // 50 km
+        val told = sent.map { it.getFloatExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 0f) }
+        assertEquals(1f, told.first(), 0f)
+        assertTrue("$told", told.last() in 1.14f..1.3f) // 1.18 by now; the last 3 % wait until they settle
+        assertTrue("told ${told.distinct()}", told.distinct().size <= 8)
+        driving.stop()
+        assertNull(gpsTo)
+        assertEquals(told.last(), factor(), 0.04f) // a coffee stop keeps the day
+        wall += 24 * 3_600_000L
+        val nextDay = factor()
+        assertTrue("$nextDay", nextDay in 1.04f..1.15f) // the long memory only
         settings = settings.copy(evModel = EvCarModel.TANG_86)
         assertEquals(1f, factor(), 0f) // another car starts from its own model
-        settings = settings.copy(evModel = ev)
+        settings = settings.copy(evModel = EvCarModel.ATTO3_60)
         com.carlink.core.learn.Learned.resetAll(app)
         assertEquals(1f, factor(), 0f)
+        assertTrue(EvBatteryFeed.learnedCapacityWh(app)!! > 0) // Automatic needs it to announce the car
+    }
+
+    @Test fun winterIsRememberedApartFromSummer() {
+        driving.startExtras()
+        driving.start { }
+        drive(driving, 60, 1.25f, -5)
+        driving.stop()
+        wall += 24 * 3_600_000L
+        assertTrue(factor() > 1.04f)
+        reading = reading!!.copy(outsideC = 18)
+        assertEquals(1f, factor(), 0f)
+        assertEquals(1, EvBatteryFeed.consumptionReasons(app).size)
     }
 }

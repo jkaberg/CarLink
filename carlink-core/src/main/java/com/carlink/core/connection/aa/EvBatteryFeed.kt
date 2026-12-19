@@ -11,6 +11,7 @@ import android.location.LocationManager
 import android.util.Log
 import com.carlink.core.diagnostics.EventLog
 import com.carlink.core.ev.ConsumptionLearner
+import com.carlink.core.ev.DriveFactor
 import com.carlink.core.ev.EvCapacity
 import com.carlink.core.ev.EvCarModel
 import com.carlink.core.ev.EvReading
@@ -35,6 +36,7 @@ internal class EvBatteryFeed(
     private val read: () -> EvReading? = defaultReader(context.applicationContext),
     private val lowPercent: () -> Int = { com.shilapi.xcertplay.hud.BydOutputSettings.lowChargePercent(context.applicationContext) },
     private val handler: Handler = Handler(Looper.getMainLooper()),
+    private val wallClock: () -> Long = System::currentTimeMillis,
     /** Starts GPS speed and height for [learner] and returns how to stop them. */
     private val gps: ((Long, Double?, Double?) -> Unit) -> () -> Unit = { to -> passiveGps(context.applicationContext, to) },
 ) {
@@ -42,10 +44,13 @@ internal class EvBatteryFeed(
     private var send: ((Intent.() -> Unit) -> Unit)? = null
     private var learner: ConsumptionLearner? = null
     private var stopGps: (() -> Unit)? = null
-    /** What this session tells Maps: the saved factor at its start, then only a clear change of the car. */
+    /** What Maps was last told ([worthSending]). */
     private var announcedFactor = 1f
-    /** Held for the session: the saved estimate moves a little with every reading, which would look like energy used. */
+    /** Both held for the session: the saved pack estimate moves a little with every reading, which would look like energy used. */
     private var packWh: Long? = null
+    private var learning: AaVehicleEnergy.Capability? = null
+    private var lastOutsideC: Int? = null
+    private var lastFactor = 1.0
 
     /** The switch is on and the car is a BYD: only then is the car's reader ever started. */
     private fun enabled(): Boolean =
@@ -66,7 +71,7 @@ internal class EvBatteryFeed(
     fun startExtras(): Intent.() -> Unit {
         val ev = capability()
         val now = if (enabled()) readAndLearn() else null
-        if (ev != null) announcedFactor = savedFactor(ev.model).value(RoadFactor.priorKm(ev.model))
+        if (ev != null) announcedFactor = factorNow(ev.model, now?.outsideC ?: lastOutsideC).toFloat()
         val factor = announcedFactor
         return {
             if (ev != null) {
@@ -87,6 +92,7 @@ internal class EvBatteryFeed(
         this.send = send
         capability()?.let { ev ->
             packWh = learnedCapacityWh()
+            learning = ev
             learner = ConsumptionLearner(ev.model.profileFor(ev.capacityWh)).also { l -> stopGps = gps(l::gps) }
         }
         handler.post(poll)
@@ -101,6 +107,7 @@ internal class EvBatteryFeed(
         stopGps?.let { runCatching(it) }
         stopGps = null
         learner = null
+        learning = null
     }
 
     private val poll = object : Runnable {
@@ -121,6 +128,7 @@ internal class EvBatteryFeed(
         val now = debugReading?.copy(takenAtMillis = SystemClock.elapsedRealtime()) ?: runCatching(read).getOrNull() ?: return null
         val learned = learnedCapacityWh()
         EvCapacity.learn(learned, now)?.takeIf { it != learned }?.let { prefs.edit().putLong(KEY_LEARNED_WH, it).apply() }
+        now.outsideC?.let { lastOutsideC = it }
         // Kept for the next start: the capacity is decided before this session's first reading.
         now.sohPercent?.takeIf { it != savedSoh() }?.let { prefs.edit().putInt(KEY_SOH, it).apply() }
         return now
@@ -131,7 +139,7 @@ internal class EvBatteryFeed(
      * are scaled to the announced pack when the car gives them.
      */
     private fun learnConsumption(now: EvReading) {
-        val ev = capability() ?: return
+        val ev = learning ?: return
         val pack = packWh
         val remaining = now.remainingWh
         val fine = if (remaining != null && pack != null) ev.capacityWh.toDouble() / pack else null
@@ -139,18 +147,42 @@ internal class EvBatteryFeed(
         val step = if (fine != null) KWH_STEP_WH * fine else ev.capacityWh / 100.0
         val stretch = learner?.battery(now.takenAtMillis, energy, step, now.charging, now.outsideC?.toFloat()) ?: return
         // Read back each time: "Reset learned" may have cleared it meanwhile.
-        val prior = RoadFactor.priorKm(ev.model)
-        val update = savedFactor(ev.model).add(stretch, prior)
-        prefs.edit().putString(KEY_ROAD + ev.model.name, update.factor.encode()).apply()
-        val factor = update.factor.value(prior)
-        if (update.shifted) announcedFactor = factor
+        val key = KEY_ROAD + ev.model.name + if (cold(now.outsideC)) COLD else ""
+        val long = RoadFactor.decode(prefs.getString(key, null)).add(stretch)
+        val drive = (savedDrive(ev.model) ?: DriveFactor(longFactor(ev.model, now.outsideC))).add(stretch)
+        prefs.edit().putString(key, long.encode()).putString(KEY_DRIVE, drive.encode())
+            .putString(KEY_DRIVE_MODEL, ev.model.name).putLong(KEY_DRIVE_AT, wallClock()).apply()
+        val factor = drive.value()
+        val send = worthSending(ev, now.outsideC, factor, steady = kotlin.math.abs(factor - lastFactor) < STEADY)
+        lastFactor = factor
+        if (send) announcedFactor = factor.toFloat()
         EventLog.add(TAG, String.format(Locale.ROOT,
-            "consumption: %.1f km at %.0f km/h, %.2f kWh, climb %s m, %.0f °C: road load %.2f of the model; learned %.2f after %d%s",
+            "consumption: %.1f km at %.0f km/h, %.2f kWh, climb %s m, %.0f °C: road load %.2f of the model; now %.2f, learned %.2f after %d%s",
             stretch.km, stretch.kmh, stretch.usedWh / 1000, stretch.climbM?.let { "%.0f".format(Locale.ROOT, it) } ?: "?", stretch.outsideC,
-            stretch.ratio, factor, update.factor.stretches, if (update.shifted) ", sent to Maps now" else ""))
+            stretch.ratio, factor, longFactor(ev.model, now.outsideC), long.stretches, if (send) ", sent to Maps" else ""))
     }
 
-    private fun savedFactor(model: EvCarModel) = roadFactor(prefs, model)
+    /**
+     * Maps plans again when the road load moved by [REPLAN_A] or [REPLAN_C] (its own limits), perhaps against the
+     * last one sent: small steps on the way to a large change could hide it. So a large change goes at once,
+     * and a smaller one when it has settled, for the next time Maps asks its servers.
+     */
+    private fun worthSending(ev: AaVehicleEnergy.Capability, outsideC: Int?, factor: Double, steady: Boolean): Boolean {
+        val road = com.carlink.core.ev.EnergyModel.roadLoad(ev.model.profileFor(ev.capacityWh), outsideC?.toFloat() ?: com.carlink.core.ev.EnergyModel.DEFAULT_OUTSIDE_C)
+        val by = kotlin.math.abs(factor - announcedFactor)
+        return by * road.roadLoadA >= REPLAN_A || by * road.roadLoadC >= REPLAN_C || (steady && by / announcedFactor >= SEND_CHANGE)
+    }
+
+    private fun cold(outsideC: Int?) = outsideC != null && outsideC < RoadFactor.COLD_BELOW_C
+
+    private fun longFactor(model: EvCarModel, outsideC: Int?): Double = longFactor(prefs, model, cold(outsideC))
+
+    /** Today's drive: a stop for coffee or a lost connection keeps it, another day does not. */
+    private fun savedDrive(model: EvCarModel): DriveFactor? =
+        if (prefs.getString(KEY_DRIVE_MODEL, null) == model.name && wallClock() - prefs.getLong(KEY_DRIVE_AT, 0L) in 0..DRIVE_KEPT_MILLIS)
+            DriveFactor.decode(prefs.getString(KEY_DRIVE, null)) else null
+
+    private fun factorNow(model: EvCarModel, outsideC: Int?) = savedDrive(model)?.value() ?: longFactor(model, outsideC)
 
     private fun learnedCapacityWh(): Long? = prefs.getLong(KEY_LEARNED_WH, 0L).takeIf { it > 0 }
 
@@ -167,8 +199,17 @@ internal class EvBatteryFeed(
     companion object {
         private const val TAG = "CarLink-EV"
         const val POLL_MILLIS = 10_000L
-        internal const val PREFS = "carlink_ev"
+        private const val PREFS = "carlink_ev"
         private const val KEY_ROAD = "road_factor_"
+        private const val COLD = "_cold"
+        private const val KEY_DRIVE = "drive_factor"
+        private const val KEY_DRIVE_MODEL = "drive_factor_model"
+        private const val KEY_DRIVE_AT = "drive_factor_at"
+        private const val DRIVE_KEPT_MILLIS = 6 * 3_600_000L
+        private const val SEND_CHANGE = 0.03
+        private const val STEADY = 0.015
+        private const val REPLAN_A = 50f
+        private const val REPLAN_C = 0.05f
         /** BYD's remaining energy moves in 0.1 kWh. */
         private const val KWH_STEP_WH = 100.0
         private const val KEY_LEARNED_WH = "learned_capacity_wh"
@@ -180,16 +221,27 @@ internal class EvBatteryFeed(
         fun learnedCapacityWh(context: Context): Long? =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LEARNED_WH, 0L).takeIf { it > 0 }
 
-        private fun roadFactor(prefs: android.content.SharedPreferences, model: EvCarModel) =
-            RoadFactor.decode(prefs.getString(KEY_ROAD + model.name, null))
+        /** The long memory; the cold one starts from the mild one until it has its own. */
+        private fun longFactor(prefs: android.content.SharedPreferences, model: EvCarModel, cold: Boolean): Double {
+            val prior = RoadFactor.priorKm(model)
+            val mild = RoadFactor.decode(prefs.getString(KEY_ROAD + model.name, null)).value(prior)
+            return if (cold) RoadFactor.decode(prefs.getString(KEY_ROAD + model.name + COLD, null)).value(prior, mild) else mild
+        }
+
+        /** "Reset learned": the consumption. The battery size stays: it corrects itself, and without it Automatic has no EV. */
+        fun forgetConsumption(context: Context) {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            prefs.edit().apply { prefs.all.keys.filter { it.startsWith(KEY_ROAD) || it.startsWith(KEY_DRIVE) }.forEach(::remove) }.apply()
+        }
 
         /** One line per car model with a learned consumption (Diagnostics export). */
         fun consumptionReasons(context: Context): List<String> {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             return EvCarModel.entries.mapNotNull { model ->
-                val f = roadFactor(prefs, model).takeIf { it.stretches > 0 } ?: return@mapNotNull null
-                String.format(Locale.ROOT, "Consumption for Google Maps, %s: road load %.2f of the model after %d stretches",
-                    model.label, f.value(RoadFactor.priorKm(model)), f.stretches)
+                val n = listOf("", COLD).map { RoadFactor.decode(prefs.getString(KEY_ROAD + model.name + it, null)).stretches }
+                if (n.sum() == 0) return@mapNotNull null
+                String.format(Locale.ROOT, "Consumption for Google Maps, %s: road load %.2f of the model (%d stretches), under %d °C %.2f (%d)",
+                    model.label, longFactor(prefs, model, false), n[0], RoadFactor.COLD_BELOW_C, longFactor(prefs, model, true), n[1])
             }
         }
 

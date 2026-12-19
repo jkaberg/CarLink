@@ -58,6 +58,7 @@ class BydCarDataTest {
         val shell: (String) -> String? = {
             when {
                 it == "getprop ro.car.protocol" -> "CAN"
+                "1148190776" in it -> reply(20) // the battery's temperature, logged with the SOH
                 "1014" in it -> { sohCalls++; reply(20) }
                 else -> reply(4)
             }

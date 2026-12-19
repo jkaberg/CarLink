@@ -1,7 +1,6 @@
 package com.carlink.core.ev
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +17,7 @@ class ConsumptionLearnerTest {
         var t = 1_000L
         var wh = 80_000.0
         var height = 100.0
+        private var read = 0L to 0.0
         val stretches = mutableListOf<Stretch>()
 
         fun drive(km: Double, kmh: Double, climbPerKm: Double = 0.0, wave: Double = 5.0, charging: Boolean = false) {
@@ -27,29 +27,30 @@ class ConsumptionLearnerTest {
             while (m < km * 1000) {
                 val v = (kmh + wave * sin(t / 40_000.0)) / 3.6
                 val next = (kmh + wave * sin((t + 500) / 40_000.0)) / 3.6
-                val lift = profile.massKg * 9.81 * climbPerKm / 1000 * v * 0.5 / 3600
-                val kinetic = profile.massKg * (next * next - v * v) / 2 / 3600
-                val wheelW = (road.roadLoadA + road.roadLoadB * v + road.roadLoadC * v * v) * v
-                wh -= (wheelW + EnergyModel.drivetrainLossW(v.toFloat(), wheelW.toInt()) + EnergyModel.auxDrainW(outsideC)) * 0.5 / 3600 +
-                    (if (lift > 0) lift / 0.92 else lift * 0.85) + kinetic
+                val lift = profile.massKg * 9.81 * climbPerKm / 1000 * v
+                val kinetic = profile.massKg * (next * next - v * v) / 2 / 0.5
+                val wheelW = (road.roadLoadA + road.roadLoadB * v + road.roadLoadC * v * v) * v + lift + kinetic
+                // Driven: the model's losses. Braking: part of it comes back.
+                val battery = if (wheelW > 0) wheelW + EnergyModel.drivetrainLossW(v.toFloat(), wheelW.toInt())
+                    else wheelW * 0.8 + EnergyModel.drivetrainLossW(v.toFloat(), 0)
+                wh -= (battery + EnergyModel.auxDrainW(outsideC)) * 0.5 / 3600
                 m += v * 0.5
                 height += climbPerKm / 1000 * v * 0.5
                 t += 500
                 learner.speed(t, next * wheelReads)
                 if (gps && tick % 2 == 0) learner.gps(t, next, height + 12 * sin(tick.toDouble())) // a fix is metres off
-                if (tick++ % 60 == 0) learner.battery(t, floor(wh / stepWh) * stepWh, stepWh, charging, outsideC)?.let { stretches += it }
+                if (tick % 60 == 0) read = t to wh
+                // The feed polls every 10 s: the reading is up to that old.
+                if (tick++ % 60 == 18) learner.battery(read.first, floor(read.second / stepWh) * stepWh, stepWh, charging, outsideC)?.let { stretches += it }
             }
         }
         fun mean() = stretches.sumOf { it.ratio * it.km } / stretches.sumOf { it.km }
     }
 
-    private fun learn(from: RoadFactor, stretches: List<Stretch>, prior: Double = RoadFactor.PRIOR_KM) =
-        stretches.fold(from) { f, s -> f.add(s, prior).factor }
-
     @Test fun measuresTheCarsOwnRoadLoad() {
         for (factor in listOf(0.85, 1.0, 1.2)) {
             val car = Car(tang, factor).apply { drive(100.0, 105.0) }
-            assertTrue("${car.stretches.size}", car.stretches.size >= 8)
+            assertTrue("${car.stretches.size}", car.stretches.size >= 15)
             assertEquals(factor, car.mean(), 0.03)
         }
     }
@@ -62,9 +63,10 @@ class ConsumptionLearnerTest {
     @Test fun hillsAreTakenOut() {
         val up = Car(tang, 1.0).apply { drive(60.0, 80.0, climbPerKm = 12.0) }
         assertEquals(1.0, up.mean(), 0.05)
-        assertTrue(up.stretches.all { it.climbM!! > 90 })
+        assertTrue(up.stretches.all { it.climbM!! > 45 })
         val down = Car(tang, 1.0).apply { drive(60.0, 80.0, climbPerKm = -8.0) }
-        assertEquals(1.0, down.mean(), 0.05)
+        assertEquals(1.0, down.mean(), 0.04)
+        assertEquals(1.0, Car(tang, 1.0).apply { drive(60.0, 100.0, climbPerKm = -14.0) }.mean(), 0.05)
     }
 
     @Test fun aMountainPassTeachesNothing() {
@@ -87,6 +89,14 @@ class ConsumptionLearnerTest {
         assertEquals(1.1, car.mean(), 0.08)
     }
 
+    @Test fun aSpeedReaderThatStopsTeachesNothing() {
+        val learner = ConsumptionLearner(tang)
+        for (t in 0L..180_000L step 500) learner.speed(t, 30.0)
+        learner.battery(0, 50_000.0, 100.0, false, null)
+        learner.battery(150_000, 49_000.0, 100.0, false, null)
+        assertNull(learner.battery(250_000, 45_000.0, 100.0, false, null)) // no speed for 70 s
+    }
+
     @Test fun aLostSpeedReadingStartsOver() {
         val learner = ConsumptionLearner(tang)
         learner.speed(0, 28.0); learner.battery(0, 50_000.0, 100.0, false, null)
@@ -94,42 +104,45 @@ class ConsumptionLearnerTest {
         assertNull(learner.battery(500_100, 46_000.0, 100.0, false, null))
     }
 
-    private fun stretch(ratio: Double, climb: Double? = 0.0) = Stretch(ratio, 10.0, 100.0, 2_400.0, climb, 15f)
+    private fun stretch(ratio: Double, climb: Double? = 0.0) = Stretch(ratio, 5.0, 100.0, 1_200.0, climb, 15f)
+    private fun long(from: RoadFactor, km: Int, ratio: Double) = (1..km / 5).fold(from) { f, _ -> f.add(stretch(ratio)) }
+    private fun drive(from: DriveFactor, km: Int, ratio: Double, climb: Double? = 0.0) =
+        (1..km / 5).fold(from) { f, _ -> f.add(stretch(ratio, climb)) }
 
-    @Test fun settlesOnTheCarAndOneOddDriveMovesItLittle() {
-        val settled = learn(RoadFactor(), List(40) { stretch(1.10) })
-        assertEquals(1.10f, settled.value(RoadFactor.PRIOR_KM), 0.025f)
-        val odd = learn(settled, listOf(stretch(1.35)))
-        assertEquals(settled.value(RoadFactor.PRIOR_KM), odd.value(RoadFactor.PRIOR_KM), 0.015f)
+    @Test fun theLongMemorySettlesAndOneOddDriveMovesItLittle() {
+        val settled = long(RoadFactor(), 400, 1.10)
+        assertEquals(1.10, settled.value(RoadFactor.PRIOR_KM), 0.025)
+        assertEquals(settled.value(RoadFactor.PRIOR_KM), long(settled, 10, 1.35).value(RoadFactor.PRIOR_KM), 0.015)
     }
 
-    @Test fun followsWinterTyresWithinAFewHundredKm() {
-        val summer = learn(RoadFactor(), List(60) { stretch(1.0) })
-        val winter = learn(summer, List(40) { stretch(1.08) })
-        assertTrue(winter.value(RoadFactor.PRIOR_KM) > 1.035f)
+    @Test fun aSuddenLongTripAfterTownIsRightWithinTheTrip() {
+        assertEquals(1.10, drive(DriveFactor(), 20, 1.10).value(), 0.055)
+        assertEquals(1.10, drive(DriveFactor(), 100, 1.10).value(), 0.03)
     }
 
-    @Test fun aTrailerIsFollowedAfterThreeStretchesAndSoIsItsRemoval() {
-        var f = learn(RoadFactor(), List(30) { stretch(1.0) })
-        val on = List(3) { f.add(stretch(1.45), RoadFactor.PRIOR_KM).also { u -> f = u.factor } }
-        assertEquals(listOf(false, false, true), on.map { it.shifted })
-        assertTrue(f.value(RoadFactor.PRIOR_KM) > 1.3f)
-        val off = List(3) { f.add(stretch(1.0), RoadFactor.PRIOR_KM).also { u -> f = u.factor } }
-        assertTrue(off.last().shifted)
-        assertTrue(f.value(RoadFactor.PRIOR_KM) < 1.05f)
+    @Test fun aTrailerIsFollowedWithin30KmAndSoIsItsRemovalOnTheSameDay() {
+        val on = drive(drive(DriveFactor(), 150, 1.0), 25, 1.45)
+        assertTrue("${on.value()}", on.value() > 1.35)
+        assertTrue(drive(drive(on, 200, 1.45), 25, 1.0).value() < 1.05)
+    }
+
+    @Test fun aTailwindIsNotAThriftierCar() {
+        val out = drive(DriveFactor(), 50, 0.69)
+        assertTrue("${out.value()}", out.value() > 0.83)
+        // And the way home, against the same wind, is not planned with the way out's figure for long.
+        assertTrue("${drive(out, 25, 1.41).value()}", drive(out, 25, 1.41).value() > 1.3)
     }
 
     @Test fun withoutTheHeightNothingCountsAsAChange() {
-        var f = RoadFactor()
-        repeat(6) { f.add(stretch(1.5, climb = null), RoadFactor.PRIOR_KM).also { u -> f = u.factor; assertFalse(u.shifted) } }
-        assertTrue(f.value(RoadFactor.PRIOR_KM) < 1.2f)
+        assertTrue(drive(DriveFactor(), 30, 1.5, climb = null).value() < 1.2)
     }
 
     @Test fun staysWithinLimitsAndSurvivesStorage() {
-        val f = learn(RoadFactor(), List(200) { stretch(2.2) })
-        assertEquals(RoadFactor.MAX.toFloat(), f.value(RoadFactor.PRIOR_KM), 0f)
-        val g = RoadFactor(12.5, 11.0, 3, listOf(1.1, 1.2))
-        assertEquals(g, RoadFactor.decode(g.encode()))
+        assertEquals(RoadFactor.MAX, long(RoadFactor(), 1000, 2.2).value(RoadFactor.PRIOR_KM), 0.0)
+        assertEquals(RoadFactor.MAX, drive(DriveFactor(), 300, 2.2).value(), 0.0)
+        val g = RoadFactor(12.5, 11.0, 3); assertEquals(g, RoadFactor.decode(g.encode()))
+        val d = DriveFactor(1.1, 5.5, 5.0, listOf(1.1 to 5.0)); assertEquals(d, DriveFactor.decode(d.encode()))
         for (bad in listOf(null, "", "x;1;2", "1;2", "NaN;1;1", "-1;5;2")) assertEquals(RoadFactor(), RoadFactor.decode(bad))
+        for (bad in listOf(null, "", "x;1;1", "1", "1;2;3;4", "1;-1;5")) assertNull(DriveFactor.decode(bad))
     }
 }

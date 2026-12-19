@@ -122,33 +122,48 @@ the Diagnostics export say what was learned.
 - Cold: 12 to 16 % under at -10 °C on those three. Only the heater was modelled. `EnergyModel.roadLoad` now
   adds stiffer tyres (1.5 % per °C under 15) and denser air. The tyre share is fitted to those figures.
 
-**How it works** (`ConsumptionLearner`, `RoadFactor`, `EvBatteryFeed`)
-1. A stretch is 10 km or more at 60 km/h or more on average, with at least 10 steps of the battery reading
-   used (0.1 kWh, or 1 % on cars that report only that).
+- Winter: ISO 28580 corrects car tyres by about 0.8 % per °C; a coast-down study found 0.5 % for the whole car above
+  6 °C. Our 1.5 % stands for the cold drivetrain and battery too. Open-HMG's Ioniq owner used 435 Wh/mi at -7 °C and 625
+  at -24, far more than the heater explains. Not modelled: a warm-up on short trips, and slower charging of a cold pack
+  (EV-database: no preconditioning on the Tang, Atto 3 and Seal U). No measured charging curve in the cold was found,
+  so Maps' winter charging stops may be too short. The battery's temperature is logged to learn more.
+
+**How it works** (`ConsumptionLearner`, `RoadFactor`, `DriveFactor`, `EvBatteryFeed`)
+1. A stretch is 5 km or more at 60 km/h or more on average, with at least 10 steps of the battery reading
+   used (0.1 kWh, or 1 % on cars that report only that: about 33 km on an Atto 3).
 2. ratio = (energy used - drivetrain spin - climate table - climb - speed gained) ÷ the model's road load
    at the speeds driven and the outside temperature.
-3. The factor is a distance-weighted mean that fades (half after 300 km). The model counts as 60 km of
-   driving, 20 km on Automatic. Limits 0.75 to 1.5, saved per car model.
-4. Maps gets it at the next session. Three stretches in a row more than 15 % off the same way mean the
-   car changed (a trailer on or off): then it moves at once, during the drive.
+3. The long memory fades with distance (half after 300 km), one for mild weather and one under 5 °C. The model
+   counts as 60 km of it, 20 km on Automatic. Saved per car model.
+4. The drive has its own factor, where the long memory counts as 20 km (40 km when today is thriftier). So a long
+   trip after weeks in town is corrected during the trip. It is kept for 6 hours, over stops and reconnects.
+5. Three stretches and 24 km in a row more than 15 % above mean the car changed (a trailer): only they count then.
+   The same below ends that. Limits 0.75 to 1.5.
+6. Maps gets it at each start, at once when it moves past Maps' own limits for a new plan, and smaller changes
+   (3 %) when they have settled.
 
-**Objections, and what was done**
-- *Hills:* 100 m over 10 km is 0.7 kWh in a Tang, over a quarter of the stretch. GPS height takes it out; without
-  a height a stretch counts 0.3 and never as a change; over 250 m it is dropped.
-- *The speed reads high:* GPS speed corrects the distance.
+**Objections, and what was done** (an independent review on 2026-12-19 found the first four)
+- *A tailwind looks like a thriftier car,* and the way home is against it: lower figures are taken over slowly.
+- *A gentle descent has no regeneration:* it only lowers the wheel power, so the climb counts with one share both
+  ways. Stretches steeper than 20 m per km, or mostly braking, are dropped.
+- *The battery reading is up to 10 s old,* 300 m on a motorway: the stretch is cut where the car was then.
 - *The pack estimate moves with each reading,* which looks like energy used: it is held for the session.
+- *Hills:* 100 m over 10 km is 0.7 kWh in a Tang, over a quarter of the stretch. GPS height takes it out; without
+  a height a stretch counts 0.3 and never as a change.
+- *The speed reads high:* GPS speed corrects the distance.
 - *Cold learned twice:* the factor is measured against the model at that temperature.
 - *Planning again for every degree:* the road load's temperature moves in 5 °C steps.
 - *Town driving teaches nothing,* on purpose: braking and the heater hide the road load there.
-- *Headwind* looks like consumption. It averages out, but 30 km of strong wind can count as a change; that
-  is also right for the rest of that drive, and it goes back the same way.
 - *Not used:* the car's slope sensor, its power reading and lifetime counters (BYDMate, Overdrive). Their addresses
-  are not confirmed on a DiLink 3 CAN car, and the battery reading is fine enough.
+  are not confirmed on a DiLink 3 CAN car, and the battery reading is fine enough. The speed, gear, battery %, range,
+  charging, health and outside temperature addresses match Overdrive's and BYDMate's where they list them.
 - *Automatic cannot recognise a Tang:* the head unit only says "BYD AUTO", and 80 to 87 kWh packs are in several
   models. Its smaller prior lets it learn faster instead.
 
 **Not proven yet:** everything here is tested on simulated drives. A real drive has to show that the
-stretches' ratios agree with each other, and that Maps' arrival % gets closer.
+stretches' ratios agree with each other, that Maps' arrival % gets closer, and that small corrections reach
+Maps at all during a drive. With CarLink in the background, Android 10 may stop GPS; learning then goes on
+without the height.
 
 ## Data flow
 

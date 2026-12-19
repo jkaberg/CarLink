@@ -38,7 +38,7 @@ object BydCarData {
         if (soh == null && tries < SOH_TRIES) {
             tries++
             soh = sohPercent(shell, ids)
-            Log.i(TAG, "state of health ${soh ?: "unread"} %, rated capacity ${ratedAh(shell, ids) ?: "unread"}, outside ${outside ?: "unread"} °C (${ids.first()} first)")
+            Log.i(TAG, "state of health ${soh ?: "unread"} %, rated capacity ${ratedAh(shell, ids) ?: "unread"}, outside ${outside ?: "unread"} °C, battery temperature ${batteryTempRaw(shell) ?: "unread"} raw (${ids.first()} first)")
         }
         latest = Values(outside, soh, at)
     }
@@ -101,6 +101,9 @@ object BydCarData {
     internal fun ratedAh(shell: (String) -> String?, ids: List<Ids>): Int? = ids.firstNotNullOfOrNull { set ->
         int(shell("service call autoservice 5 i32 1001 i32 ${set.capacity}"))?.takeIf { it in 1..60000 && it !in setOf(254, 255) }
     }
+
+    /** STATISTIC_AVERAGE_BATTERY_TEMP (Overdrive, BYDMate on CAN-FD): logged only, its scale on a CAN car is not confirmed. */
+    private fun batteryTempRaw(shell: (String) -> String?): Int? = int(shell("service call autoservice 5 i32 1014 i32 1148190776"))
 
     /** The signed int after a zero exception code in a `service call` reply. */
     internal fun int(reply: String?): Int? {

@@ -166,8 +166,8 @@ For charge planning:
   chosen model.
 - **Charging plugs** decides which chargers the maps suggest (CCS2 and Type 2 in Europe).
 - CarLink learns your car's real consumption while you drive at 60 km/h or more, and Google Maps' charge on
-  arrival follows it from the next connection. After a big change, such as a trailer, it follows within about
-  30 km. **Reset learned** clears it.
+  arrival follows it during the trip. After a big change, such as a trailer, it follows within about 30 km (longer
+  on cars that report only whole percent). It remembers winter and summer apart. **Reset learned** clears it.
 - The model's figures are estimates from published data. CarLink also reads the outside
   temperature (heating in winter uses more energy) and the battery's state of health (a worn
   battery holds less than the model's battery size) when the car reports them.

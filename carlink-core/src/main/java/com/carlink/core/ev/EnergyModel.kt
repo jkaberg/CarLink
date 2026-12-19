@@ -34,7 +34,8 @@ object EnergyModel {
     private const val BATTERY_LOSS_PER_W = 2.0e-7
 
     /**
-     * Cold: tyres roll harder and the air is denser. Per °C under [DEFAULT_OUTSIDE_C]; with the denser air
+     * Cold: tyres and drivetrain roll harder and the air is denser. Per °C under [DEFAULT_OUTSIDE_C]; tyres alone
+     * are about 0.8 % (ISO 28580), the rest stands for the drivetrain and the battery. With the denser air
      * it adds the 12 to 16 % that EV-database's motorway figures at -10 °C showed missing on three BYDs
      * (Atto 3, Seal U, Sealion 7; 2026-12-19).
      */
