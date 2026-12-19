@@ -45,7 +45,7 @@ refuses to publish a page that still contains a `{{placeholder}}`.
   keep everything a driver should read in the popup above it, and the install material below.
 - If your notes file already contains a `<!-- more -->` line, the script adds no footer: you
   then write the whole page yourself.
-- Keep the footer consistent with the README: the same CarPlay notice, the same "Android 7.1 or
+- Keep the footer consistent with the README: the same "Android 7.1 or
   newer", the same certificate fingerprint and the same Diagnostics path. When you change one,
   change the other. A published page can be edited on GitHub (or with `gh release edit`)
   without touching its assets.

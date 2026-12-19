@@ -90,15 +90,6 @@ cannot update the original. Certificate SHA-256:
 Problems? See [troubleshooting](docs/TROUBLESHOOTING.md), or
 [open an issue](https://github.com/jkaberg/CarLink/issues) with the log from **Diagnostics**.
 
-## CarPlay notice
-
-> [!WARNING]
-> CarLink is **not an Apple-certified product**. The release APK contains an experimental accessory
-> identity recovered from public Carlinkit firmware, and its private key can be extracted. CarPlay may
-> stop working after any iOS update. Source builds contain no identity
-> ([building](docs/BUILDING.md#carplay-authentication-files-not-in-git)). Android Auto does not
-> depend on it.
-
 ## Development
 
 [Building](docs/BUILDING.md) · [Architecture](docs/ARCHITECTURE.md) ·

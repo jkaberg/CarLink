@@ -146,7 +146,7 @@ Changing Resolution, Frame rate or Direct video output sets Picture to **Custom*
 processor, and the picture CarLink asked for.
 
 **CarPlay stopped working after an iOS update.** Possible, and not something CarLink can promise
-against: see the CarPlay notice in the [README](../README.md#carplay-notice). Android Auto is not
+against: see [SECURITY.md](../SECURITY.md#known-and-intended). Android Auto is not
 affected. Please report it with the iOS version.
 
 ## Other
