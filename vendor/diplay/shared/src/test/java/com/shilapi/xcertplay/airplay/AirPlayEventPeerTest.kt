@@ -62,7 +62,7 @@ class AirPlayEventPeerTest {
     }
 
     @Test
-    fun aStrangerCannotTakeTheEventSlot() = withSession { session ->
+    fun aStrangerCannotTakeTheEventSlot() = withSession(paired = true) { session -> // CarLink: paired, or the session resets the peer while it connects
         val port = openEvent(session)
         Socket(InetAddress.getByName("::1"), port).use { Thread.sleep(500) }
         try {
@@ -172,7 +172,7 @@ class AirPlayEventPeerTest {
     private fun Socket.write(bytes: ByteArray) = getOutputStream().run { write(bytes); flush() }
 
     @Test
-    fun theControlPeerIsAccepted() = withSession { session ->
+    fun theControlPeerIsAccepted() = withSession(paired = true) { session -> // CarLink: paired, or the session resets the peer while it connects
         val port = openEvent(session)
         Socket(InetAddress.getByName("127.0.0.1"), port).use { Thread.sleep(500) }
         assertTrue("control peer was not accepted: $logs", logs.any { it.contains("accepted from /127.0.0.1") })
