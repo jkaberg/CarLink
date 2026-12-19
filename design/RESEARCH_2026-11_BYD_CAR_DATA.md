@@ -525,6 +525,9 @@ LIGHT_LOW_BEAM_LIGHTS_STATE 1214, LIGHT_ILLUMINATION_LEVEL 1210 (small ids, the 
 LIGHT_SIDE_LIGHT 0x38A00008, LIGHT_LOW_BEAM_LIGHT 0x38A0000A. Odometer: STATISTIC_TOTAL_MILEAGE 0x4A502010 on
 1014 (`getTotalMileageValue`, int).
 
+Later the same day the sensor stayed at 5 for 3.5 minutes while the garage was dark for part of it, so it does not
+follow the light at hand. The car dims its own screen, CarLink included. Day and night from this sensor is dropped.
+
 ### 6. Background starts and the ignition (Tang, DiLink 3, 2026-12-19)
 
 Read from the car's `services.jar`, and matched with its log:
@@ -540,3 +543,14 @@ Read from the car's `services.jar`, and matched with its log:
   apps' accessibility services: do not use it on the car with the ignition off.
 - Not proven: that BYD sends `com.byd.action.ACC_ON`. Another app on the car listens for it; no sender was found
   in the framework.
+
+### 7. Calls and Bluetooth signal strength (Tang, 2026-12-19)
+
+- `BydPhonePolicy` connects calls (HFP client) 1.5 s after Bluetooth music (A2DP sink), and only if music is still
+  connected then. Dropping the music link earlier left calls on the phone; `CarMusicLinkGuard.waitForCalls` waits for
+  the calls link first. After the change HeadsetClient stays connected with no A2DP device. No real call made yet.
+- `BluetoothGatt.readRemoteRssi` works on a classic link: `BTM_ReadRSSI` takes the BR/EDR link when there is no BLE
+  one (Android 10 and 16). `connectGatt(..., TRANSPORT_BREDR)` from the adb shell to an S24, a classic-only bond:
+  20 of 20 answers in 3-15 ms, values -5 to -10 with nothing moving. On BR/EDR the number is the distance to the golden
+  receive range, not dBm: usable for near or leaving after averaging, not for distance. Not tried from an app, nor
+  with the iPhone.

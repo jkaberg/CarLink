@@ -628,3 +628,11 @@ measured with a phone streaming, so the searches are not shown to cause the lag.
 Change: `HomeWifiPause` now stops Android's searches (`enableWifiConnectivityManager(false)`) and Baidu's (app op
 `WIFI_SCAN`) for every Wi-Fi Direct session on a BYD, not only beside a 2.4 GHz network.
 Next: with a phone connected, the same ping from the car to the phone with searches on and off.
+
+**Searches with a phone streaming** (parked, Android Auto, 4 runs of 100 s, one search every 20 s or none): without
+searches the link delay p95 was 6 and 8 ms with 4 and 2 late pictures, the longest gap 0.1 s. With searches p95 was 246
+and 231 ms with 53 and 50 late pictures and freezes up to 1.6 s. One search takes about 7.5 s. So searches do cause lag.
+Sound was not measured, and a drive with the searches off is still to be recorded.
+
+**Picture size.** Balanced (720p) against Automatic (1080p), parked, a few 5 s windows each: car p50 28-32 ms against
+67-75 ms. Not a controlled comparison; a longer one is next.
