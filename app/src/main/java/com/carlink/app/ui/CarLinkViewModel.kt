@@ -750,7 +750,7 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * "Leave the car's Wi-Fi while connected" (HomeWifiPause) works through the car's own ADB, so
+     * "Keep the car's Wi-Fi quiet while connected" (HomeWifiPause) works through the car's own ADB, so
      * turning it on may show the car's approval dialog; without approval it goes off again.
      */
     fun setPauseHomeWifi(on: Boolean) {

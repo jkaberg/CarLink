@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import com.carlink.core.core.Engine
 import com.carlink.core.core.Transport
 import com.carlink.core.diagnostics.EventLog
 import com.carlink.core.settings.WirelessPath
@@ -17,7 +18,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Takes the car off its own 2.4 GHz Wi-Fi while a phone is connected over Wi-Fi Direct.
+ * Keeps the car's one radio on the phone's channel while a phone is connected over Wi-Fi Direct: no
+ * searches for other networks, and off its own 2.4 GHz Wi-Fi.
+ *
+ * Searching: a car that is on no Wi-Fi looks for one on every channel, 4-7 s each time. On the Tang
+ * 22 searches took 41 % of a 7 minute drive (2026-12-19): 19 asked for by Baidu's location service,
+ * every 20 s, the rest by Android. Both are stopped for the session. Without Android's, the car
+ * cannot join a 2.4 GHz network halfway either.
  *
  * One radio serves both. With the car's Wi-Fi on 2437 MHz and the phone's link on 5200 MHz it hops
  * between them: on a DiLink 3 Tang (2026-12-18) pings took 440-810 ms (p95), the picture fell to
@@ -43,11 +50,14 @@ class HomeWifiPause internal constructor(
     interface Store {
         /** The network to join again, [NO_NETWORK] when a pause began but its network is unknown, null when nothing is paused. */
         var paused: Int?
+        /** The scan permission of [HomeWifiPauseTool.SCANNERS] was taken away and must be given back. Android keeps it over a restart. */
+        var scannersBlocked: Boolean
     }
 
     enum class Step { PAUSE, KEEP, RESUME }
 
     private var wanted = false
+    private var pausedFor: Engine? = null
     private val resumeLater = Runnable { resume("session over") }
 
     /** After a start of CarLink: undoes a pause the last process left behind. */
@@ -57,7 +67,9 @@ class HomeWifiPause internal constructor(
         when (if (enabled()) stepFor(state) else Step.RESUME) {
             Step.PAUSE -> {
                 main.removeCallbacks(resumeLater)
-                if (!wanted) { wanted = true; worker.execute(::pause) }
+                // DiPlay switches Android's searches on again when its own session ends, so a change of engine pauses anew.
+                val engine = (state as SessionState.Active).request.engine
+                if (!wanted || engine != pausedFor) { wanted = true; pausedFor = engine; worker.execute(::pause) }
             }
             Step.KEEP -> main.removeCallbacks(resumeLater)
             Step.RESUME -> if (wanted) {
@@ -69,17 +81,22 @@ class HomeWifiPause internal constructor(
 
     private fun pause() {
         val mhz = stationMhz()
-        if (store.paused != null || !hops(mhz)) return
-        store.paused = NO_NETWORK
-        val answer = parse(shell("pause"))
+        val before = store.paused
+        val blockedBefore = store.scannersBlocked
+        if (before == null) store.paused = NO_NETWORK
+        store.scannersBlocked = true
+        val answer = parse(shell(if (hops(mhz)) "pause leave" else "pause stay"))
         when {
             answer is Answer.Ok -> {
-                store.paused = answer.network
-                log("PERF homewifi event=paused freq=$mhz")
+                // A second pause finds the car off its network already: keep the one to join again.
+                store.paused = if (answer.network >= 0 || before == null) answer.network else before
+                store.scannersBlocked = answer.scanners || blockedBefore
+                log("PERF homewifi event=paused freq=$mhz left=${answer.network >= 0} scanners=${if (answer.scanners) "blocked" else "unchanged"}")
             }
-            // Refused with nothing changed, or no shell at all: nothing to undo.
+            // Refused with nothing changed, or no shell at all: nothing new to undo.
             answer is Answer.Refused -> {
-                store.paused = null
+                store.paused = before
+                store.scannersBlocked = blockedBefore
                 log("PERF homewifi event=not-paused freq=$mhz reason=${answer.why}")
             }
             else -> {
@@ -91,14 +108,16 @@ class HomeWifiPause internal constructor(
 
     private fun resume(why: String) {
         wanted = false
+        pausedFor = null
         worker.execute { undo(why) }
     }
 
     private fun undo(why: String) {
         val network = store.paused ?: return
-        val answer = parse(shell("resume $network"))
+        val answer = parse(shell("resume $network ${if (store.scannersBlocked) "unblock" else "keep"}"))
         if (answer is Answer.Ok) { // else the retries below, then CarLink's next start
             store.paused = null
+            store.scannersBlocked = false
             retries = 0
         }
         log("PERF homewifi event=${if (answer is Answer.Ok) "resumed" else "resume-failed"} reason=${why.replace(' ', '-')}")
@@ -111,13 +130,16 @@ class HomeWifiPause internal constructor(
     }
 
     internal sealed interface Answer {
-        data class Ok(val network: Int) : Answer
+        /** [network]: the one the car left, [STAYED] when it left none. [scanners]: their permission was taken away just now. */
+        data class Ok(val network: Int, val scanners: Boolean) : Answer
         data class Refused(val why: String) : Answer
     }
 
     companion object {
         const val HEADER = "CARLINK_WIFI"
         const val NO_NETWORK = -1
+        /** Paused without leaving a network. */
+        const val STAYED = -2
         /** The one Android version the shell commands were proven on (DiLink 3, 2026-12-18); 11 replaced them. */
         const val API = 29
         /** Longer than the pause before a wireless recovery (10 s), so a dropped phone finds the radio free. */
@@ -126,6 +148,7 @@ class HomeWifiPause internal constructor(
         private const val MAX_RETRIES = 5
         private const val PREFS = "carlink_home_wifi"
         private const val KEY_NETWORK = "paused_network"
+        private const val KEY_SCANNERS = "scanners_blocked"
 
         fun supported(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk == API
 
@@ -142,8 +165,8 @@ class HomeWifiPause internal constructor(
         internal fun parse(output: String?): Answer? {
             if (output == null) return Answer.Refused("no-adb")
             val fields = output.trim().lineSequence().lastOrNull()?.trim()?.split('|') ?: return null
-            if (fields.size != 3 || fields[0] != HEADER) return null
-            return if (fields[1] == "OK") fields[2].toIntOrNull()?.let { Answer.Ok(it) } else Answer.Refused(fields[2])
+            if (fields.size < 3 || fields[0] != HEADER) return null
+            return if (fields[1] == "OK") fields[2].toIntOrNull()?.let { Answer.Ok(it, fields.getOrNull(3) == "blocked") } else Answer.Refused(fields[2])
         }
 
         /** Follows [manager]'s sessions from now on. [enabled] is read at every change. */
@@ -160,6 +183,9 @@ class HomeWifiPause internal constructor(
                         get() = if (prefs.contains(KEY_NETWORK)) prefs.getInt(KEY_NETWORK, NO_NETWORK) else null
                         // commit: it must be on disk before the network goes.
                         set(value) { prefs.edit().apply { if (value == null) remove(KEY_NETWORK) else putInt(KEY_NETWORK, value) }.commit() }
+                    override var scannersBlocked: Boolean
+                        get() = prefs.getBoolean(KEY_SCANNERS, false)
+                        set(value) { prefs.edit().putBoolean(KEY_SCANNERS, value).commit() }
                 },
                 worker = Executors.newSingleThreadExecutor { Thread(it, "carlink-home-wifi") },
                 main = Handler(Looper.getMainLooper()),

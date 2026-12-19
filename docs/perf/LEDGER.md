@@ -608,3 +608,23 @@ plugged into the car. It was removed at 21:13:48; the iPhone joined at 21:14:03 
 | whole car (of 800) | 252 |
 
 Connect to picture: 24.4 s the first time, then 4.4, 5.1, 7.3 and 7.2 s on the kept group.
+
+### Iteration 6 — 2026-12-19 — DiLink 3 Tang: who takes the radio during a drive
+Area: connect, projection
+Classes: BYD DiLink 3 Tang (SM6125, Android 10), wireless Android Auto over Wi-Fi Direct, build 7a1622ce4. Read over
+ADB after two drives the driver called laggy in sound and picture. `dumpsys wifi`, `wifip2p` and `wifiscanner`.
+
+**Band.** All 11 groups since the evening before came up on 5180 or 5200 MHz. Only the frequency at creation is
+recorded, so a move during a session is not excluded. The car's own Wi-Fi was on 5200 MHz or on none.
+
+**Searches.** In the drive of 11:41:54-11:48:47, on no Wi-Fi, 22 searches over all channels covered 167 of 412 s (41 %):
+19 by `com.baidu.map.location` every 20 s, 3 by Android. `com.overdrive.app` asks for network location every 5 s, the
+likely reason. Joined to Wi-Fi and parked, Baidu's stop and Android's come every 160 s or more.
+
+**What a search costs**, parked, ping to the car's station at 5/s for 9 min, no phone connected: in 3 searches p50 47,
+p95 148, max 161 ms and nothing lost; outside p50 43, p95 117, max 281 ms. So on an idle link next to nothing. Not
+measured with a phone streaming, so the searches are not shown to cause the lag.
+
+Change: `HomeWifiPause` now stops Android's searches (`enableWifiConnectivityManager(false)`) and Baidu's (app op
+`WIFI_SCAN`) for every Wi-Fi Direct session on a BYD, not only beside a 2.4 GHz network.
+Next: with a phone connected, the same ping from the car to the phone with searches on and off.

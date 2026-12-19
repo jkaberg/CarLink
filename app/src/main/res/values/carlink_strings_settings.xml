@@ -380,8 +380,8 @@
     <string name="carlink_settings_reconnecting">Reconnecting, so your phone gets the new car settings.</string>
     <string name="carlink_settings_bottom_bar">Show the car’s AC bar</string>
     <string name="carlink_settings_bottom_bar_detail">Keeps the car’s own bottom bar on screen, below CarPlay and Android Auto. Android Auto reconnects when you change it.</string>
-    <string name="carlink_settings_pause_home_wifi">Leave the car’s Wi-Fi while connected</string>
-    <string name="carlink_settings_pause_home_wifi_detail">When the car is on a 2.4 GHz Wi-Fi network, CarLink leaves it while a phone is connected wirelessly and joins it again afterwards. The car has one radio for both, so this stops stutter and dropped connections. Needs ADB on this screen.</string>
+    <string name="carlink_settings_pause_home_wifi">Keep the car’s Wi-Fi quiet while connected</string>
+    <string name="carlink_settings_pause_home_wifi_detail">While a phone is connected wirelessly, the car stops searching for Wi-Fi networks and leaves a 2.4 GHz one. It joins again afterwards. The car has one radio for both, so this stops stutter and dropped connections. Needs ADB on this screen.</string>
     <string name="carlink_settings_pause_home_wifi_no_adb">CarLink needs ADB over network on this screen, and your approval, to do this.</string>
     <string name="carlink_settings_voice_processing">Voice processing</string>
     <string name="carlink_settings_voice_processing_detail">Echo cancellation and noise filtering on your voice, for calls and the assistant (CarPlay and Android Auto). Try it if the other person hears an echo or road noise.</string>

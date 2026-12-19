@@ -19,20 +19,23 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** The car leaves its 2.4 GHz Wi-Fi for a Wi-Fi Direct phone, and always gets it back. */
+/** The car stops searching and leaves its 2.4 GHz Wi-Fi for a Wi-Fi Direct phone, and always gets both back. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], application = Application::class)
 class HomeWifiPauseTest {
     private val ran = mutableListOf<String>()
-    private var answer: (String) -> String? = { "CARLINK_WIFI|OK|7" }
+    private var answer: (String) -> String? = { "CARLINK_WIFI|OK|7|blocked" }
     private var enabled = true
     private var mhz = 2437
-    private val store = object : HomeWifiPause.Store { override var paused: Int? = null }
+    private val store = object : HomeWifiPause.Store {
+        override var paused: Int? = null
+        override var scannersBlocked = false
+    }
     private val pause = HomeWifiPause({ enabled }, { mhz }, { ran += it; answer(it) }, store, { it.run() },
         Handler(Looper.getMainLooper())) {}
 
-    private fun active(phase: SessionState.Phase, path: WirelessPath? = WirelessPath.WIFI_DIRECT, transport: Transport = Transport.WIRELESS) =
-        SessionState.Active(SessionRequest(Engine.ANDROID_AUTO, transport, "AA:BB:CC:DD:EE:FF", "Phone"), path, 1, phase)
+    private fun active(phase: SessionState.Phase, path: WirelessPath? = WirelessPath.WIFI_DIRECT, transport: Transport = Transport.WIRELESS, engine: Engine = Engine.ANDROID_AUTO) =
+        SessionState.Active(SessionRequest(engine, transport, "AA:BB:CC:DD:EE:FF", "Phone"), path, 1, phase)
 
     private fun connected() = pause.onState(active(SessionState.Phase.Connected))
     private fun pass(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
@@ -41,13 +44,13 @@ class HomeWifiPauseTest {
         pause.onState(active(SessionState.Phase.Starting))
         assertTrue("not before the phone is connected", ran.isEmpty())
         connected(); connected()
-        assertEquals(listOf("pause"), ran)
+        assertEquals(listOf("pause leave"), ran)
         assertEquals(7, store.paused)
         pause.onState(SessionState.Idle)
         pass(29)
-        assertEquals(listOf("pause"), ran)
+        assertEquals(listOf("pause leave"), ran)
         pass(2)
-        assertEquals(listOf("pause", "resume 7"), ran)
+        assertEquals(listOf("pause leave", "resume 7 unblock"), ran)
         assertNull(store.paused)
     }
 
@@ -56,12 +59,23 @@ class HomeWifiPauseTest {
         pause.onState(SessionState.Idle); pass(10)
         pause.onState(active(SessionState.Phase.Starting)); pass(60)
         connected()
-        assertEquals(listOf("pause"), ran)
+        assertEquals(listOf("pause leave"), ran)
     }
 
-    @Test fun leavesOtherNetworksAndPathsAlone() {
-        for (other in listOf(0, 5200, 5745)) { mhz = other; connected(); pause.onState(SessionState.Idle); pass(31) }
-        mhz = 2437
+    @Test fun onNoWifiOrA5GhzOneTheSearchesStopAndTheCarStays() {
+        answer = { if (it.startsWith("pause")) "CARLINK_WIFI|OK|-2|blocked" else "CARLINK_WIFI|OK|-2|unchanged" }
+        for (other in listOf(0, 5200, 5745)) {
+            mhz = other
+            connected()
+            assertEquals("pause stay", ran.last())
+            pause.onState(SessionState.Idle); pass(31)
+            assertEquals("resume -2 unblock", ran.last())
+            assertNull(store.paused)
+            assertFalse(store.scannersBlocked)
+        }
+    }
+
+    @Test fun otherPathsAndTheSwitchOffLeaveTheCarAlone() {
         pause.onState(active(SessionState.Phase.Connected, WirelessPath.SAME_WIFI))
         pause.onState(active(SessionState.Phase.Connected, path = null, transport = Transport.USB))
         enabled = false
@@ -69,10 +83,27 @@ class HomeWifiPauseTest {
         assertTrue(ran.isEmpty())
     }
 
+    @Test fun aPermissionSomeoneElseTookAwayIsNotGivenBack() {
+        answer = { "CARLINK_WIFI|OK|7|unchanged" }
+        connected()
+        pause.onState(SessionState.Idle); pass(31)
+        assertEquals(listOf("pause leave", "resume 7 keep"), ran)
+    }
+
+    @Test fun aChangeOfEnginePausesAgainAndKeepsTheNetworkToJoin() {
+        pause.onState(active(SessionState.Phase.Connected, engine = Engine.CARPLAY))
+        mhz = 0
+        answer = { "CARLINK_WIFI|OK|-2|unchanged" }
+        connected()
+        assertEquals(listOf("pause leave", "pause stay"), ran)
+        pause.onState(SessionState.Idle); pass(31)
+        assertEquals("resume 7 unblock", ran.last())
+    }
+
     @Test fun aPauseLeftByAKilledProcessIsUndone() {
         store.paused = 7
         pause.recover()
-        assertEquals(listOf("resume 7"), ran)
+        assertEquals(listOf("resume 7 keep"), ran)
         assertNull(store.paused)
     }
 
@@ -80,18 +111,18 @@ class HomeWifiPauseTest {
         answer = { null }
         connected()
         assertNull(store.paused)
-        assertEquals(listOf("pause"), ran)
+        assertEquals(listOf("pause leave"), ran)
     }
 
     @Test fun anUnclearPauseIsUndoneAndAFailedResumeIsTriedAgain() {
-        answer = { if (it == "pause") "" else null }
+        answer = { if (it == "pause leave") "" else null }
         connected()
-        assertEquals(listOf("pause", "resume -1"), ran)
+        assertEquals(listOf("pause leave", "resume -1 unblock"), ran)
         assertEquals(HomeWifiPause.NO_NETWORK, store.paused)
         pause.onState(SessionState.Idle)
-        answer = { "CARLINK_WIFI|OK|-1" }
+        answer = { "CARLINK_WIFI|OK|-1|unchanged" }
         pass(31)
-        assertEquals("resume -1", ran.last())
+        assertEquals("resume -1 unblock", ran.last())
         assertNull(store.paused)
     }
 

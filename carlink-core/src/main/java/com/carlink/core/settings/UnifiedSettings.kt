@@ -79,7 +79,7 @@ data class UnifiedSettings(
     val audioFocus: AudioFocusMode = AudioFocusMode.AUTOMATIC,
     /** Wi-Fi Direct's radio band for both engines ([WifiDirectBand]). */
     val wifiDirectBand: WifiDirectBand = WifiDirectBand.AUTOMATIC,
-    /** Leave the car's 2.4 GHz Wi-Fi while a phone is connected (HomeWifiPause): the driver's choice, null = on for a BYD only. */
+    /** Stop the car's Wi-Fi searches, and leave its 2.4 GHz Wi-Fi, while a phone is connected (HomeWifiPause): the driver's choice, null = on for a BYD only. */
     val pauseHomeWifi: Boolean? = null,
     /** Keep the car's own bottom bar (a BYD's climate bar) under CarPlay and Android Auto: the driver's choice, null = on for a BYD only. */
     val keepBottomBar: Boolean? = null,
