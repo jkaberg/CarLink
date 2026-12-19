@@ -18,7 +18,7 @@ repository-root dotfiles, which the subtree does not carry):
 
 ```sh
 git fetch https://github.com/shihabal3amri/DiPlay main
-git diff --binary <recorded> FETCH_HEAD -- . ':!.github' ':!.gitignore' ':!site' ':!asset' ':!samples' ':!automotive' ':!docs/screenshots' > p.patch
+git diff --binary <recorded> FETCH_HEAD -- . ':!.github' ':!.gitignore' ':!site' ':!asset' ':!automotive' ':!docs/screenshots' > p.patch
 git apply -3 --directory=vendor/diplay p.patch
 ```
 
@@ -182,7 +182,8 @@ After a pull, run `python3 scripts/resource_collisions.py` and the build and tes
 | `shared/.../hud/BydAmapAdapter.kt` (`BydDiLink3GuidanceText.distance`), test `BydAmapAdapterTest` (`// CarLink: upstream PR #1438`) | Port of open upstream DiPlay **PR #1438** (continues #1404): the DiLink 3 cluster shows one decimal only below 9 950 m, whole kilometres from there (no `10.0 km` next to `10 km`). | Cluster distance jumped from `10.0 km` to `10 km`. When upstream merges it, take upstream's version and drop this row. |
 | `network/P2pKeepGroup.kt` (new); `network/WifiP2pGroupManager.kt` (`close` hands the channel to `P2pKeepGroup.hold` instead of removing the group; `start` reads the soft channel, drops the old handle after a live read; `keepLog`); `network/P2pStartupRecovery.kt` (`plan`/`create` take `softFrequency`, first request when no station is joined); tests `P2pKeepGroupTest` | Experiment `p2p-keep-group`: the host sets `P2pKeepGroup.keepOnClose` per session; a close of a stable-identity group then leaves it up and keeps its channel, and the next session reads it (the existing `readLive` path). `P2pKeepGroup.release` removes it. `fixedFrequencyMhz` (5180) is asked first while no station is joined, a refusal walks the existing ladder. `P2pKeepGroup.log` gets one `PERF p2pkeep` line per created, reused and kept group. Both flags off: upstream's behaviour. | Each CarPlay retry built a new Wi-Fi Direct group (10-20 s, maybe on another band) while BYD's own receivers keep one 5 GHz hotspot for the drive. Not upstream. |
 
-Not built: `:mobile` (replaced by CarLink's `:app`, which reads its version). Removed as unused: `asset`, `automotive`, `samples`, `site`,
+Not built: `:mobile` (replaced by CarLink's `:app`, which reads its version). `samples/home` stays because
+`TraditionalChineseTranslationsTest` reads its strings. Removed as unused: `asset`, `automotive`, `site`,
 `docs/screenshots` and `.github` in DiPlay, `site` and `.github` in DiAuto; leave them out of every update.
 
 ## DiAuto (`vendor/diauto`)
