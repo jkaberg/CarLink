@@ -82,7 +82,7 @@
 
     <string name="carlink_settings_group_phones">Phones and permissions</string>
     <string name="carlink_settings_bluetooth">Pair a phone</string>
-    <string name="carlink_settings_bluetooth_detail">Opens Android’s Bluetooth settings</string>
+    <string name="carlink_settings_bluetooth_detail">Opens the car’s Bluetooth settings</string>
     <string name="carlink_settings_permissions">App permissions</string>
     <string name="carlink_settings_permissions_detail">Review what CarLink is allowed to use</string>
 

@@ -63,6 +63,7 @@ import com.carlink.app.ui.flow.flowColors
 import com.carlink.app.ui.flow.flowSizes
 import com.carlink.app.ui.flow.flowText
 import com.carlink.app.ui.flow.flowTitle
+import com.carlink.app.ui.home.PairButton
 import com.carlink.app.ui.home.PhoneRow
 import com.carlink.app.ui.home.SettingsCog
 import com.carlink.app.ui.home.phoneRuns
@@ -77,7 +78,7 @@ import kotlinx.coroutines.delay
 
 /*
  * The floating button and its list. One job: switch phone. The button opens the phones; a tap on one
- * connects it. The cog opens Settings. SwitcherController puts both in overlay windows.
+ * connects it. Beside the title, one button pairs a new phone and the cog opens Settings. SwitcherController puts both in overlay windows.
  */
 
 /** Everything the list shows; built by SwitcherController, faked by the gallery. */
@@ -98,6 +99,8 @@ interface SwitcherActions {
     fun retry() {}
     /** No other phone is known: Home adds one. */
     fun addPhone() {}
+    /** The car's own Bluetooth screen. */
+    fun pairPhone() {}
     fun openSettings() {}
 }
 
@@ -128,6 +131,7 @@ fun SwitcherPanel(ui: SwitcherUi, actions: SwitcherActions, modifier: Modifier =
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = s.gap * 0.5f), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.carlink_home_switch_phone_heading), style = flowText(s.heading), color = c.fg,
                     modifier = Modifier.weight(1f).semantics { heading() })
+                PairButton(actions::pairPhone)
                 SettingsCog(actions::openSettings)
             }
             Column(verticalArrangement = Arrangement.spacedBy(s.gap * 0.5f)) {

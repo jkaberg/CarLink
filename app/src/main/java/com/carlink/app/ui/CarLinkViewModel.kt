@@ -115,7 +115,7 @@ data class VehicleChoice(
         get() = (brand ?: detected)?.profile ?: com.carlink.core.settings.VehicleProfile.GENERIC
 }
 
-/** What Home's hero shows (DESIGN_SPEC §6.1.1 hero states). */
+/** What Home's hero shows. */
 data class HomeState(
     val link: LinkState,
     val phones: List<PairedPhone>,
@@ -406,7 +406,7 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Cancel an attempt or end a session; pauses automatic starts (DESIGN_SPEC §6.2.1). */
+    /** Cancel an attempt or end a session; pauses automatic starts. */
     fun disconnect() {
         session.disconnect()
         _connection.value = readConnection()
@@ -812,7 +812,7 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     // Engine settings are edited natively in CarLink's Settings (ui/settings); the engines' own
     // settings screens are never opened.
 
-    fun openBluetoothSettings() = start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+    fun openBluetoothSettings() { com.carlink.app.entry.BluetoothPairing.open(app) }
 
     fun openAppSettings() = start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         android.net.Uri.fromParts("package", app.packageName, null)))

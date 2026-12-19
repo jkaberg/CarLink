@@ -117,7 +117,10 @@ internal fun FlowHome(ui: HomeUi, actions: HomeActions, local: HomeLocal) {
             mode.choosesPhone(ui) -> ChoosePhone(mode, ui, actions, primary)
             else -> Message(mode, ui, actions, local, primary)
         }
-        SettingsCog({ actions.navigate(Route.SETTINGS) }, Modifier.align(Alignment.TopEnd).padding(s.gap))
+        Row(Modifier.align(Alignment.TopEnd).padding(s.gap)) {
+            PairButton(actions::openBluetoothSettings)
+            SettingsCog({ actions.navigate(Route.SETTINGS) })
+        }
     }
 }
 
@@ -130,11 +133,19 @@ internal fun HomeMode.choosesPhone(ui: HomeUi): Boolean = when (this) {
 
 /** The cog that opens Settings (Home's corner, and the floating button's list). */
 @Composable
-internal fun SettingsCog(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SettingsCog(onClick: () -> Unit) = CornerButton(R.drawable.carlink_ic_settings, stringResource(R.string.carlink_home_settings), onClick)
+
+/** Beside the cog: opens the car's own Bluetooth screen to pair a phone. */
+@Composable
+internal fun PairButton(onClick: () -> Unit) =
+    CornerButton(R.drawable.carlink_ic_bluetooth_searching, stringResource(R.string.carlink_settings_bluetooth), onClick)
+
+@Composable
+private fun CornerButton(icon: Int, label: String, onClick: () -> Unit) {
     val s = flowSizes
-    Box(modifier.size(s.button * 0.8f).flowFocus(CircleShape).clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
+    Box(Modifier.size(s.button * 0.8f).flowFocus(CircleShape).clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center) {
-        Icon(painterResource(R.drawable.carlink_ic_settings), stringResource(R.string.carlink_home_settings), Modifier.size(s.icon * 1.3f),
+        Icon(painterResource(icon), label, Modifier.size(s.icon * 1.3f),
             tint = flowColors.dim)
     }
 }

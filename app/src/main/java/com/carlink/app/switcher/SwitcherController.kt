@@ -393,6 +393,11 @@ object SwitcherController {
 
         override fun addPhone() = open(HomeActivity.intent(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
 
+        override fun pairPhone() {
+            closePanel()
+            com.carlink.app.entry.BluetoothPairing.open(app)
+        }
+
         // As the car tile does: Back goes to CarLink's Home.
         override fun openSettings() = open(HomeActivity.carSettingsIntent(app))
 

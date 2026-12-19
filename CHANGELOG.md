@@ -5,6 +5,7 @@ CarLink's releases, newest first. Versions follow `major.minor.patch`; each one 
 is what the in-app update popup shows.
 
 ## [Unreleased]
+- New pair button beside the cog, on Home and in the floating button’s list: it opens the car’s own Bluetooth screen. On a BYD, “Pair a phone” in Settings now opens that screen too.
 - Performance logging is now off by default, so CarLink does less work while you drive. To measure a drive, tap the version in About seven times, then turn on Settings › General › Performance logging and restart CarLink.
 - A much simpler home screen: it asks which phone to connect, shows a spinner while it connects, and nothing else. A cog opens Settings. Long-press a phone to manage or forget it.
 - The floating button now does one thing: switch phone. It has a switching icon, and opens a short list where one tap connects another phone; the connected phone is greyed out. The screen dimmer moved to Settings › Display, and “Finish setup” to Settings › Connection.
