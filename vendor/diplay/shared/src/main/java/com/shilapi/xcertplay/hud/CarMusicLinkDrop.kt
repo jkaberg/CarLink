@@ -225,6 +225,13 @@ internal class CarMusicLinkGuard(private val journal: CarMusicLinkJournal) {
             else -> null
         }
 
+        /** CarLink: whether the drop still waits for the car's calls link. [waited]: since the music link was first seen. */
+        fun waitForCalls(callsFirst: Boolean, callsUp: Boolean, waited: Long): Boolean =
+            callsFirst && !callsUp && waited < CALLS_WAIT_MILLIS
+
+        /** CarLink: longer than BYD's own 1.5 s step plus the connection itself; a phone with calls switched off ends it. */
+        const val CALLS_WAIT_MILLIS = 10_000L
+
         /** Whether a state change of [device] means the car's music link to [phone] is (coming) up. */
         fun linkUp(state: Int, device: String?, phone: String?): Boolean =
             phone != null && device.equals(phone, ignoreCase = true) &&
@@ -253,6 +260,8 @@ object CarMusicLinkDrop {
     private const val KEY_DROPPED = "dropped_address"
     /** BluetoothProfile.A2DP_SINK, hidden from the public SDK. */
     private const val PROFILE_A2DP_SINK = 11
+    private const val PROFILE_HEADSET_CLIENT = 16 // CarLink: BluetoothProfile.HEADSET_CLIENT, hidden too
+    private const val CALLS_POLL_MILLIS = 500L // CarLink
     /** BluetoothA2dpSink.ACTION_CONNECTION_STATE_CHANGED, hidden from the public SDK. */
     private const val ACTION_STATE = "android.bluetooth.a2dp-sink.profile.action.CONNECTION_STATE_CHANGED"
     private const val KEY_HELD_ADDRESS = "held_address"
@@ -295,6 +304,8 @@ object CarMusicLinkDrop {
     private var restorePending = false
     private var dropMissedProxy = false
     private var capped = false
+    private var callsFirst = false // CarLink
+    private var callsWaitSince: Long? = null // CarLink: elapsedRealtime() of the first wait for the calls link
     // elapsedRealtime() is never negative, so the first report is always acted on at once (no overflow).
     private var lastPromptDrop = -DEBOUNCE_MILLIS
     private val dropTimes = ArrayDeque<Long>()
@@ -314,6 +325,7 @@ object CarMusicLinkDrop {
         carBluetoothAudio: Boolean,
         address: String?,
         stillActive: () -> Boolean,
+        callsFirst: Boolean = false, // CarLink: keep the music link until the car's calls link (HFP) is up
         log: (String) -> Unit,
     ) {
         val appContext = context.applicationContext
@@ -332,6 +344,8 @@ object CarMusicLinkDrop {
             }
             main.removeCallbacks(restoreLater)
             restorePending = false
+            this.callsFirst = callsFirst // CarLink
+            callsWaitSince = null // CarLink
             if (this.owner === owner && this.address.equals(address, ignoreCase = true)) {
                 // A new session of the same controller starts with a fresh re-drop budget.
                 if (capped) {
@@ -421,6 +435,7 @@ object CarMusicLinkDrop {
         val appContext = app ?: return
         val phone = address ?: return
         if (owner == null || unavailable || capped) return
+        if (open != null && waitsForCalls(appContext, open)) return // CarLink
         // A null proxy reads as an unreadable profile, so the report says why nothing was dropped;
         // a proxy that arrives later drops then.
         dropMissedProxy = open == null
@@ -432,6 +447,32 @@ object CarMusicLinkDrop {
         if (link.missingDisconnect) unavailable = true
         log(listOfNotNull(holdLine, line).joinToString("; "))
         if (guard.dropped) countDrop()
+    }
+
+    /**
+     * CarLink: a BYD connects calls 1.5 s after music, and only while music is still connected (BydPhonePolicy,
+     * Tang 2026-12-19). Music dropped before that left the car without calls for the whole session.
+     */
+    private fun waitsForCalls(appContext: Context, open: BluetoothProfile): Boolean {
+        if (!callsFirst) return false
+        val now = SystemClock.elapsedRealtime()
+        val since = callsWaitSince ?: now.also { callsWaitSince = it }
+        val callsUp = runCatching {
+            BluetoothAdapter.getDefaultAdapter()?.getProfileConnectionState(PROFILE_HEADSET_CLIENT) == BluetoothProfile.STATE_CONNECTED
+        }.getOrDefault(false)
+        if (CarMusicLinkGuard.waitForCalls(callsFirst, callsUp, now - since)) {
+            if (since == now) {
+                // A drive that ended in a session left music held off, and calls need music first: give it back now.
+                val back = CarMusicLinkGuard(journal(appContext)).restore(ProxyLink(open))
+                log(listOfNotNull(back, "car Bluetooth music kept until the car's calls link is up").joinToString("; "))
+            }
+            main.removeCallbacks(drop)
+            main.postDelayed(drop, CALLS_POLL_MILLIS)
+            return true
+        }
+        log("car calls link ${if (callsUp) "up" else "not up"} after ${now - since} ms")
+        callsWaitSince = null
+        return false
     }
 
     /** A car that keeps raising the link would flap Bluetooth next to HFP for a whole drive. */

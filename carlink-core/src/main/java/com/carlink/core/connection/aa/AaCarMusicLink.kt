@@ -12,6 +12,9 @@ import com.shilapi.xcertplay.hud.CarMusicLinkDrop
  * connects it again after (DiPlay's [CarMusicLinkDrop]: the hidden A2DP-sink calls, calls and pairing kept, the
  * link dropped again each time the car brings it back, a refused call reported and not retried).
  *
+ * Only once the car has the phone's calls link, or 10 s later: a BYD connects calls after music and only while
+ * music is connected, and Android Auto leaves call sound to that link.
+ *
  * BYD's own Android Auto receiver disconnects A2DP before each phone audio-focus request, and its CarPlay app
  * drops the iPhone's A2DP and HFP for the session. Only when [AaSessionSettings.dropsCarMusicLink] says so:
  * a BYD head unit whose Android Auto music plays on the head unit. Runs in the main process, like DiPlay's own
@@ -31,7 +34,7 @@ internal class AaCarMusicLink(private val context: Context, private val vehicleP
             return
         }
         CarMusicLinkDrop.start(context, this, enabled = true, carBluetoothAudio = false,
-            address = phoneAddress, stillActive = stillActive, log = ::log)
+            address = phoneAddress, stillActive = stillActive, callsFirst = true, log = ::log)
     }
 
     fun stop() = CarMusicLinkDrop.stop(context, this, ::log)

@@ -326,4 +326,13 @@ class CarMusicLinkGuardTest {
         assertEquals(HeldPriority(phone, 100), journal.held)
         assertEquals(CarMusicLinkGuard.PRIORITY_OFF, link.priorities!![phone])
     }
+
+    // CarLink: a BYD links calls after music, and only while music is connected.
+    @Test
+    fun theDropWaitsForTheCallsLinkButNotForever() {
+        assertTrue(CarMusicLinkGuard.waitForCalls(callsFirst = true, callsUp = false, waited = 500))
+        assertFalse("calls are up", CarMusicLinkGuard.waitForCalls(callsFirst = true, callsUp = true, waited = 500))
+        assertFalse("a phone without calls", CarMusicLinkGuard.waitForCalls(true, false, CarMusicLinkGuard.CALLS_WAIT_MILLIS))
+        assertFalse("CarPlay carries calls itself", CarMusicLinkGuard.waitForCalls(callsFirst = false, callsUp = false, waited = 0))
+    }
 }
