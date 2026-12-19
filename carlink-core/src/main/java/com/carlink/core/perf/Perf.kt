@@ -104,9 +104,9 @@ object Perf {
     @Volatile private var facts: PerfDeviceFacts? = null
 
     /**
-     * Whether this build measures: the PERF probes, the CarPlay and Android Auto frame traces, the head unit's link ping
-     * and the `PERF session` line. True in debug and release (the app sets it from `BuildConfig.MEASURE`), independent of
-     * [fieldBuild]; measuring never changes behaviour. Read in both processes.
+     * Performance logging: the PERF probes, the CarPlay and Android Auto frame traces, the extra link ping and every
+     * `PERF` line. Off unless the driver turned it on in Lab (always on in a field build); the app sets it once per
+     * process. Measuring never changes behaviour: automatic quality reads the engines' own counters, not these.
      */
     @Volatile @JvmStatic var measure: Boolean = false
 

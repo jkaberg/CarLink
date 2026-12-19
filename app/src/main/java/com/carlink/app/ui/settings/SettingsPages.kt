@@ -455,6 +455,10 @@ private fun LazyListScope.generalPage(ui: SettingsUi, actions: SettingsActions, 
                 GroupDivider()
                 SwitchRow(stringResource(R.string.carlink_settings_lab_toggle), true, { on -> actions.update { it.copy(labUnlocked = on) } },
                     description = stringResource(R.string.carlink_settings_lab_toggle_detail))
+                GroupDivider()
+                SwitchRow(stringResource(R.string.carlink_settings_performance_log), ui.unified.performanceLog,
+                    { on -> actions.update { it.copy(performanceLog = on) } },
+                    description = stringResource(R.string.carlink_settings_performance_log_detail))
             }
         }
     }

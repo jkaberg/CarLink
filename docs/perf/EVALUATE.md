@@ -11,10 +11,11 @@ created group, first vs later session) and (d) counterfactual fields the engines
 `would-timeout`). A drive with the field build (`-Pcarlink.field=<label>`) still alternates experiments; a
 release build never does.
 
-## What a release build now records
+## What performance logging records
 
-`BuildConfig.MEASURE` (`Perf.measure`, on in debug and release, off with `-Pcarlink.measure=off`) is separate from
-`FIELD_BUILD` (A/B). It turns on, in both processes: the PERF probes (`PERF ui`, `stall`, `net`, `cpu`), the CarPlay
+**Performance logging is off by default.** Turn it on before the drive: tap the version in About seven times to unlock
+Lab, then Settings > General > Performance logging, and restart CarLink. Off, no `PERF` line is written and no probe runs.
+The switch (`Perf.measure`) is separate from `FIELD_BUILD` (A/B). It turns on, in both processes: the PERF probes (`PERF ui`, `stall`, `net`, `cpu`), the CarPlay
 video trace (`PERF cp-video window/recovery/config`), DiAuto's frame trace (`PERF frame window/miss`), the head
 unit's link ping (`PERF ping window`, no teardown unless `aa-ping-failfast`, which is on) and the
 `PERF session` line. DiAuto's own `PERF flow`, `PERF net`, `PERF cfg` and `PERF ttff` lines were already on.

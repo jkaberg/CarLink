@@ -29,20 +29,25 @@ class CarLinkApplication : App() {
         // Started by the direct-boot aware USB router before unlock: preferences and files are
         // unreadable, and the router ends this process (com.carlink.core.entry.DirectBoot).
         if (com.carlink.core.entry.DirectBoot.isLocked(this)) return
+        // Performance logging is off unless the driver turned it on in Lab (docs/perf/EVALUATE.md); field builds always
+        // measure. Read once per process, before anything logs, so a change applies from CarLink's next start.
+        val measure = BuildConfig.FIELD_BUILD || com.carlink.core.settings.UnifiedSettingsStore.performanceLog(this)
+        com.carlink.core.perf.Perf.measure = measure
+        com.carlink.core.diagnostics.EventLog.perfEnabled = measure
+        HostIntegration.perfLog = measure
+        HostIntegration.measureLinkPing = measure
         // The connection backend (:carlink-core): engine hooks, USB watching, the session log.
         CarLinkCore.install(this, CarLinkConfig(
             accessoryName = getString(R.string.app_name),
             host = HomeLauncher,
             waitingView = CarPlayWaitingContent::create,
         ))
-        // Measuring is on in every build, release too (docs/perf/EVALUATE.md); A/B alternation is the field build's alone.
-        com.carlink.core.perf.Perf.measure = BuildConfig.MEASURE
         // Logging for UI lag and reconnects (PERF ui/stall/net/cpu lines, docs/perf/LEDGER.md B1). The rolling logcat
         // files stay with debug and field builds: the Diagnostics export has its own PERF files.
         com.carlink.core.perf.PerfProbe.install(this, engineProcess = isAndroidAutoProcess,
-            probes = com.carlink.core.perf.Perf.measure, logcatFiles = BuildConfig.DEBUG || BuildConfig.FIELD_BUILD)
+            probes = measure, logcatFiles = measure && (BuildConfig.DEBUG || BuildConfig.FIELD_BUILD))
         // The CarPlay video trace follows the same rule (DiPlay runs in this process).
-        if (!isAndroidAutoProcess) com.shilapi.xcertplay.media.HostPerf.videoTrace = com.carlink.core.perf.Perf.measure
+        if (!isAndroidAutoProcess) com.shilapi.xcertplay.media.HostPerf.videoTrace = measure
         if (isAndroidAutoProcess) {
             // The TLS provider and the codec list load now, off the main thread, not in the first session.
             com.carlink.core.connection.aa.EngineProcessWarmup.start()
@@ -76,8 +81,6 @@ class CarLinkApplication : App() {
         HostIntegration.appName = name
         HostIntegration.serviceChannelName = getString(R.string.carlink_notification_channel_android_auto)
         HostIntegration.mediaSessionTag = "CarLink Android Auto"
-        // Every measuring build records the wireless link with the head unit's own ping (a teardown only with aa-ping-failfast).
-        HostIntegration.measureLinkPing = BuildConfig.MEASURE
         HostIntegration.toastHandler = { context, text, forced ->
             val hint = text.toString() == context.getString(com.andrerinas.openheadunit.R.string.wifi_disconnect_toast)
             val shown = EngineToastFilter.shows(forced, hint)

@@ -28,6 +28,8 @@ object EventLog {
     @Volatile private var file: java.io.File? = null
     /** Every `PERF` entry again, in a file of its own: the connection events above would roll them out within a drive (docs/perf/EVALUATE.md). */
     @Volatile private var perfFile: java.io.File? = null
+    /** False drops every `PERF` entry: performance logging is off ([com.carlink.core.perf.Perf.measure]). */
+    @Volatile var perfEnabled: Boolean = true
     private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "carlink-eventlog").apply { isDaemon = true } }
     private const val FILE_LIMIT_BYTES = 1_000_000L
 
@@ -42,9 +44,10 @@ object EventLog {
 
     /** [add] with an explicit time (tests, imported entries). */
     fun add(tag: String, message: String, timeMillis: Long) {
+        if (!perfEnabled && isPerf(tag, message)) return
         val entry = Entry(timeMillis, tag, LogMasking.mask(message))
         file?.let { target ->
-            val perf = perfFile.takeIf { isPerf(entry) }
+            val perf = perfFile.takeIf { isPerf(tag, message) }
             writer.execute {
                 runCatching {
                     if (target.length() > FILE_LIMIT_BYTES) target.renameTo(java.io.File(target.parentFile, "carlink.previous.log"))
@@ -63,7 +66,7 @@ object EventLog {
         }
     }
 
-    private fun isPerf(e: Entry) = e.tag == "PERF" || e.message.startsWith("PERF ")
+    private fun isPerf(tag: String, message: String) = tag == "PERF" || message.startsWith("PERF ")
 
     fun clear() = synchronized(lock) {
         buffer.clear()

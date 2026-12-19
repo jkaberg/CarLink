@@ -42,7 +42,7 @@
 > - **Android Auto on DiLink 3:** uses the full screen, and music plays through CarLink instead of the
 >   car's Bluetooth.
 > - **Simpler:** a new Home, a one-tap phone switcher and fewer settings.
-> - **Measurable:** performance logging in every build, to judge each change from a real drive.
+> - **Measurable:** optional performance logging, to judge each change from a real drive.
 >
 > \* Needs ADB enabled on the car and approved for CarLink.
 
@@ -60,7 +60,7 @@ dongle, account or ads.
   </tr>
 </table>
 
-<sub>Rendered from the app with sample data. [All screenshots](docs/screenshots/README.md).</sub>
+<sub>Rendered from the app with sample data.</sub>
 
 ## Features
 

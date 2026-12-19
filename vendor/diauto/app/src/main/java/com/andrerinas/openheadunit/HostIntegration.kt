@@ -434,10 +434,15 @@ object HostIntegration {
     @JvmStatic
     var experiments: Set<String> = emptySet()
 
+    /** CarLink: false keeps `PERF` lines out of the diagnostic journal (performance logging is off). */
+    @Volatile
+    @JvmStatic
+    var perfLog: Boolean = true
+
     /**
-     * CarLink: true in every measuring build (debug and release). A wireless session then sends the head unit's own
-     * ping to measure the link, with or without the experiment `aa-ping-failfast`. False (a
-     * release) sends no ping unless that experiment is on. Never pings over USB.
+     * CarLink: true while performance logging is on. A wireless session then sends the head unit's own
+     * ping to measure the link, with or without the experiment `aa-ping-failfast`. False sends no
+     * ping unless that experiment is on. Never pings over USB.
      */
     @Volatile
     @JvmStatic

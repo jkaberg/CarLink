@@ -229,6 +229,8 @@
     </plurals>
     <string name="carlink_settings_lab_toggle">Show Lab settings</string>
     <string name="carlink_settings_lab_toggle_detail">Experimental and debug options, at the end of each Advanced view</string>
+    <string name="carlink_settings_performance_log">Performance logging</string>
+    <string name="carlink_settings_performance_log_detail">Adds speed and connection measurements to the log you share from Diagnostics. Applies the next time CarLink starts.</string>
 
     <!-- Advanced and Lab -->
     <string name="carlink_settings_advanced">Advanced</string>

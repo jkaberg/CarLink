@@ -44,7 +44,7 @@ override beats A/B and the kill switch, never the capability gate.
 | `aa-ack-budget` | needs `aa-ack-after-decode` on | on by default since 2026-12-18 (adaptive quality: it is the live "fewer frames when the car cannot keep up" lever, docs/perf/ADAPTIVE.md); not run on a car yet | no data | no data | no data | no data |
 | `aa-car-hotspot` | Main process, BYD vehicle (driver's brand or detection), Android Auto, Connection method Automatic, hotspot name and password known, radio not known to lack 5 GHz, saved AP not known to be 2.4 GHz. Kill: 1 fall-back in a treatment session. | built, untested (needs the car) | to test | not tested | n/a | n/a |
 | `aa-low-latency-decoder` | none | ships as an experiment, default off (BYD measured no change from the decoder's low-latency key); was Lab's `aa_low_latency`, moved here 2026-12-18; not run on a car yet | no data | no data | no data | no data |
-| `aa-ping-failfast` | wireless only (checked in the engine); the ping itself is sent when this is on or in any measuring build (`Perf.measure`: all of them unless built with `-Pcarlink.measure=off`) | on by default since 2026-12-18 (BYD's own receiver does it); default-on needs field logs from units other than the Tang with `would-timeout=0` over at least 10 driving hours in total, or the timeout re-tuned (`LinkPing.DEFAULT_TIMING`) | Tang, S24, Wi-Fi Direct: with the phone's Wi-Fi off it fired at gap=4011 ms, picture back about 11 s after the drop (7.1 s after restart); 0 false teardowns in 60 s healthy runs; `would-timeout` is the check before default-on | no data | no data | no data |
+| `aa-ping-failfast` | wireless only (checked in the engine); the ping itself is sent when this is on or while performance logging is on (`Perf.measure`) | on by default since 2026-12-18 (BYD's own receiver does it); default-on needs field logs from units other than the Tang with `would-timeout=0` over at least 10 driving hours in total, or the timeout re-tuned (`LinkPing.DEFAULT_TIMING`) | Tang, S24, Wi-Fi Direct: with the phone's Wi-Fi off it fired at gap=4011 ms, picture back about 11 s after the drop (7.1 s after restart); 0 false teardowns in 60 s healthy runs; `would-timeout` is the check before default-on | no data | no data | no data |
 | `aa-quick-reconnect` | wireless only (the policy checks the transport and a live Bluetooth link in the engine) | on by default since 2026-12-18 (BYD's own receiver does it); was Lab's `aa_quick_reconnect`; needs a forced Wi-Fi drop on the Tang before it counts as verified | no data | no data | no data | no data |
 | `aa-reader-urgent-audio` | none | on by default since 2026-12-18 (BYD's own receiver does it); not run on a car yet | no data | no data | no data | no data |
 | `aa-socket-buffer-64k` | none | on by default since 2026-12-18 (BYD's own receiver does it); not run on a car yet | no data | no data | no data | no data |
@@ -334,11 +334,11 @@ Written by `AapTransport` through `AppLog.i("PERF ...")`; the analyser sums the 
 
     PERF ping on interval=1000ms timeout=3000ms failfast=off|on                   (once per session)
     PERF ping window 5.0s sent=5 answered=5 unanswered=0 rtt p50=12 p95=80 max=95 ms gap-max=1010 ms would-timeout=0 fired=0
-        (wireless only, and only when `aa-ping-failfast` is on or the build measures (`Perf.measure`, release included): the head
+        (wireless only, and only when `aa-ping-failfast` is on or performance logging is on (`Perf.measure`): the head
         unit pings the phone every 1 s and matches the echoed timestamp; would-timeout counts 3 s of silence after the first answer, fired counts actual teardowns)
     PERF ping failfast fired gap=4011ms last-rtt=12ms sent=40 answered=39 timeout=3000ms
 
-No `PingRequest` is sent on USB, and none in a build with `-Pcarlink.measure=off` and the experiment off. A
+No `PingRequest` is sent on USB, and none with performance logging and the experiment both off. A
 measuring build (every normal build) pings every wireless session; a log from before this has no ping lines and a run with it
 is not a clean baseline for ping-free behaviour.
 
@@ -388,8 +388,8 @@ with the file; the rest are seeds from the loop prompt, not yet checked.
 Build one with `-Pcarlink.field=<label>` on the release task (the APK's version gets
 `-field-<label>`, and `BuildConfig.FIELD_BUILD` turns per-session A/B on). Copy it to
 `dist/field/` (not committed).
-The probes (`PERF ui/stall/net/cpu/frame/cp-video/ping/session`) run in every build since 1.1.x (`Perf.measure`,
-`BuildConfig.MEASURE`; docs/perf/EVALUATE.md says what each line proves); only the rolling logcat files stay with
+The probes (`PERF ui/stall/net/cpu/frame/cp-video/ping/session`) run when performance logging is on (Lab, off by default;
+`Perf.measure`; always on in a field build; docs/perf/EVALUATE.md says what each line proves); only the rolling logcat files stay with
 debug and field builds. A field build never checks for or
 installs updates (`Updates.isSupported`); a driver leaves it by installing the normal release.
 

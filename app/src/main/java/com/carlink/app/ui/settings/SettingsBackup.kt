@@ -65,6 +65,7 @@ object SettingsBackup {
         Field(UNIFIED, "same_wifi_wired", Type.BOOL),
         Field(UNIFIED, "show_advanced", Type.BOOL),
         Field(UNIFIED, "lab_unlocked", Type.BOOL),
+        Field(UNIFIED, "performance_log", Type.BOOL),
         Field(UNIFIED, "wheel_keys", Type.STRING),
         Field(UNIFIED, "android_auto_back", Type.BOOL),
         // share_battery and share_motion are what older backups hold; UnifiedSettingsStore reads them as "Share car data".

@@ -64,7 +64,7 @@ object PerfProbe {
      * too). The probes themselves (stall watcher, FrameMetrics, the 10 s tick, the receiver, the
      * frame trace, the logcat file) run only when [probes] is true.
      *
-     * @param probes measuring builds (all of them, release included): the probes.
+     * @param probes performance logging is on ([Perf.measure]): the probes.
      * @param logcatFiles debug and field builds: also this process's logcat into files/perf/ (rolling, ~8 MB; a
      * `logcat` child process and a steady disk write, so not in release: the export has its own PERF files).
      */

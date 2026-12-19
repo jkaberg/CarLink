@@ -9,6 +9,7 @@ import java.util.concurrent.LinkedBlockingDeque
 internal object DiagnosticJournal {
     private const val MAX_FILE_BYTES = 1024 * 1024L
     private const val MAX_LINES = 6000
+    private val PERF_LINE = Regex("^(?:\\[\\d+] )?PERF ") // CarLink: AppLog may prefix the thread id
     private const val PERF_FILE_BYTES = 1024 * 1024L // CarLink: perf.log and perf.previous.log, 2 MB of PERF lines
     // CarLink: a 1.5 GB-or-less unit keeps a quarter of the in-memory history (about 1 MB at 6000 lines).
     private const val CONSTRAINED_MAX_LINES = 1500
@@ -59,6 +60,7 @@ internal object DiagnosticJournal {
 
     fun record(priority: Int, message: String) {
         if (directory == null) return
+        if (!com.andrerinas.openheadunit.HostIntegration.perfLog && PERF_LINE.containsMatchIn(message)) return // CarLink
         // Keep the timestamp before queueing; avoid retaining credentials/payloads even on disk.
         val timestamp = System.currentTimeMillis()
         message.lineSequence().take(40).forEach { raw ->

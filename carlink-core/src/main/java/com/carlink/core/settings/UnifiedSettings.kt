@@ -4,8 +4,7 @@ import android.content.Context
 import com.shilapi.xcertplay.AirPlayPersistence
 
 /**
- * The settings a driver sets once for both CarPlay and Android Auto (design/REBUILD_PLAN.md,
- * "Essentials"). Each value says what the driver wants; `connection/CarPlaySettings` and
+ * The settings a driver sets once for both CarPlay and Android Auto. Each value says what the driver wants; `connection/CarPlaySettings` and
  * `connection/aa/AaSessionSettings` translate it into each
  * engine's own storage. [Picture.CUSTOM] and [InterfaceSize.CUSTOM] mean an Advanced, per-engine
  * value was set and the unified choice must not overwrite it.
@@ -30,6 +29,8 @@ data class UnifiedSettings(
     val bydDirections: Boolean = true,
     val showAdvanced: Boolean = false,
     val labUnlocked: Boolean = false,
+    /** Lab: write performance measurements to the log ([com.carlink.core.perf.Perf.measure]); from the next start. */
+    val performanceLog: Boolean = false,
     /** Learned steering-wheel buttons ([WheelKeys]); applies from the next connection. */
     val wheelKeys: Map<WheelAction, Int> = emptyMap(),
     /** Sound levels in dB against the engines' own ([AudioLevels.PLAYBACK_DB]); from the next connection. */
@@ -182,6 +183,7 @@ class UnifiedSettingsStore(context: Context) {
         bydDirections = prefs.getBoolean("byd_directions", true),
         showAdvanced = prefs.getBoolean("show_advanced", false),
         labUnlocked = prefs.getBoolean("lab_unlocked", false),
+        performanceLog = prefs.getBoolean(KEY_PERFORMANCE_LOG, false),
         wheelKeys = WheelKeys.decode(prefs.getString("wheel_keys", null)),
         mediaLevelDb = prefs.getInt("media_level_db", 0),
         navigationLevelDb = prefs.getInt("navigation_level_db", 0),
@@ -238,6 +240,7 @@ class UnifiedSettingsStore(context: Context) {
             .putBoolean("byd_directions", settings.bydDirections)
             .putBoolean("show_advanced", settings.showAdvanced)
             .putBoolean("lab_unlocked", settings.labUnlocked)
+            .putBoolean(KEY_PERFORMANCE_LOG, settings.performanceLog)
             .putString("wheel_keys", WheelKeys.encode(settings.wheelKeys))
             .putInt("media_level_db", settings.mediaLevelDb)
             .putInt("navigation_level_db", settings.navigationLevelDb)
@@ -276,6 +279,12 @@ class UnifiedSettingsStore(context: Context) {
 
     companion object {
         private const val PREFS = "carlink_unified"
+        private const val KEY_PERFORMANCE_LOG = "performance_log"
+
+        /** Only [UnifiedSettings.performanceLog], for either process's start, before the store is built. */
+        fun performanceLog(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_PERFORMANCE_LOG, false)
+
         private const val KEY_DRIVE_SIDE_CHOSEN = "drive_side_chosen"
         private const val KEY_STEREO_RIGHT = "stereo_right_hand_drive"
 

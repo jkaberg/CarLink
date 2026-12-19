@@ -5,6 +5,7 @@ CarLink's releases, newest first. Versions follow `major.minor.patch`; each one 
 is what the in-app update popup shows.
 
 ## [Unreleased]
+- Performance logging is now off by default, so CarLink does less work while you drive. To measure a drive, tap the version in About seven times, then turn on Settings › General › Performance logging and restart CarLink.
 - A much simpler home screen: it asks which phone to connect, shows a spinner while it connects, and nothing else. A cog opens Settings. Long-press a phone to manage or forget it.
 - The floating button now does one thing: switch phone. It has a switching icon, and opens a short list where one tap connects another phone; the connected phone is greyed out. The screen dimmer moved to Settings › Display, and “Finish setup” to Settings › Connection.
 - A phone that connects over Bluetooth now starts CarPlay or Android Auto in the background: CarLink comes to the front only once the phone is in, and never when it does not get through. (Android Auto on Android 14 and newer still opens CarLink first; Android requires it.)
