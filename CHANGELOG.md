@@ -5,6 +5,8 @@ CarLink's releases, newest first. Versions follow `major.minor.patch`; each one 
 is what the in-app update popup shows.
 
 ## [Unreleased]
+
+## [1.3.0] - 2026-12-19
 - Google Maps’ charge on arrival now follows your own car: CarLink learns from driving at 60 km/h or more how much energy it really needs (tyres, roof box, trailer, wind), remembers winter and summer apart, and corrects Maps during the trip. Nothing to set; Reset learned clears it. BYD, Android Auto. Not yet proven on a real drive.
 - Google Maps now counts on higher consumption in cold weather for every BYD model, and always for the Tang: both were too optimistic.
 
