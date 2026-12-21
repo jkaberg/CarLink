@@ -27,8 +27,10 @@ internal object AaProtocol {
     const val EXTRA_USB_DEVICE = "usb_device"
     /** [com.carlink.core.settings.VehicleProfile] name; gates BYD-only engine behaviour. */
     const val EXTRA_VEHICLE_PROFILE = "vehicle_profile"
-    /** The phone's name, for "Connecting to …" in the projection window. */
+    /** The phone's name, for the projection window's connecting screen. */
     const val EXTRA_PHONE_NAME = "phone_name"
+    /** Home's phones for the projection window's connecting screen ([com.carlink.core.connection.PhoneCard.encode] lines). */
+    const val EXTRA_PHONES = "phones"
     /** `PERF ttff`: the trigger time ([android.os.SystemClock.elapsedRealtime], one clock for both processes), what fired it, and the wireless path. */
     const val EXTRA_TTFF_T0 = "ttff_t0"
     const val EXTRA_TTFF_TRIGGER = "ttff_trigger"
@@ -42,6 +44,10 @@ internal object AaProtocol {
     /** Interface size now ([EXTRA_SIZE_PERCENT]); answered by [KIND_SIZE] `live=true|false`. */
     const val COMMAND_SET_SIZE = "set_size"
     const val EXTRA_SIZE_PERCENT = "size_percent"
+    /** How far the connection is ([EXTRA_STEP] 1-4, begun at [EXTRA_STEP_AT] uptime), for the projection window's connecting screen. */
+    const val COMMAND_PROGRESS = "progress"
+    const val EXTRA_STEP = "step"
+    const val EXTRA_STEP_AT = "step_at"
     const val COMMAND_REPORT = "report"
     /** The stereo's voice key: open (or close) the phone's Google Assistant, as a wheel voice button does. */
     const val COMMAND_VOICE = "voice"
@@ -83,6 +89,8 @@ internal object AaProtocol {
     const val KIND_AOA_STALE = "CARLINK_AOA_STALE"
     /** The result of [COMMAND_RESWITCH_USB] (`result=true|false|busy|no-accessory`). */
     const val KIND_AOA_RESWITCH = "CARLINK_AOA_RESWITCH"
+    /** The driver tapped another phone's card in the projection window; the detail is its address, never logged. */
+    const val KIND_CHOOSE_PHONE = "CARLINK_CHOOSE_PHONE"
     /** The answer to [COMMAND_SET_SIZE]: `live=true` when it applied without a reconnect. */
     const val KIND_SIZE = "CARLINK_SIZE"
     /** The session's video totals, sent when it ends (`ms=;w=;bad=;fed=;drop=;skip=;rec=`): the picture ladder's evidence. */

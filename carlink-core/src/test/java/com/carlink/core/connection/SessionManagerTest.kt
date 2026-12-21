@@ -116,6 +116,8 @@ class SessionManagerTest {
         override fun usbSerial(attach: Intent?) = serials(attach)
         override fun modulePhoneWaitMillis(request: SessionRequest) = moduleWait
         override fun connectedPhones() = connected
+        var startable: List<PhoneOption> = emptyList()
+        override fun startablePhones() = startable
         override fun usbPhonePresent(engine: Engine) = usbPresent
         override fun onEngaged(engine: Engine?) { engaged += engine }
         override fun returnHome() { log += "home" }
@@ -1061,6 +1063,108 @@ class SessionManagerTest {
         assertEquals(Engine.CARPLAY, (m.state.value as SessionState.Active).request.engine)
         // One phone only: it starts as before.
         m.stop(); idle(); env.connected = emptyList()
+    }
+
+    // --- Looking for whoever is in the car (PhoneSearch) ----------------------------------------
+
+    private val his = PhoneOption("AA:01", "Erik's iPhone", PhoneKind.IPHONE, present = false)
+    private val hers = PhoneOption("AA:02", "Sara's iPhone", PhoneKind.IPHONE, present = false)
+    private val SessionManager.calling get() = (state.value as? SessionState.Active)?.request?.phoneAddress
+    private val waiting = AdapterEvent.Progress(1, 4, ProgressStage.WAITING_FOR_PHONE)
+
+    /** Home came up with both phones known and his used last; its call is under way. */
+    private fun searching(): SessionManager = manager().also {
+        it.onHomeShown(listOf(his, hers), his.address); idle()
+        carPlay.emit(waiting); idle()
+    }
+
+    @Test fun aSilentLastPhoneGivesWayToTheOtherAndIsSaidToHaveMissed() {
+        val m = searching()
+        assertEquals("AA:01", m.calling)
+        advance(6_900)
+        assertEquals("his turn is not over", "AA:01", m.calling)
+        advance(200)
+        assertEquals("AA:02", m.calling)
+        assertEquals(setOf("AA:01"), m.missed.value)
+        carPlay.emit(AdapterEvent.Connected); idle()
+        assertEquals("the search is over", emptySet<String>(), m.missed.value)
+        advance(60_000)
+        assertEquals("AA:02", m.calling)
+    }
+
+    @Test fun nobodyThereEndsInAFailureOfTheLastUsedPhoneAndTryAgainSearchesAgain() {
+        val m = searching()
+        advance(28_100)
+        assertEquals("two turns each, then the last phone for good", "AA:01", m.calling)
+        assertEquals(5, starts.size)
+        advance(60_000)
+        val failed = m.state.value as SessionState.Failed
+        assertEquals("AA:01", failed.request.phoneAddress)
+        m.retry(); idle()
+        advance(7_100)
+        assertEquals("AA:02", m.calling)
+    }
+
+    @Test fun aPhoneThatAnsweredOrIsLinkedKeepsItsTurn() {
+        val m = searching()
+        carPlay.emit(AdapterEvent.Progress(2, 4, ProgressStage.HANDSHAKE)); idle()
+        advance(8_000)
+        assertEquals("AA:01", m.calling)
+        m.stop(); idle()
+        m.onCarStarted()
+        m.onHomeShown(listOf(his, hers), his.address); idle()
+        env.connected = listOf(his.copy(present = true))
+        advance(8_000)
+        assertEquals("its Bluetooth is up: the slow part is over", "AA:01", m.calling)
+    }
+
+    @Test fun aPhoneWhoseBluetoothConnectsTakesOverFromASilentOneOnly() {
+        val m = searching()
+        advance(1_000)
+        m.onBluetoothPhone("AA:02", PhoneKind.IPHONE, "Sara's iPhone"); idle()
+        assertEquals("AA:02", m.calling)
+        assertEquals("no question", null, m.pendingSwitch.value)
+        m.stop(); idle()
+        m.onCarStarted()
+        m.onHomeShown(listOf(his, hers), his.address); idle()
+        env.connected = listOf(his.copy(present = true), hers.copy(present = true))
+        m.onBluetoothPhone("AA:02", PhoneKind.IPHONE, "Sara's iPhone"); idle()
+        assertEquals("both in the car: the last phone stays", "AA:01", m.calling)
+        assertEquals("AA:02", m.pendingSwitch.value?.phoneAddress)
+    }
+
+    @Test fun aPhoneTheDriverTappedIsNotLeftForAnother() {
+        val m = manager()
+        env.startable = listOf(his, hers)
+        m.connect("AA:01", PhoneKind.IPHONE, "Erik's iPhone"); idle()
+        carPlay.emit(waiting); idle()
+        advance(9_000)
+        assertEquals("AA:01", m.calling)
+        m.onBluetoothPhone("AA:02", PhoneKind.IPHONE, "Sara's iPhone"); idle()
+        assertEquals("only offered", "AA:01", m.calling)
+        assertEquals("AA:02", m.pendingSwitch.value?.phoneAddress)
+    }
+
+    @Test fun tappingAnotherPhoneDuringTheSearchEndsTheSearch() {
+        val m = searching()
+        m.connect("AA:02", PhoneKind.IPHONE, "Sara's iPhone"); idle()
+        assertEquals("AA:02", m.calling)
+        carPlay.emit(waiting); idle()
+        advance(9_000)
+        assertEquals("AA:02", m.calling)
+    }
+
+    @Test fun aPhoneThatWouldOnlyShowAProblemIsSkipped() {
+        problems = { r, _ -> if (r.phoneAddress == "AA:02") listOf(Problem.PHONE_NOT_PAIRED) else emptyList() }
+        val m = searching()
+        advance(9_000)
+        assertEquals("AA:01", m.calling)
+    }
+
+    @Test fun anEngineThatReportsNoAnswerEarlyMovesOnAtOnce() {
+        val m = searching()
+        carPlay.emit(AdapterEvent.Failed(FailureReason.BLUETOOTH, "page timeout")); idle()
+        assertEquals("AA:02", m.calling)
     }
 
     @Test fun theModuleSettingUnblocksAndroidAutoAndModuleCarPlay() {

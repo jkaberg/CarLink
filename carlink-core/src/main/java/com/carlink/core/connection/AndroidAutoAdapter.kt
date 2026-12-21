@@ -57,6 +57,8 @@ class AndroidAutoAdapter internal constructor(
     private val cards: PhoneCards? = null,
     /** Experiment `p2p-keep-group`: how long a group left up for a restart stays up with no session (0: until the next start or stop). */
     private val keepIdleMillis: () -> Long = { if (com.carlink.core.perf.Perf.experiments?.current?.isOn(com.carlink.core.perf.Perf.P2P_KEEP_GROUP) == true) P2pKeep.IDLE_MILLIS else 0L },
+    /** The phones the projection window shows while it connects. */
+    private val phoneCards: (SessionPlan) -> List<PhoneCard> = { emptyList() },
 ) : EngineAdapter {
 
     /** [vehicleProfile] gates BYD-only engine behaviour per session (DA§12). */
@@ -66,7 +68,8 @@ class AndroidAutoAdapter internal constructor(
             screenOn = { context.applicationContext.getSystemService(android.os.PowerManager::class.java)?.isInteractive != false },
             carMusicLink = com.carlink.core.connection.aa.AaCarMusicLink(context.applicationContext, vehicleProfile),
             motion = com.carlink.core.connection.aa.AaMotionFeed(context, { com.carlink.core.settings.UnifiedSettingsStore(context).load() }, vehicleProfile),
-            cards = DashboardCards(context.applicationContext) { com.carlink.core.settings.UnifiedSettingsStore(context).load().showsDashboardCards(vehicleProfile()) })
+            cards = DashboardCards(context.applicationContext) { com.carlink.core.settings.UnifiedSettingsStore(context).load().showsDashboardCards(vehicleProfile()) },
+            phoneCards = { Connection.phoneCards(context, it) })
 
     override val engine = Engine.ANDROID_AUTO
 
@@ -114,6 +117,11 @@ class AndroidAutoAdapter internal constructor(
         // Before the log line: a song or a caller is never logged.
         if (kind == AaProtocol.KIND_SONG) { if (session != null && stopToken == null) cards?.onSong(detail); return@receiver }
         if (kind == AaProtocol.KIND_CALL) { if (session != null && stopToken == null) cards?.onCall(detail); return@receiver }
+        if (kind == AaProtocol.KIND_CHOOSE_PHONE) {
+            Log.i(TAG, "another phone was chosen in the projection window")
+            if (session != null && detail != null) Connection.choosePhone(app, detail)
+            return@receiver
+        }
         Log.i(TAG, "engine event $kind${detail?.let { " ($it)" } ?: ""}")
         // The learning loop keeps its own open session, so a late event after the adapter's own end still counts.
         if (kind == AaProtocol.KIND_QUALITY) return@receiver com.carlink.core.learn.Adaptive.onAndroidAutoQuality(app, detail)
@@ -283,6 +291,7 @@ class AndroidAutoAdapter internal constructor(
         val evExtras: Intent.() -> Unit = {
             batteryExtras(); motionExtras(); ttffExtras()
             putExtra(AaProtocol.EXTRA_PHONE_NAME, plan.phoneName)
+            putExtra(AaProtocol.EXTRA_PHONES, phoneCards(plan).map { it.encode() }.toTypedArray())
             if (dashboard) putExtra(AaProtocol.EXTRA_DASHBOARD, true)
         }
         if (plan.selfMode) send(AaProtocol.COMMAND_START_SELF) { putExtra(AaProtocol.EXTRA_VEHICLE_PROFILE, profile); evExtras() }
@@ -391,6 +400,11 @@ class AndroidAutoAdapter internal constructor(
         }
         events.forEach { event ->
             Log.i(TAG, "-> $event")
+            // Its first step comes with the start itself.
+            if (event is AdapterEvent.Progress && event.step > 1) send(AaProtocol.COMMAND_PROGRESS) {
+                putExtra(AaProtocol.EXTRA_STEP, stepOf(event.stage))
+                putExtra(AaProtocol.EXTRA_STEP_AT, android.os.SystemClock.uptimeMillis())
+            }
             s.listener(event)
         }
     }

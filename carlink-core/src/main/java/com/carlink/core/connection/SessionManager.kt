@@ -229,6 +229,9 @@ class SessionManager(
         /** Known phones whose Bluetooth is connected to this stereo now (PhoneChoice); none where unknown. */
         fun connectedPhones(): List<PhoneOption> = emptyList()
 
+        /** Every known phone an automatic start may call, most recently used first ([PhoneSearch]). */
+        fun startablePhones(): List<PhoneOption> = emptyList()
+
         /** The phone the stereo's Bluetooth module reported for [engine]'s last link (address, name), if any. */
         fun modulePhone(engine: Engine): Pair<String, String?>? = null
         fun usbPhonePresent(engine: Engine): Boolean
@@ -343,6 +346,12 @@ class SessionManager(
     /** When the current projection's first picture came; a minute of it starts a fresh recovery budget. */
     private var connectedSince: Long? = null
     private var wirelessRecovery: Runnable? = null
+    /** An automatic start looks for whoever is in the car; null for a phone the driver chose, and once one answered. */
+    private var search: PhoneSearch? = null
+    private val _missed = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Addresses (upper case) this search called without an answer; Home says so on their cards. */
+    val missed: StateFlow<Set<String>> = _missed.asStateFlow()
     /** When the last session failed for good ([QUIET_AFTER_FAILURE_MILLIS]). */
     private var lastFailedAt = Long.MIN_VALUE / 2
 
@@ -396,6 +405,8 @@ class SessionManager(
         var connectedOnce = false
         /** The engine's screen waits for CarLink to come to front ([AdapterEvent.HostDeferred]): the phone was not asked yet. */
         var hostDeferred = false
+        /** This phone's turn in the search is over and it stays ([endTurn]). */
+        var turnOver = false
         /** The engine's last progress or retry report: its dial may have just started. */
         var engineMovedAt = now
     }
@@ -606,6 +617,7 @@ class SessionManager(
                     return
                 }
                 if (samePhone && wakeOverNewLink()) return
+                if (!samePhone && takeOver(_state.value as SessionState.Active, PhoneOption(address, phoneName, kind, present = true))) return
                 if (!samePhone && _pendingSwitch.value?.phoneAddress?.equals(address, ignoreCase = true) != true &&
                     address !in offeredThisSession) {
                     offeredThisSession += address
@@ -621,9 +633,59 @@ class SessionManager(
                     note("Bluetooth $engine phone while a phone of the other kind is connected too; asking the driver")
                     _pendingChoice.value = decision.phones
                     if (quiet) environment.returnHome()
-                } else start(SessionRequest(engine, Transport.WIRELESS, address, labelled(address, phoneName)), quiet = quiet)
+                } else start(SessionRequest(engine, Transport.WIRELESS, address, labelled(address, phoneName)), quiet = quiet,
+                    search = PhoneSearch(PhoneOption(address, phoneName, kind, present = true), environment.startablePhones()))
             }
         }
+    }
+
+    // --- Looking for whoever is in the car (PhoneSearch) ---------------------------------------
+
+    /** [phone]'s Bluetooth connected while the search calls a phone that is not there: it is the one in the car. */
+    private fun takeOver(current: SessionState.Active, phone: PhoneOption): Boolean {
+        val s = search ?: return false
+        if (phoneAnswered || everConnected || linked(current.request.phoneAddress) || !startable(phone) || !s.takeOver(phone.address)) return false
+        note("${phone.kind.engine}: this phone's Bluetooth connected while the other is silent; switching to it")
+        call(phone, s)
+        return true
+    }
+
+    private fun linked(address: String?) = address != null && environment.connectedPhones().any { it.address.equals(address, ignoreCase = true) }
+
+    /** [phone] could start now: a phone that would only show a problem must not end the search. */
+    private fun startable(phone: PhoneOption): Boolean {
+        val engine = phone.kind.engine ?: return false
+        if (environment.wirelessUnavailable(engine) || usbHolds(engine)) return false
+        val request = SessionRequest(engine, Transport.WIRELESS, phone.address, phone.name)
+        return environment.preflight(request, environment.wirelessPaths(request).firstOrNull()).isEmpty()
+    }
+
+    private fun call(phone: PhoneOption, s: PhoneSearch) =
+        start(SessionRequest(phone.kind.engine!!, Transport.WIRELESS, phone.address, labelled(phone.address, phone.name)), quiet = quiet, search = s)
+
+    /** When the phone being called has had its turn; null when no other phone's turn can follow. */
+    private fun turnEndsAt(a: Attempt): Long? {
+        val s = search ?: return null
+        if (s.last || a.turnOver || phoneAnswered || everConnected || a.stage != ProgressStage.WAITING_FOR_PHONE) return null
+        // A stereo's module calls the phone itself, for up to 25 s.
+        if (a.request.phoneAddress == null || environment.modulePhoneWaitMillis(a.request) != null) return null
+        return a.stageSince + PhoneSearch.turnMillis(a.plan.engine, profiles.usualMillis(a.request, a.plan.path, a.stage))
+    }
+
+    /** The turn is over: calls the next phone. False: this one stays (it is linked, or there is no other). */
+    private fun endTurn(a: Attempt): Boolean {
+        a.turnOver = true
+        if (linked(a.request.phoneAddress)) return false
+        return callNext(a)
+    }
+
+    private fun callNext(a: Attempt): Boolean {
+        val s = search ?: return false
+        if (phoneAnswered || everConnected) return false
+        val next = s.next(a.request.phoneAddress ?: return false, ::startable) ?: return false
+        note("${a.plan.engine}: no answer in ${clock() - a.startedAt} ms; calling the next phone (${next.kind.engine})")
+        call(next, s)
+        return true
     }
 
     /**
@@ -672,7 +734,7 @@ class SessionManager(
      * Bluetooth car kit, so the phone never connects to it by itself (DA§11.3). Same rules as a
      * Bluetooth wake, plus: only from idle, at most once per [HOME_AUTO_START_COOLDOWN_MILLIS].
      */
-    fun onHomeShown(address: String?, kind: PhoneKind?, phoneName: String?) {
+    fun onHomeShown(address: String?, kind: PhoneKind?, phoneName: String?, others: List<PhoneOption> = emptyList()) {
         noteTrigger("home")
         val engine = kind?.engine ?: return
         if (address == null) return
@@ -691,7 +753,8 @@ class SessionManager(
             else -> {
                 lastHomeAutoStart = now
                 note("Home shown: connecting the last phone ($engine)")
-                start(SessionRequest(engine, Transport.WIRELESS, address, labelled(address, phoneName)))
+                start(SessionRequest(engine, Transport.WIRELESS, address, labelled(address, phoneName)),
+                    search = PhoneSearch(PhoneOption(address, phoneName, kind, present = false), others))
             }
         }
     }
@@ -713,7 +776,7 @@ class SessionManager(
         // Phones that cannot start wirelessly here (or are on USB) are no candidates.
         val usable = options.filter { o -> o.kind.engine?.let { !environment.wirelessUnavailable(it) && !usbHolds(it) } == true }
         when (val decision = PhoneChoice.decide(usable, lastPhone)) {
-            is PhoneChoice.Decision.Start -> onHomeShown(decision.phone.address, decision.phone.kind, decision.phone.name)
+            is PhoneChoice.Decision.Start -> onHomeShown(decision.phone.address, decision.phone.kind, decision.phone.name, usable)
             is PhoneChoice.Decision.Ask -> {
                 if (now - lastHomeAutoStart < HOME_AUTO_START_COOLDOWN_MILLIS) return
                 if (now - lastSessionEndedAt < HOME_AUTO_START_COOLDOWN_MILLIS) return
@@ -801,7 +864,7 @@ class SessionManager(
             else -> return
         }
         environment.autoConnectPaused = false
-        start(request, sameAttempt = true)
+        start(request, sameAttempt = true, search = search?.again())
     }
 
     /**
@@ -834,7 +897,7 @@ class SessionManager(
         val s = _state.value as? SessionState.Blocked ?: return
         if (Problem.EXTERNAL_BLUETOOTH !in s.problems || environment.wirelessUnavailable(s.request.engine)) return
         note("stereo Bluetooth probe changed; starting the blocked request again")
-        start(s.request, sameAttempt = true)
+        start(s.request, sameAttempt = true, search = search)
     }
 
     /**
@@ -913,6 +976,8 @@ class SessionManager(
         wirelessRecovery = null
         connectedSince = null
         redialSince = null
+        search = null
+        _missed.value = emptySet()
         if (_state.value.isActive) lastSessionEndedAt = SystemClock.uptimeMillis()
         // An offer from a Bluetooth phone must not outlive the session (a late tap started a phone that left);
         // a USB phone still plugged in is offered again on its next attach.
@@ -984,7 +1049,7 @@ class SessionManager(
         triggerAtElapsed = SystemClock.elapsedRealtime()
     }
 
-    private fun start(request: SessionRequest, sameAttempt: Boolean = false, quiet: Boolean = false) {
+    private fun start(request: SessionRequest, sameAttempt: Boolean = false, quiet: Boolean = false, search: PhoneSearch? = null) {
         if (!sameAttempt) this.quiet = quiet
         _pendingChoice.value = null // a phone is starting: an open "Which phone?" is answered
         // A retry after the phone had connected is a new attempt, as main's reviewed rule has it.
@@ -994,6 +1059,8 @@ class SessionManager(
         usbLeftWhileProjecting = false
         returnedUsbAttach = null
         stop()
+        this.search = search
+        _missed.value = search?.missed.orEmpty()
         recoveries.clear()
         everConnected = false
         phoneAnswered = false
@@ -1230,6 +1297,8 @@ class SessionManager(
                 }
                 everConnected = true
                 quiet = false
+                search = null
+                _missed.value = emptySet()
                 phoneAnswered = false
                 if (connectedSince == null) connectedSince = now
                 note("${plan.engine} connected on ${where(plan.path, plan.selfMode)} in $took ms")
@@ -1376,6 +1445,7 @@ class SessionManager(
         val deadline = stageDeadline(a)
         var due = a.stageSince + deadline * (a.expiries + 1)
         if (!a.hinted) due = minOf(due, a.stageSince + hintAfter(a, deadline))
+        turnEndsAt(a)?.let { due = minOf(due, it) }
         if (!a.totalFired) due = minOf(due, a.startedAt + totalDeadline(a))
         main.postDelayed(watchdog, (due - clock()).coerceAtLeast(0))
     }
@@ -1385,6 +1455,7 @@ class SessionManager(
         val current = _state.value as? SessionState.Active ?: return
         if (current.phase == SessionState.Phase.Connected) return
         val now = clock()
+        if (turnEndsAt(a)?.let { now >= it } == true && endTurn(a)) return
         val deadline = stageDeadline(a)
         val inStage = now - a.stageSince
         if (!a.hinted && inStage >= hintAfter(a, deadline)) {
@@ -1532,6 +1603,7 @@ class SessionManager(
         com.carlink.core.learn.Adaptive.noteEnd("failed-${reason.name.lowercase()}")
         recordProjectionLoss()
         if (scheduleWirelessRecovery(a, reason, detail)) return
+        if (reason in NO_ANSWER && callNext(a)) return
         note("${a.plan.engine} failed: $reason${detail?.let { " ($it)" } ?: ""}")
         // The engine's stop re-enumerates a USB phone; that attach must not restart the failed
         // session over and over while the failure ("unplug and plug in again") is on screen.
@@ -1732,6 +1804,8 @@ class SessionManager(
         private const val MAX_LINK_WAKES = 3
         /** Short first: most drops are over by then (Tang 2026-12-18: 10 s of a 2 min recovery was this pause alone). */
         private val WIRELESS_RECOVERY_DELAYS_MILLIS = longArrayOf(2_000L, 5_000L, 10_000L, 10_000L)
+        /** Failures of a phone that is not there: the search goes on. */
+        private val NO_ANSWER = setOf(FailureReason.PHONE_DID_NOT_ANSWER, FailureReason.BLUETOOTH)
         private val RECOVERABLE_WIRELESS_FAILURES = setOf(
             FailureReason.LINK_TOO_WEAK, FailureReason.PHONE_DID_NOT_ANSWER,
             FailureReason.PHONE_REFUSED_WIFI, FailureReason.PHONE_NEVER_REACHED_CAR,

@@ -125,6 +125,8 @@ data class LinkState(
     val stepMillis: Map<Int, Long> = emptyMap(),
     /** When the picture came, on the uptime clock (`SystemClock.uptimeMillis`); null unless [LinkStage.CONNECTED]. */
     val connectedAt: Long? = null,
+    /** The session's phone; null for a cable (no Bluetooth address) and before a session. */
+    val phoneAddress: String? = null,
 ) {
     val isActive: Boolean get() = stage != LinkStage.IDLE && stage != LinkStage.FAILED
 

@@ -28,6 +28,8 @@ data class PairedPhone(
     val connected: Boolean,
     /** "iPhone 12 mini · iOS 26.5.2", learned from a CarPlay session; null until one ran. */
     val detail: String? = null,
+    /** It ran here on a cable but is not paired: it cannot connect wirelessly. */
+    val cableOnly: Boolean = false,
 )
 
 /** Whether CarLink can list phones at all. */
@@ -151,7 +153,7 @@ class PhonesRepository(
         val androidReady = _availability.value == BluetoothAvailability.READY
         if (module) _availability.value = BluetoothAvailability.READY
         if (!androidReady && !module) {
-            _phones.value = sessionPhones(emptySet())
+            _phones.value = sessionPhones(emptySet(), pairedKnown = false)
             return
         }
         val bonded = if (androidReady) runCatching { adapter!!.bondedDevices }.getOrNull().orEmpty() else emptySet()
@@ -177,9 +179,10 @@ class PhonesRepository(
                 )
             }
         val have = listed.map { it.address }.toSet()
-        val extra = (if (module) modulePhones(have) else emptyList()).let { m -> m + sessionPhones(have + m.map { it.address }) }
+        val extra = (if (module) modulePhones(have) else emptyList()).let { m -> m + sessionPhones(have + m.map { it.address }, pairedKnown = androidReady) }
         _phones.value = distinguishSameNames(listed + extra)
             .sortedWith(compareByDescending<PairedPhone> { it.connected }.thenBy { it.name.lowercase() })
+            .also { latest = it }
     }
 
     /**
@@ -202,8 +205,9 @@ class PhonesRepository(
     /**
      * Phones that ran a session here (the phone's own report is a fact) but are not in Android's paired
      * list: a wired iPhone with Bluetooth off or unbonded. Same address as a bonded phone = that entry, no duplicate.
+     * [pairedKnown]: Android's paired list was read, so a phone missing from it can only use the cable.
      */
-    private fun sessionPhones(listed: Set<String>): List<PairedPhone> {
+    private fun sessionPhones(listed: Set<String>, pairedKnown: Boolean): List<PairedPhone> {
         val last = com.carlink.core.connection.DeviceEnvironment.lastPhoneAddress(app)
         return knownPhones.allFacts()
             .filter { (address, f) -> address !in listed && !address.startsWith("USB:") && f.kind?.source == FactSource.SESSION }
@@ -213,11 +217,14 @@ class PhonesRepository(
                 val detail = listOfNotNull(f.detail(), if (!wireless) "USB" else null,
                     if (address.equals(last, ignoreCase = true)) "last used" else null).joinToString(" · ").ifEmpty { null }
                 PairedPhone(address, knownPhones.nameOf(address) ?: f.name?.value ?: f.modelLabel() ?: if (kind == PhoneKind.IPHONE) "iPhone" else "Android phone",
-                    kind, connected = false, detail = detail)
+                    kind, connected = false, detail = detail, cableOnly = pairedKnown || !wireless)
             }
     }
 
     companion object {
+        /** The list as last read in this process, for Android Auto's window (connection/PhoneCard). */
+        @Volatile internal var latest: List<PairedPhone> = emptyList()
+
         /** Phones sharing a name ("iPhone") get the end of their address, so the driver can tell them apart. */
         fun distinguishSameNames(phones: List<PairedPhone>): List<PairedPhone> {
             val counts = phones.groupingBy { it.name.trim().lowercase() }.eachCount()

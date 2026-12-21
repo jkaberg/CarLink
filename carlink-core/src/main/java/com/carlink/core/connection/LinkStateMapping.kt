@@ -26,7 +26,7 @@ fun SessionState.toLinkState(directVideoOutput: Boolean = true): LinkState = whe
         stage?.let(::stepOf) ?: 0, if (stage != null) STEPS else 0, detail = EngineWording.clean(detail), problem = reason.toLinkProblem(), path = path)
     is SessionState.Active -> activeLinkState().copy(notice = linkNotice(directVideoOutput), path = path,
         stepMillis = stageMillis.mapKeys { stepOf(it.key) },
-        connectedAt = connectedAt.takeIf { phase == SessionState.Phase.Connected })
+        connectedAt = connectedAt.takeIf { phase == SessionState.Phase.Connected }, phoneAddress = request.phoneAddress)
 }
 
 private fun SessionState.Active.activeLinkState(): LinkState = when (val p = phase) {
@@ -107,7 +107,7 @@ const val DETAIL_PHONE_NOT_ANSWERING = "phone_not_answering"
 /** Home's timeline: waiting, handshake, joining Wi-Fi, starting the picture. */
 private const val STEPS = 4
 
-private fun stepOf(stage: ProgressStage) = when (stage) {
+internal fun stepOf(stage: ProgressStage) = when (stage) {
     ProgressStage.WAITING_FOR_PHONE, ProgressStage.PHONE_NOT_ANSWERING -> 1
     ProgressStage.HANDSHAKE -> 2
     ProgressStage.JOINING_WIFI -> 3

@@ -205,21 +205,37 @@ object Connection {
         }, "carlink-home-probe").start()
     }
 
-    private fun homeShown(app: Context) {
-        val known = com.carlink.core.detect.KnownPhones(app)
-        val bonded = runCatching {
-            app.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.bondedDevices
-                ?.associate { com.carlink.core.detect.KnownPhones.normalize(it.address) to it.name }
-        }.getOrNull().orEmpty()
-        // Every phone CarLink knows, with whether its Bluetooth is connected now (PhoneChoice). On an
-        // ordinary stereo a phone no longer paired with Android cannot start: it failed "not paired"
-        // on every Home (issue #18), so only paired phones are candidates there.
-        val viaModule = DeviceEnvironment.moduleCarriesBluetooth(app)
-        val options = known.all().filterKeys { viaModule || it in bonded }.map { (address, kind) ->
-            PhoneOption(address, known.label(address, bonded[address]) ?: known.nameOf(address), kind,
-                present = address in bonded && BluetoothWarmup.linked(app, address))
+    /**
+     * The phones Android Auto's window shows while [plan] connects: Home's own list (one card when Home
+     * never ran), so its opening looks like Home still being there.
+     */
+    internal fun phoneCards(context: Context, plan: SessionPlan): List<PhoneCard> {
+        val missed = get(context).missed.value
+        val cards = com.carlink.core.detect.PhonesRepository.latest.map {
+            PhoneCard(it.address, it.name, it.kind, active = it.address.equals(plan.phoneAddress, ignoreCase = true), missed = it.address.uppercase() in missed,
+                cableOnly = it.cableOnly)
         }
-        get(app).onHomeShown(options, DeviceEnvironment.lastPhoneAddress(app))
+        return if (cards.any { it.active } || plan.phoneName == null) cards
+            else listOf(PhoneCard(plan.phoneAddress.orEmpty(), plan.phoneName, com.carlink.core.core.PhoneKind.ANDROID, active = true)) + cards
+    }
+
+    /** The driver tapped another phone's card in Android Auto's window. */
+    internal fun choosePhone(context: Context, address: String) {
+        val phone = com.carlink.core.detect.PhonesRepository.latest.firstOrNull { it.address.equals(address, ignoreCase = true) } ?: return
+        choosePhone(context, phone)
+    }
+
+    /** Connects [phone]. False: it can only use a cable and none is plugged in; the caller tells the driver. */
+    fun choosePhone(context: Context, phone: com.carlink.core.detect.PairedPhone): Boolean {
+        val engine = phone.kind.engine
+        if (!phone.cableOnly || engine == null) get(context).connect(phone.address, phone.kind, phone.name)
+        else if (DeviceEnvironment.usbPhonePresent(context, engine)) get(context).connect(null, phone.kind, phone.name, com.carlink.core.core.Transport.USB)
+        else return false
+        return true
+    }
+
+    private fun homeShown(app: Context) {
+        get(app).onHomeShown(DeviceEnvironment.startablePhones(app), DeviceEnvironment.lastPhoneAddress(app))
     }
 
     /**

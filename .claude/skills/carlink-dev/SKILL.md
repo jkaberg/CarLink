@@ -43,6 +43,9 @@ entry/ (USB, boot, Bluetooth)  ui/ (Home, Settings, …)  switcher/ (bubble, swi
     driver's pause (`CarLinkPreferences.autoConnectPaused`, set by Disconnect/Cancel/unplug,
     expires after 10 min), and are skipped while a phone of that engine is plugged in and USB
     auto-start is on (issue #4: never wireless on the cable);
+  - an automatic start looks for whoever is in the car (`PhoneSearch`): a silent phone's turn ends
+    after ~7 s and the next recent phone is called; a phone whose Bluetooth links meanwhile takes
+    over. Never after a phone answered, for a phone the driver tapped, or on a module stereo;
   - USB is deliberate: a USB phone starts at once when idle; during a session it sets
     `pendingSwitch` ("Switch to <phone>?"); the engines' own re-enumeration is not a new session;
   - an orphaned engine session found at start-up is stopped (the driver must see what runs);

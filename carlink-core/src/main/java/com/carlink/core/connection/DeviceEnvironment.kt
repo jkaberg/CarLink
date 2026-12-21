@@ -166,7 +166,8 @@ class DeviceEnvironment(
     override fun rememberPhone(phoneAddress: String, kind: PhoneKind?, name: String?) {
         kind?.let { knownPhones.remember(phoneAddress, it) }
         knownPhones.rememberName(phoneAddress, name)
-        lastPhone(app).edit().putString(KEY_LAST_PHONE, phoneAddress).apply()
+        val recent = (listOf(com.carlink.core.detect.KnownPhones.normalize(phoneAddress)) + recentPhones(app)).distinct().take(RECENT_PHONES)
+        lastPhone(app).edit().putString(KEY_LAST_PHONE, phoneAddress).putString(KEY_RECENT_PHONES, recent.joinToString(",")).apply()
     }
 
     override fun phoneLabel(phoneAddress: String, name: String?): String? = knownPhones.label(phoneAddress, name)
@@ -192,14 +193,13 @@ class DeviceEnvironment(
         .filterKeys { BluetoothWarmup.linked(app, it) }
         .map { (address, kind) -> PhoneOption(address, knownPhones.nameOf(address), kind, present = true) }
 
+    override fun startablePhones(): List<PhoneOption> = startablePhones(app)
+
     /** The iPhone the stereo's module reported for the last CarPlay link (address, name). */
     override fun modulePhone(engine: Engine): Pair<String, String?>? =
         if (engine == Engine.CARPLAY) com.shilapi.xcertplay.transport.ModuleIap2Route.lastPhone else null
 
-    override fun usbPhonePresent(engine: Engine): Boolean =
-        app.getSystemService(UsbManager::class.java)?.deviceList?.values.orEmpty().any { device ->
-            runCatching { PhoneClassifier.classifyUsb(UsbRouterActivity.describe(device)).engine == engine }.getOrDefault(false)
-        }
+    override fun usbPhonePresent(engine: Engine): Boolean = usbPhonePresent(app, engine)
 
     // A marker the next start checks: did the system die under this attempt? Another path ends a Wi-Fi Direct one.
     override fun onStarting(path: WirelessPath?) = WifiDirectCrashGuard.starting(app, path)
@@ -389,6 +389,40 @@ class DeviceEnvironment(
 
         /** The phone the driver last connected or asked for; Home's main button offers it first. */
         fun lastPhoneAddress(context: Context): String? = lastPhone(context).getString(KEY_LAST_PHONE, null)
+
+        /** Phones used here, most recent first. */
+        private fun recentPhones(context: Context): List<String> =
+            lastPhone(context).getString(KEY_RECENT_PHONES, null).orEmpty().split(",").filter { it.isNotBlank() }
+
+        /** A phone of [engine] is on the cable (any process). */
+        fun usbPhonePresent(context: Context, engine: Engine): Boolean =
+            context.applicationContext.getSystemService(UsbManager::class.java)?.deviceList?.values.orEmpty().any { device ->
+                runCatching { PhoneClassifier.classifyUsb(UsbRouterActivity.describe(device)).engine == engine }.getOrDefault(false)
+            }
+
+        private const val KEY_RECENT_PHONES = "recent"
+        private const val RECENT_PHONES = 6
+
+        /**
+         * Every phone CarLink knows, most recently used first, with whether its Bluetooth is connected
+         * now (PhoneChoice, PhoneSearch). On an ordinary stereo a phone no longer paired with Android
+         * cannot start: it failed "not paired" on every Home (issue #18), so only paired phones there.
+         */
+        @android.annotation.SuppressLint("MissingPermission") // The names are read only when the permission allows.
+        fun startablePhones(context: Context): List<PhoneOption> {
+            val app = context.applicationContext
+            val known = com.carlink.core.detect.KnownPhones(app)
+            val bonded = runCatching {
+                app.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.bondedDevices
+                    ?.associate { com.carlink.core.detect.KnownPhones.normalize(it.address) to it.name }
+            }.getOrNull().orEmpty()
+            val viaModule = moduleCarriesBluetooth(app)
+            val recent = recentPhones(app)
+            return known.all().filterKeys { viaModule || it in bonded }.map { (address, kind) ->
+                PhoneOption(address, known.label(address, bonded[address]) ?: known.nameOf(address), kind,
+                    present = address in bonded && BluetoothWarmup.linked(app, address))
+            }.sortedBy { o -> recent.indexOf(o.address).let { if (it < 0) Int.MAX_VALUE else it } }
+        }
 
         val ANDROID_AUTO_KEY_RECEIVERS = listOf(
             "com.andrerinas.openheadunit.connection.CarKeyReceiver",
