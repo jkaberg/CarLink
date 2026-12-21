@@ -6,6 +6,11 @@ is what the in-app update popup shows.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-21
+- Several phones in the family: CarLink now finds the one that is in the car much sooner. It still tries the phone used last first, but when that one doesn’t answer within about 7 seconds (10 for Android Auto) it tries the next, up to three phones in turns. A phone whose Bluetooth connects by itself meanwhile takes over at once. A phone that has answered, or that you tapped, is never left for another. Not yet proven with two real phones in a car.
+- Connecting now shows all your phones, on every CarLink screen: the logo on the connecting phone fills up as the connection gets on. Tap that phone to cancel, or tap another to connect it instead. With more than four phones the row scrolls.
+- A phone that has only been used with a cable says “Cable only”, and tapping it while it isn’t plugged in tells you to connect the cable.
+
 ## [1.4.0] - 2026-12-19
 The first stable release. It also has everything from the test versions 1.1.0 to 1.3.0.
 
