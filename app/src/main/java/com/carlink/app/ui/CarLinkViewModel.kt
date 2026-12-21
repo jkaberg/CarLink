@@ -126,6 +126,8 @@ data class HomeState(
     val connectedSince: Long?,
     /** UI only: the kinds of phone plugged in by USB right now, for "Plugged in (USB)" labels. */
     val usbKinds: Set<PhoneKind> = emptySet(),
+    /** Addresses (upper case) called before the connecting phone, without an answer. */
+    val missed: Set<String> = emptySet(),
 )
 
 /**
@@ -216,7 +218,7 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         link, phonesRepository.phones, phonesRepository.availability, _connectedSince, _usbKinds,
     ) { link, phones, bluetooth, since, usb ->
         HomeState(link, phones, bluetooth, defaultPhone(phones), since, usb)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly,
+    }.combine(session.missed) { home, missed -> home.copy(missed = missed) }.stateIn(viewModelScope, SharingStarted.Eagerly,
         HomeState(LinkState.Idle, emptyList(), BluetoothAvailability.READY, null, null))
 
     /** Each known phone's connection health (Diagnostics › Phones). */
@@ -375,7 +377,7 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     fun connect(phone: PairedPhone) {
         _connection.value = _connection.value.copy(autoConnectPaused = false)
         _attemptStartedAt.value = SystemClock.elapsedRealtime()
-        session.connect(phone.address, phone.kind, phone.name, Transport.WIRELESS)
+        com.carlink.app.ui.home.CarPlayWaitingContent.choosePhone(app, phone)
     }
 
     /**

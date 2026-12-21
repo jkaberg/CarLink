@@ -105,9 +105,15 @@ public API (with CarLink's version in the user agent).
 
 ## What the app has
 
-- **One Home screen.** "Which phone?" with a card per paired phone, a spinner while one connects, or
-  a plain-language problem with its one-tap fix. Long-press a card to manage or forget a phone; the
-  cog opens Settings.
+- **One Home screen.** "Which phone?" with a card per phone, or a plain-language problem with its
+  one-tap fix. While a phone connects, the logo on it fills up; tap it to cancel, or tap another
+  phone to connect that one instead. "Cable only" is a phone that isn't paired: plug it in. With more
+  than four phones the row scrolls. Long-press a card to manage or forget a phone; the cog opens
+  Settings.
+- **Finds the phone that is in the car.** CarLink tries the phone used last first. If it stays silent
+  for about 7 seconds (10 for Android Auto), the next of your three most recent phones is tried, in
+  turns; a phone whose Bluetooth connects meanwhile takes over at once. Once a phone has answered, or
+  you tapped one, CarLink stays with it.
 - **Native settings.** Every screen is CarLink's own, never an engine's settings app. Settings
   shared by both engines (picture, interface size, day/night, driving side, sound routing,
   location, connection method) are one setting written into each engine before each session.

@@ -42,6 +42,8 @@ object CarPlayWaitingContent {
         val actions = object : HomeActions {
             override fun disconnect() = session.disconnect()
             override fun retry() = session.retry()
+            // Another phone's card: it connects instead.
+            override fun switchTo(phone: PairedPhone) = choosePhone(context, phone)
             override fun dismissFailure() { session.dismissFailure(); openHome(context) }
             override fun navigate(route: Route) { context.startActivity(homeIntent(context, route)) }
             override fun fix(problem: LinkProblem) = openHome(context)
@@ -61,6 +63,7 @@ object CarPlayWaitingContent {
                 onDispose { repository.stop() }
             }
             val phones by repository.phones.collectAsStateWithLifecycle()
+            val missed by session.missed.collectAsStateWithLifecycle()
             val bluetooth by repository.availability.collectAsStateWithLifecycle()
             val profile = UiProfileDetector.detect(context, preferences.uiProfileMode)
             CarLinkTheme(profile, preferences.themeMode, preferences.interfaceScale,
@@ -75,7 +78,7 @@ object CarPlayWaitingContent {
                 }
                 HomeContent(
                     HomeUi(
-                        home = HomeState(link, phones, bluetooth, phone, null),
+                        home = HomeState(link, phones, bluetooth, phone, null, missed = missed),
                         connection = ConnectionPrefs(connectionPrefs.autoConnectUsb, connectionPrefs.autoConnectBluetooth,
                             connectionPrefs.startOnBoot, connectionPrefs.autoConnectPaused),
                         network = active?.path?.let { NetworkPreview(path = it, ssid = null) },
@@ -87,6 +90,15 @@ object CarPlayWaitingContent {
             }
         }
     }
+
+    /** Connects [phone]; one that is not paired needs its cable, and says so when it is not plugged in. */
+    internal fun choosePhone(context: Context, phone: PairedPhone) {
+        if (!Connection.choosePhone(context, phone)) cableHint(context, phone.name)
+    }
+
+    /** Also from Android Auto's window (engine/ConnectingOverlay.kt). */
+    internal fun cableHint(context: Context, name: String) = android.widget.Toast.makeText(context.applicationContext,
+        context.getString(com.carlink.app.R.string.carlink_home_plug_in, com.carlink.app.ui.components.isolate(name)), android.widget.Toast.LENGTH_LONG).show()
 
     /**
      * Fixes and settings live in CarLink's Home; the attempt keeps its state there. Settings opens

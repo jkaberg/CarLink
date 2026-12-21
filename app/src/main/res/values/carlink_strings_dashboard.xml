@@ -84,9 +84,13 @@
     <string name="carlink_home_connecting_connect_bluetooth">Connect %1$s in Bluetooth. Android Auto starts by itself as soon as it\u2019s connected.</string>
     <string name="carlink_home_bluetooth_settings">Bluetooth settings</string>
     <!-- A wireless attempt the phone has not answered for 10 s (connection detail "phone_not_answering"). -->
-    <string name="carlink_home_not_answering_title">Your phone isn’t answering</string>
-    <string name="carlink_home_not_answering_title_iphone">iPhone not reachable over Bluetooth</string>
-    <string name="carlink_home_not_answering_body_iphone">Unlock %1$s and check that its Bluetooth is on, or plug it in with a cable. If it still refuses: on the iPhone, Settings › General › CarPlay must not have forgotten this car, Screen Time › Content &amp; Privacy › Allowed Apps must allow CarPlay, and Allow CarPlay While Locked must be on.</string>
+    <string name="carlink_home_not_answering">Not answering yet</string>
+    <!-- On the card of a phone CarLink called before the one it is calling now. -->
+    <string name="carlink_home_missed">Didn’t answer</string>
+    <!-- On the card of a phone that ran here on a cable but is not paired; the second when it is tapped with no cable in. -->
+    <string name="carlink_home_cable_phone">Cable only</string>
+    <string name="carlink_home_plug_in">%1$s isn’t plugged in. Connect it with its cable.</string>
+    <string name="carlink_home_not_answering_body_iphone">Unlock %1$s and check that its Bluetooth is on, or plug it in with a cable.</string>
     <string name="carlink_home_not_answering_body_usb">Unlock %1$s and accept the prompt on its screen. If nothing happens, unplug it and plug it in again.</string>
     <string name="carlink_home_server_waiting">Looking for %1$s’s head unit server. Keep this screen on the phone’s hotspot. On the phone, open Android Auto’s settings, tap Version until developer settings unlock, then choose Start head unit server from the menu. It turns off when the phone restarts.</string>
     <string name="carlink_home_not_answering_body_android">Make sure %1$s has Bluetooth on and is unlocked, then keep it near this screen. Android Auto starts by itself once it connects.</string>
@@ -139,6 +143,7 @@
     <string name="carlink_home_error_weak_body">Try again. If it keeps happening, keep your phone close to the screen, check the connection log in Diagnostics, or plug in with a cable.</string>
     <string name="carlink_home_error_no_answer_title">Your phone didn’t answer</string>
     <string name="carlink_home_error_no_answer_body">Unlock your phone, make sure its Bluetooth is on and connected to this screen, then try again.</string>
+    <string name="carlink_home_error_no_answer_body_iphone">Unlock your iPhone and make sure its Bluetooth is on, then try again. If it still refuses: on the iPhone, Settings › General › CarPlay must not have forgotten this car, Screen Time › Content &amp; Privacy › Allowed Apps must allow CarPlay, and Allow CarPlay While Locked must be on.</string>
     <string name="carlink_home_error_bluetooth_title">Bluetooth connection failed</string>
     <string name="carlink_home_error_bluetooth_body">On your phone, turn Bluetooth off and on, then try again. If it keeps failing, forget this screen and pair again.</string>
     <!-- The stereo's Bluetooth is an external module apps cannot use (detect/ExternalBluetoothProbe). -->
@@ -228,7 +233,6 @@
 
     <!-- Home, Concept E "Flow Pro": strip, connection line, right panel and dock. -->
     <string name="carlink_home_which_phone">Which phone?</string>
-    <string name="carlink_home_connecting_to">Connecting to %1$s</string>
     <string name="carlink_home_another_phone">Another phone</string>
     <string name="carlink_home_switch_phone_heading">Switch phone</string>
 </resources>

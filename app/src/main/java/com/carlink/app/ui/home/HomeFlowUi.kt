@@ -34,7 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,16 +42,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -72,6 +69,8 @@ import com.carlink.app.ui.components.engineName
 import com.carlink.app.ui.components.isolate
 import com.carlink.app.ui.flow.ButtonStyle
 import com.carlink.app.ui.flow.FlowButton
+import com.carlink.app.ui.flow.FlowColors
+import com.carlink.app.ui.flow.FlowSizes
 import com.carlink.app.ui.flow.flowColors
 import com.carlink.app.ui.flow.flowFocus
 import com.carlink.app.ui.flow.flowSizes
@@ -84,7 +83,9 @@ import com.carlink.app.ui.theme.UiProfile
 import com.carlink.core.core.Engine
 import com.carlink.core.core.LinkNoticeKind
 import com.carlink.core.core.LinkProblem
+import com.carlink.core.core.LinkState
 import com.carlink.core.core.PhoneKind
+import com.carlink.core.core.Transport
 import com.carlink.core.detect.PairedPhone
 import com.carlink.core.settings.ConnectionMethod
 
@@ -96,7 +97,7 @@ internal class HomeLocal(
 )
 
 /**
- * Home: one thing at a time. "Which phone?" with a card per phone, a spinner while one connects, or
+ * Home: one thing at a time. "Which phone?" with a card per phone, the same cards while one connects, or
  * one sentence and its fix when something is in the way. Everything else is behind the cog.
  */
 @Composable
@@ -110,7 +111,6 @@ internal fun FlowHome(ui: HomeUi, actions: HomeActions, local: HomeLocal) {
 
     Box(Modifier.fillMaxSize().background(flowColors.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         when {
-            mode == HomeMode.CONNECTING -> Connecting(ui, actions, primary)
             mode.choosesPhone(ui) -> ChoosePhone(mode, ui, actions, primary)
             else -> Message(mode, ui, actions, local, primary)
         }
@@ -121,9 +121,9 @@ internal fun FlowHome(ui: HomeUi, actions: HomeActions, local: HomeLocal) {
     }
 }
 
-/** Whether Home asks "Which phone?": a phone to choose is known, or connects through the stereo's module without being known. */
+/** Whether Home shows the phones' cards: a phone to choose is known (or connects through the stereo's module), or one is connecting. */
 internal fun HomeMode.choosesPhone(ui: HomeUi): Boolean = when (this) {
-    HomeMode.CONNECTED, HomeMode.READY_PHONE -> true
+    HomeMode.CONNECTED, HomeMode.READY_PHONE, HomeMode.CONNECTING, HomeMode.NOT_ANSWERING -> true
     HomeMode.READY_EMPTY -> ui.home.phones.isNotEmpty() || ui.bluetoothViaModule
     else -> false
 }
@@ -149,33 +149,59 @@ private fun CornerButton(icon: Int, label: String, onClick: () -> Unit) {
 
 // --- Which phone? ------------------------------------------------------------------------------
 
+/** What a card's phone is doing; its words are the card's second line. */
+internal enum class CardState { IDLE, CONNECTING, NOT_ANSWERING, MISSED, CONNECTED }
+
 /** One card: a phone, or another way to start ([art] null). */
-private class Choice(val name: String, val sub: String?, val connected: Boolean = false, val art: PhoneKind? = null,
-                     val onHold: (() -> Unit)? = null, val onClick: () -> Unit)
+private class Choice(val name: String, val sub: String?, val state: CardState = CardState.IDLE, val art: PhoneKind? = null,
+                     /** How far its connection is, 1-4. */
+                     val step: Int = 0, val onHold: (() -> Unit)? = null, val onClick: () -> Unit) {
+    /** The session's own phone. */
+    val current get() = connecting || state == CardState.CONNECTED
+    /** A tap on it cancels. */
+    val connecting get() = state == CardState.CONNECTING || state == CardState.NOT_ANSWERING
+}
+
+/** [phone] is the session's: by its address, or by its name on a cable (no Bluetooth address). */
+internal fun sessionPhone(link: LinkState, phone: PairedPhone): Boolean =
+    link.phoneAddress?.equals(phone.address, ignoreCase = true) ?: (link.phoneName != null && phone.name == link.phoneName)
 
 @Composable
 private fun choices(mode: HomeMode, ui: HomeUi, actions: HomeActions): List<Choice> {
     val link = ui.home.link
-    val connected = mode == HomeMode.CONNECTED
-    val list = mutableListOf<Choice>()
-    // A cable session's phone may not be a paired one: it still gets its card.
-    if (connected && ui.home.phones.none { it.name == link.phoneName }) {
-        list += Choice(link.phoneName?.let(::isolate) ?: link.engine?.let { engineName(it) }.orEmpty(), null, connected = true,
-            art = if (link.engine == Engine.CARPLAY) PhoneKind.IPHONE else PhoneKind.ANDROID, onClick = actions::returnToProjection)
+    val session = when (mode) {
+        HomeMode.CONNECTED -> CardState.CONNECTED
+        HomeMode.CONNECTING -> CardState.CONNECTING
+        HomeMode.NOT_ANSWERING -> CardState.NOT_ANSWERING
+        else -> null
     }
-    ui.home.phones.forEach { phone ->
-        val current = connected && phone.name == link.phoneName
-        list += Choice(isolate(phone.name), phoneRuns(phone), current, phone.kind, onHold = actions::openPhones) {
+    val list = mutableListOf<Choice>()
+    // The session's own card: back to the picture, or cancel while there is none yet.
+    val own: () -> Unit = if (session == CardState.CONNECTED) actions::returnToProjection else actions::disconnect
+    // A cable session's phone may not be a paired one: it still gets its card.
+    if (session != null && ui.home.phones.none { sessionPhone(link, it) }) {
+        list += Choice(link.phoneName?.let(::isolate) ?: link.engine?.let { engineName(it) }.orEmpty(), null, session,
+            art = if (link.engine == Engine.CARPLAY) PhoneKind.IPHONE else PhoneKind.ANDROID, step = link.step, onClick = own)
+    }
+    // By name only: a card must not move because its phone's Bluetooth comes or goes.
+    ui.home.phones.sortedBy { it.name.lowercase() }.forEach { phone ->
+        val state = when {
+            session != null && sessionPhone(link, phone) -> session
+            session != null && phone.address.uppercase() in ui.home.missed -> CardState.MISSED
+            else -> CardState.IDLE
+        }
+        list += Choice(isolate(phone.name), if (phone.cableOnly) stringResource(R.string.carlink_home_cable_phone) else phoneRuns(phone), state,
+            phone.kind, step = link.step, onHold = actions::openPhones) {
             when {
-                current -> actions.returnToProjection()
+                session != null && sessionPhone(link, phone) -> own()
                 // A phone of unknown kind asks first (the Phones sheet's chooser).
                 phone.kind == PhoneKind.UNKNOWN -> actions.openPhones()
-                connected -> actions.switchTo(phone)
+                session != null -> actions.switchTo(phone)
                 else -> actions.connect(phone)
             }
         }
     }
-    if (!connected) {
+    if (session == null) {
         // A module stereo cannot list the phones paired with its module: a new one connects through it.
         if (ui.bluetoothViaModule) {
             list += Choice(stringResource(R.string.carlink_home_new_iphone), null, art = PhoneKind.IPHONE) { actions.connectNew(PhoneKind.IPHONE) }
@@ -188,46 +214,73 @@ private fun choices(mode: HomeMode, ui: HomeUi, actions: HomeActions): List<Choi
     return list
 }
 
+/** The card's second line: what its phone is doing, else what it starts. */
+@Composable
+private fun Choice.line(): String? = stateLine(state)?.let { stringResource(it) } ?: sub
+
+internal fun stateLine(state: CardState): Int? = when (state) {
+    CardState.IDLE -> null
+    CardState.CONNECTING -> R.string.carlink_home_eyebrow_connecting
+    CardState.NOT_ANSWERING -> R.string.carlink_home_not_answering
+    CardState.MISSED -> R.string.carlink_home_missed
+    CardState.CONNECTED -> R.string.carlink_home_eyebrow_connected
+}
+
+/** Also for the Android Auto window, which is not Compose (engine/ConnectingOverlay.kt). */
+internal fun stateColor(state: CardState, c: FlowColors): Color = when (state) {
+    CardState.CONNECTING -> c.accText
+    CardState.NOT_ANSWERING -> c.warn
+    CardState.CONNECTED -> c.ok
+    else -> c.dim
+}
+
 /** "CarPlay" or "Android Auto": what [phone] starts. */
 @Composable
 internal fun phoneRuns(phone: PairedPhone): String =
     phone.kind.engine?.let { engineName(it) } ?: stringResource(R.string.carlink_home_kind_title)
 
+/** The phones' cards; the same place for every card and button whether Home asks, connects or is connected. */
 @Composable
 private fun ChoosePhone(mode: HomeMode, ui: HomeUi, actions: HomeActions, primary: FocusRequester) {
     val s = flowSizes
-    val car = CarLinkTokens.profile == UiProfile.CAR
     val choices = choices(mode, ui, actions)
+    val connecting = mode == HomeMode.CONNECTING || mode == HomeMode.NOT_ANSWERING
     val add = if (ui.bluetoothViaModule) actions::openPhones else actions::pairPhone
+    // Wheel and D-pad start on the session's phone, else the one used last.
+    val first = choices.indexOfFirst { it.current }.takeIf { it >= 0 }
+        ?: choices.indexOfFirst { it.name == ui.home.defaultPhone?.let { phone -> isolate(phone.name) } }.coerceAtLeast(0)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val cardWidth = if (car) 420.dp else if (maxWidth >= 1000.dp) 320.dp else 220.dp
-        val cardHeight = minOf(cardWidth * 0.98f, maxHeight * 0.52f)
+        val cards = cardLayout(maxWidth, maxHeight, s, CarLinkTokens.profile == UiProfile.CAR, choices.size)
         val title = @Composable {
-            Text(stringResource(R.string.carlink_home_which_phone), style = flowTitle(s.title), color = flowColors.fg,
+            Text(stringResource(if (connecting) R.string.carlink_home_eyebrow_connecting else R.string.carlink_home_which_phone),
+                style = flowTitle(if (cards != null) s.title else s.title * ROWS_TITLE), color = flowColors.fg,
                 // Clear of the cog beside it.
-                modifier = Modifier.padding(end = s.button).semantics { heading() })
+                modifier = Modifier.padding(end = s.button).semantics { heading(); liveRegion = LiveRegionMode.Polite })
         }
-        val disconnect = @Composable {
-            if (mode == HomeMode.CONNECTED) FlowButton(stringResource(R.string.carlink_home_disconnect), ButtonStyle.GHOST,
-                actions::disconnect, compact = true)
-        }
-        if (maxWidth > maxHeight && cardHeight >= s.row * 2) {
-            val gap = s.gap * 1.4f
-            val content = (cardWidth + gap) * choices.size + cardWidth * ADD_SHARE
+        if (cards != null) {
             // Room inside the scrolling row for the focus ring around its cards.
             val ring = s.focusGap + 8.dp
-            val fits = content <= maxWidth - s.margin * 2
-            Column(Modifier.fillMaxSize().padding(horizontal = if (fits) (maxWidth - content) / 2 - ring else s.margin - ring),
-                verticalArrangement = Arrangement.spacedBy(s.gap * 1.4f, Alignment.CenterVertically)) {
-                Box(Modifier.padding(start = ring)) { title() }
-                Row(Modifier.focusGroup().then(if (fits) Modifier else Modifier.horizontalScroll(rememberScrollState())).padding(ring),
-                    horizontalArrangement = Arrangement.spacedBy(gap)) {
+            val scroll = rememberScrollState()
+            // Only as far as needed: a connecting phone that already shows does not move the shelf.
+            val seen = with(LocalDensity.current) { cards.scrollFor(first, maxWidth).let { it.start.roundToPx()..it.endInclusive.roundToPx() } }
+            if (!cards.fits) LaunchedEffect(first, connecting) { if (connecting) scroll.animateScrollTo(scroll.value.coerceIn(seen)) }
+            val beside = Modifier.padding(horizontal = cards.start)
+            Column(Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(cards.gap, Alignment.CenterVertically)) {
+                Box(beside) { title() }
+                // A scrolling shelf runs to the edges of the window, so the phones past them show that there are more.
+                Row(Modifier.focusGroup().then(if (cards.fits) Modifier else Modifier.horizontalScroll(scroll))
+                    .padding(horizontal = cards.start, vertical = ring),
+                    horizontalArrangement = Arrangement.spacedBy(cards.gap)) {
                     choices.forEachIndexed { i, choice ->
-                        PhoneCard(choice, Modifier.size(cardWidth, cardHeight), if (i == 0) Modifier.focusRequester(primary) else Modifier)
+                        PhoneCard(choice, cards, if (i == first) Modifier.focusRequester(primary) else Modifier,
+                            dimmed = connecting && !choice.current)
                     }
-                    AddCard(add, Modifier.size(cardWidth * ADD_SHARE, cardHeight))
+                    if (!connecting && cards.roomToAdd) AddCard(add, Modifier.size(cards.width * ADD_SHARE, cards.height))
                 }
-                Box(Modifier.padding(start = ring)) { disconnect() }
+                // Kept when empty, so the cards stay where they are when a session starts or ends.
+                Row(beside.heightIn(min = s.button * 0.8f), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(s.gap)) { BelowCards(mode, ui, actions, Modifier.weight(1f, fill = false)) }
             }
         } else {
             // Upright, split screen or very low: the same phones as rows.
@@ -236,43 +289,139 @@ private fun ChoosePhone(mode: HomeMode, ui: HomeUi, actions: HomeActions, primar
                 title()
                 Spacer(Modifier.height(s.gap * 0.4f))
                 choices.forEachIndexed { i, choice ->
-                    PhoneRow(choice.name, if (choice.connected) stringResource(R.string.carlink_home_eyebrow_connected) else choice.sub,
-                        choice.art, choice.onClick, if (i == 0) Modifier.focusRequester(primary) else Modifier,
-                        subColor = if (choice.connected) flowColors.ok else flowColors.dim, onHold = choice.onHold)
+                    PhoneRow(choice.name, choice.line(), choice.art, choice.onClick, if (i == first) Modifier.focusRequester(primary) else Modifier,
+                        subColor = stateColor(choice.state, flowColors), onHold = choice.onHold,
+                        onArt = if (choice.connecting) { size -> FillingLogo(choice, size, share = 0.7f) } else null)
                 }
-                PhoneRow(stringResource(R.string.carlink_home_add_phone), null, null, add)
-                disconnect()
+                if (!connecting) PhoneRow(stringResource(R.string.carlink_home_add_phone), null, null, add)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(s.gap), verticalArrangement = Arrangement.spacedBy(s.gap * 0.8f)) {
+                    BelowCards(mode, ui, actions, Modifier)
+                }
             }
         }
     }
 }
 
+/** Under the cards: Disconnect while connected; while connecting, only a sentence where the driver has to do something. */
+@Composable
+private fun BelowCards(mode: HomeMode, ui: HomeUi, actions: HomeActions, text: Modifier) {
+    val s = flowSizes
+    val link = ui.home.link
+    val phone = isolate(link.phoneName ?: ui.home.defaultPhone?.name ?: link.engine?.let { engineName(it) }.orEmpty())
+    if (mode == HomeMode.CONNECTED) {
+        FlowButton(stringResource(R.string.carlink_home_disconnect), ButtonStyle.GHOST, actions::disconnect, compact = true)
+        return
+    }
+    if (mode != HomeMode.CONNECTING && mode != HomeMode.NOT_ANSWERING) return
+    val noPicture = link.notice?.kind == LinkNoticeKind.NO_PICTURE
+    val help = when {
+        noPicture -> noticeText(link)
+        headUnitServer(ui) -> stringResource(R.string.carlink_home_server_waiting, phone)
+        mode == HomeMode.NOT_ANSWERING -> notAnsweringHelp(link, phone)
+        // Apps cannot open a phone's Bluetooth link; the driver connects it once (the Bluetooth button in the corner).
+        androidWaiting(ui) && !sessionPhoneConnected(ui) -> stringResource(R.string.carlink_home_connecting_connect_bluetooth, phone)
+        else -> null
+    }
+    // iOS 27: sound but no picture; Direct video output fixes it for some drivers. Nothing else on this screen turns it on.
+    if (noPicture) FlowButton(stringResource(R.string.carlink_home_direct_video_action), ButtonStyle.GHOST, actions::turnOnDirectVideo, compact = true)
+    help?.let { Text(it, text.widthIn(max = s.panelWidth * 2f), color = flowColors.dim, style = flowText(s.label).copy(lineBreak = LineBreak.Paragraph)) }
+}
+
+/** What to do on a phone that has not answered for a while. */
+@Composable
+private fun notAnsweringHelp(link: LinkState, phone: String): String = stringResource(when {
+    link.transport == Transport.USB -> R.string.carlink_home_not_answering_body_usb
+    link.engine == Engine.ANDROID_AUTO -> R.string.carlink_home_not_answering_body_android
+    else -> R.string.carlink_home_not_answering_body_iphone
+}, phone)
+
+/**
+ * Where the cards go in a window. Also for the Android Auto window (engine/ConnectingOverlay.kt), so the two match.
+ * [roomToAdd]: the Add card fits too; [pad]: beside a card's words; [artWidth], [artHeight]: its phone.
+ */
+internal class CardLayout(val width: Dp, val height: Dp, val gap: Dp, val start: Dp, val fits: Boolean, val roomToAdd: Boolean,
+                          val pad: Dp, val artWidth: Dp, val artHeight: Dp) {
+    /** The scroll positions at which card [index] shows in full in a window [maxWidth] wide. */
+    fun scrollFor(index: Int, maxWidth: Dp): ClosedRange<Dp> {
+        val left = (width + gap) * index
+        return (left + start * 2 + width - maxWidth).coerceIn(0.dp, left)..left
+    }
+}
+
+/** The title over rows: a split screen has little room beside the two corner buttons. */
+internal const val ROWS_TITLE = 0.72f
+
+/**
+ * Null: too narrow or low for cards; the phones are rows. Up to [SHELF_PHONES] phones share the width; with more the row
+ * scrolls, and part of the next phone shows at the edge.
+ */
+internal fun cardLayout(maxWidth: Dp, maxHeight: Dp, s: FlowSizes, car: Boolean, count: Int): CardLayout? {
+    val widest = if (car) 420.dp else if (maxWidth >= 1000.dp) 320.dp else 220.dp
+    val narrowest = if (car) 176.dp else 136.dp
+    val height = minOf(widest * 0.98f, maxHeight * 0.52f)
+    if (maxWidth <= maxHeight || height < s.row * 2) return null
+    val gap = s.gap * if (count > ADD_MAX_PHONES) 1f else 1.4f
+    val room = maxWidth - s.margin * 2
+    val add = count <= ADD_MAX_PHONES
+    val shared = when {
+        add -> (room - gap * count) / (count + ADD_SHARE)
+        count <= SHELF_PHONES -> (room - gap * (count - 1)) / count
+        // Runs to the window's right edge.
+        else -> (room + s.margin - gap * SHELF_PHONES) / (SHELF_PHONES + PEEK)
+    }
+    val width = shared.coerceIn(narrowest, widest)
+    val content = if (add) (width + gap) * count + width * ADD_SHARE else (width + gap) * count - gap
+    val fits = count <= SHELF_PHONES && content <= room + 1.dp
+    val text = s.gap * 1.3f + s.heading.value.dp * 1.3f + s.label.value.dp * 1.3f + 4.dp
+    return CardLayout(width, height, gap, if (fits) (maxWidth - content) / 2 else s.margin, fits, add,
+        pad = minOf(s.gap * 1.5f, width * 0.08f), artWidth = minOf(width * 0.64f, widest * 0.5f),
+        artHeight = (height - text - s.gap * 1.3f).coerceAtLeast(0.dp))
+}
+
+/** More phones than this take the Add card's place; the Bluetooth button in the corner pairs one too. */
+private const val ADD_MAX_PHONES = 3
+/** More phones than this scroll. */
+private const val SHELF_PHONES = 4
+/** How much of the next phone shows. */
+private const val PEEK = 0.4f
+
 /** The Add card's width, as a share of a phone's. */
 private const val ADD_SHARE = 0.58f
 
 @Composable
-private fun PhoneCard(choice: Choice, size: Modifier, focus: Modifier) {
+private fun PhoneCard(choice: Choice, layout: CardLayout, focus: Modifier, dimmed: Boolean) {
     val c = flowColors
     val s = flowSizes
     val shape = RoundedCornerShape(s.panelRadius * 1.4f)
     Box(
-        size.then(focus).flowFocus(shape).clip(shape).background(c.panel).then(if (c.dark) Modifier else Modifier.border(1.dp, c.line, shape))
-            .combinedClickable(role = Role.Button, onLongClick = choice.onHold, onClick = choice.onClick)
+        Modifier.size(layout.width, layout.height).then(focus).flowFocus(shape).clip(shape).background(if (choice.connecting) c.hi else c.panel)
+            .then(if (c.dark) Modifier else Modifier.border(1.dp, c.line, shape))
+            .combinedClickable(role = Role.Button, onClickLabel = if (choice.connecting) stringResource(R.string.carlink_home_cancel) else null,
+                onLongClick = choice.onHold, onClick = choice.onClick)
             .semantics(mergeDescendants = true) {},
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val text = s.gap * 1.3f + s.heading.value.dp * 1.3f + s.label.value.dp * 1.3f + 4.dp
-            PhoneArt(choice.art ?: PhoneKind.UNKNOWN, Modifier.align(Alignment.BottomCenter)
-                .size(maxWidth * 0.5f, (maxHeight - text - s.gap * 1.3f).coerceAtLeast(0.dp)), cropped = true)
+        Box(Modifier.align(Alignment.BottomCenter).size(layout.artWidth, layout.artHeight), contentAlignment = Alignment.Center) {
+            // While one phone connects the others step back.
+            PhoneArt(choice.art ?: PhoneKind.UNKNOWN, Modifier.fillMaxSize().graphicsLayer { alpha = if (dimmed) DIMMED else 1f },
+                cropped = true, mark = !choice.connecting)
+            if (choice.connecting) FillingLogo(choice, Modifier.fillMaxSize())
         }
-        Column(Modifier.padding(horizontal = s.gap * 1.5f, vertical = s.gap * 1.3f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(choice.name, style = flowText(s.heading, FontWeight.Medium), color = c.fg, maxLines = if (choice.sub == null) 2 else 1,
+        val line = choice.line()
+        if (choice.connecting) Icon(painterResource(R.drawable.carlink_ic_close), null, tint = c.dim,
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = layout.pad, top = s.gap * 1.3f + CROSS_DROP).size(s.icon))
+        Column(Modifier.padding(start = layout.pad, end = if (choice.connecting) layout.pad + s.icon else layout.pad, top = s.gap * 1.3f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(choice.name, style = flowText(s.heading, FontWeight.Medium), color = c.fg, maxLines = if (line == null) 2 else 1,
                 overflow = TextOverflow.Ellipsis)
-            if (choice.connected) Text(stringResource(R.string.carlink_home_eyebrow_connected), style = flowText(s.label), color = c.ok)
-            else if (choice.sub != null) Text(choice.sub, style = flowText(s.label), color = c.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (line != null) Text(line, style = flowText(s.label), color = stateColor(choice.state, c), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
+
+/** The other phones' pictures while one connects. */
+internal const val DIMMED = 0.45f
+
+/** Puts the cross level with the phone's name. */
+internal val CROSS_DROP = 3.dp
 
 @Composable
 private fun AddCard(onClick: () -> Unit, modifier: Modifier) {
@@ -288,9 +437,10 @@ private fun AddCard(onClick: () -> Unit, modifier: Modifier) {
 }
 
 /** A phone as a row: its picture, name and one quiet line. No [onClick]: greyed out. [art] null: Add phone. Also the floating button's list. */
+/** [onArt]: the row's phone is connecting; drawn on its picture, and a cross says that a tap cancels. */
 @Composable
 internal fun PhoneRow(name: String, sub: String?, art: PhoneKind?, onClick: (() -> Unit)?, modifier: Modifier = Modifier,
-                      subColor: Color = flowColors.dim, onHold: (() -> Unit)? = null) {
+                      subColor: Color = flowColors.dim, onHold: (() -> Unit)? = null, onArt: (@Composable (Modifier) -> Unit)? = null) {
     val c = flowColors
     val s = flowSizes
     val shape = RoundedCornerShape(s.panelRadius)
@@ -303,8 +453,10 @@ internal fun PhoneRow(name: String, sub: String?, art: PhoneKind?, onClick: (() 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.gap),
     ) {
         Box(Modifier.width(s.row * 0.42f), contentAlignment = Alignment.Center) {
-            if (art != null) PhoneArt(art, Modifier.size(s.row * 0.38f, s.row * 0.7f).graphicsLayer { alpha = if (onClick == null) 0.35f else 1f })
+            val size = Modifier.size(s.row * 0.38f, s.row * 0.7f)
+            if (art != null) PhoneArt(art, size.graphicsLayer { alpha = if (onClick == null) 0.35f else 1f }, mark = onArt == null)
             else Icon(painterResource(R.drawable.carlink_ic_add), null, Modifier.size(s.icon * 1.2f), tint = c.dim)
+            onArt?.invoke(size)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name, style = flowText(s.body, FontWeight.Medium), color = if (onClick == null) c.faint else c.fg, maxLines = 1,
@@ -312,83 +464,61 @@ internal fun PhoneRow(name: String, sub: String?, art: PhoneKind?, onClick: (() 
             if (sub != null) Text(sub, style = flowText(s.label), color = if (onClick == null) c.faint else subColor, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
+        if (onArt != null) Icon(painterResource(R.drawable.carlink_ic_close), null, Modifier.size(s.icon), tint = c.dim)
     }
 }
 
 /** A plain drawing of the phone: an iPhone-like or an Android-like front. [cropped]: its lower part runs out of the picture. */
 @Composable
-internal fun PhoneArt(kind: PhoneKind, modifier: Modifier, cropped: Boolean = false) {
-    val edge = if (flowColors.dark) Color(0xFF45454C) else Color(0xFFB9B9BE)
+internal fun PhoneArt(kind: PhoneKind, modifier: Modifier, cropped: Boolean = false, mark: Boolean = true) {
+    val dark = flowColors.dark
+    Canvas(modifier.clipToBounds()) { drawIntoCanvas { drawPhoneArt(it.nativeCanvas, size.width, size.height, kind, dark, cropped, mark) } }
+}
+
+/** [PhoneArt] on a plain canvas ([mark]: the faint logo on its screen): also for the Android Auto window, which is not Compose (engine/ConnectingOverlay.kt). */
+internal fun drawPhoneArt(canvas: android.graphics.Canvas, w: Float, height: Float, kind: PhoneKind, dark: Boolean, cropped: Boolean, mark: Boolean) {
+    val edge = if (dark) 0xFF45454C.toInt() else 0xFFB9B9BE.toInt()
     val screen = when (kind) {
-        PhoneKind.IPHONE -> listOf(Color(0xFF4FC3C9), Color(0xFF175A78))
-        PhoneKind.ANDROID -> listOf(Color(0xFF5B8CFF), Color(0xFF1F3FAE))
-        PhoneKind.UNKNOWN -> listOf(Color(0xFF8A8A92), Color(0xFF4A4A52))
+        PhoneKind.IPHONE -> 0xFF4FC3C9.toInt() to 0xFF175A78.toInt()
+        PhoneKind.ANDROID -> 0xFF5B8CFF.toInt() to 0xFF1F3FAE.toInt()
+        PhoneKind.UNKNOWN -> 0xFF8A8A92.toInt() to 0xFF4A4A52.toInt()
     }
-    val bezel = Color(0xFF08080A)
-    Canvas(modifier.clipToBounds()) {
-        val w = size.width
-        val h = if (cropped) maxOf(size.height * 1.3f, w * 1.9f) else size.height
-        val radius = w * if (kind == PhoneKind.IPHONE) 0.2f else 0.11f
-        fun body(inset: Float, brush: Brush) = drawRoundRect(brush, Offset(inset, inset), Size(w - 2 * inset, h - 2 * inset),
-            CornerRadius(radius - inset))
-        body(0f, Brush.linearGradient(listOf(edge, edge)))
-        body(w * 0.016f, Brush.linearGradient(listOf(bezel, bezel)))
-        body(w * 0.05f, Brush.linearGradient(screen, Offset.Zero, Offset(w, size.height)))
-        when (kind) {
-            PhoneKind.IPHONE -> drawRoundRect(bezel, Offset(w * 0.355f, w * 0.1f), Size(w * 0.29f, w * 0.085f), CornerRadius(w * 0.043f))
-            PhoneKind.ANDROID -> drawCircle(bezel, w * 0.032f, Offset(w / 2, w * 0.13f))
-            PhoneKind.UNKNOWN -> Unit
-        }
+    val bezel = 0xFF08080A.toInt()
+    val h = if (cropped) maxOf(height * 1.3f, w * 1.9f) else height
+    val radius = w * if (kind == PhoneKind.IPHONE) 0.2f else 0.11f
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    fun body(inset: Float) = canvas.drawRoundRect(inset, inset, w - inset, h - inset, radius - inset, radius - inset, paint)
+    paint.color = edge
+    body(0f)
+    paint.color = bezel
+    body(w * 0.016f)
+    paint.shader = android.graphics.LinearGradient(0f, 0f, w, height, screen.first, screen.second, android.graphics.Shader.TileMode.CLAMP)
+    body(w * 0.05f)
+    paint.shader = null
+    when (kind) {
+        PhoneKind.IPHONE -> canvas.drawRoundRect(w * 0.355f, w * 0.1f, w * 0.645f, w * 0.185f, w * 0.043f, w * 0.043f, paint)
+        PhoneKind.ANDROID -> canvas.drawCircle(w / 2, w * 0.13f, w * 0.032f, paint)
+        PhoneKind.UNKNOWN -> Unit
     }
+    if (mark) drawFaintLogo(canvas, w, height, kind)
 }
 
 // --- Connecting --------------------------------------------------------------------------------
 
-/** A spinner, the phone's name and Cancel; one more line and button only where the driver has to do something. */
+/** The connecting phone's logo, filling up as the connection gets on ([FillLevel]). */
 @Composable
-private fun Connecting(ui: HomeUi, actions: HomeActions, primary: FocusRequester) {
-    val s = flowSizes
-    val link = ui.home.link
-    val phone = isolate(link.phoneName ?: ui.home.defaultPhone?.name ?: link.engine?.let { engineName(it) }.orEmpty())
-    val (help, fix) = when {
-        // iOS 27: sound but no picture; Direct video output fixes it for some drivers.
-        link.notice?.kind == LinkNoticeKind.NO_PICTURE -> noticeText(link) to
-            HeroAction(stringResource(R.string.carlink_home_direct_video_action), actions::turnOnDirectVideo)
-        headUnitServer(ui) -> stringResource(R.string.carlink_home_server_waiting, phone) to null
-        // Apps cannot open a phone's Bluetooth link; the driver connects it once.
-        androidWaiting(ui) && !sessionPhoneConnected(ui) -> stringResource(R.string.carlink_home_connecting_connect_bluetooth, phone) to
-            HeroAction(stringResource(R.string.carlink_home_bluetooth_settings), actions::openBluetoothSettings)
-        else -> null to null
-    }
-    Centered {
-        Spinner(s.button * 1.15f)
-        Spacer(Modifier.height(s.gap * 1.8f))
-        Title(stringResource(R.string.carlink_home_connecting_to, phone), scale = 0.75f)
-        help?.let { Body(it) }
-        Spacer(Modifier.height(s.gap * 1.8f))
-        Buttons {
-            fix?.let { FlowButton(it.text, ButtonStyle.SOLID, it.onClick, Modifier.focusRequester(primary)) }
-            FlowButton(stringResource(R.string.carlink_home_cancel), ButtonStyle.GHOST, actions::disconnect,
-                if (fix == null) Modifier.focusRequester(primary) else Modifier)
+private fun FillingLogo(choice: Choice, modifier: Modifier, share: Float = 0.5f) {
+    val silent = choice.state == CardState.NOT_ANSWERING
+    val fill = remember(choice.name) { FillLevel(choice.step) }
+    val frame = remember { mutableLongStateOf(0L) }
+    // The frame clock: Android Auto's window carries on with the same wave.
+    if (!LocalReduceMotion.current) LaunchedEffect(Unit) { while (true) withInfiniteAnimationFrameMillis { frame.longValue = it } }
+    Canvas(modifier) {
+        val now = frame.longValue
+        val level = if (now == 0L) FillLevel.target(choice.step, 0, silent) else fill.at(now, choice.step, silent)
+        drawIntoCanvas {
+            drawFillingLogo(it.nativeCanvas, size.width, size.height, choice.art ?: PhoneKind.UNKNOWN, level, if (now == 0L) null else FillLevel.wave(now), share)
         }
-    }
-}
-
-/** Degrees at [millis] of the frame clock: one turn a second. */
-internal fun spinnerTurn(millis: Long): Float = millis % 1_000 * 0.36f
-
-@Composable
-private fun Spinner(size: Dp) {
-    val c = flowColors
-    // From the frame clock, not from when the spinner appeared: Android Auto's window carries on at the same angle.
-    val turn = remember { mutableFloatStateOf(0f) }
-    if (!LocalReduceMotion.current) LaunchedEffect(Unit) { while (true) withInfiniteAnimationFrameMillis { turn.floatValue = spinnerTurn(it) } }
-    Canvas(Modifier.size(size).graphicsLayer { rotationZ = turn.floatValue }) {
-        val stroke = Stroke(this.size.width * 0.055f, cap = StrokeCap.Round)
-        val inset = stroke.width / 2
-        val box = Size(this.size.width - stroke.width, this.size.height - stroke.width)
-        drawArc(c.line, 0f, 360f, false, Offset(inset, inset), box, style = stroke)
-        drawArc(c.accText, -90f, 90f, false, Offset(inset, inset), box, style = stroke)
     }
 }
 
@@ -460,9 +590,6 @@ private fun messageActions(mode: HomeMode, ui: HomeUi, actions: HomeActions, loc
     // Android's one-tap "turn on Bluetooth" dialog, not its settings page.
     HomeMode.BLUETOOTH_OFF -> listOf(HeroAction(stringResource(R.string.carlink_home_bt_off_action)) { actions.fix(LinkProblem.BLUETOOTH_OFF) })
     HomeMode.CABLE_ONLY -> listOf(HeroAction(stringResource(R.string.carlink_home_how_to_connect), local.cableHelp))
-    // The session still runs: Try again restarts it, Cancel ends it.
-    HomeMode.NOT_ANSWERING -> listOf(HeroAction(stringResource(R.string.carlink_home_try_again), actions::retry),
-        HeroAction(stringResource(R.string.carlink_home_cancel), actions::disconnect))
     HomeMode.FAILED -> splitFailureActions(failureActionsFor(ui)).first.mapNotNull { failureAction(it, ui, actions, local) }
     else -> listOf(HeroAction(stringResource(R.string.carlink_home_pair_action), actions::pairPhone))
 }

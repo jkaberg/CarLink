@@ -62,7 +62,7 @@ internal enum class HomeMode {
     /** Idle on a stereo where wireless cannot start for this phone (external Bluetooth module): the cable is the way. */
     CABLE_ONLY,
     CONNECTING,
-    /** A wireless attempt the phone has not answered for a while: calm, caution, nothing animates. */
+    /** An attempt the phone has not answered for a while: the same cards, and what to check on the phone. */
     NOT_ANSWERING,
     CONNECTED, FAILED,
 }
@@ -383,22 +383,10 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions, ownSheets: Boolean = 
 @Composable
 internal fun messageCopy(mode: HomeMode, ui: HomeUi): Pair<String, String> {
     val link = ui.home.link
-    val phone = ui.home.defaultPhone
-    val phoneName = isolate(link.phoneName ?: phone?.name ?: stringResource(R.string.carlink_home_kind_iphone))
     return when (mode) {
         HomeMode.PERMISSION -> stringResource(R.string.carlink_home_permission_title) to stringResource(R.string.carlink_home_permission_body)
         HomeMode.BLUETOOTH_OFF -> stringResource(R.string.carlink_home_bt_off_title) to stringResource(R.string.carlink_home_bt_off_body)
         HomeMode.CABLE_ONLY -> stringResource(R.string.carlink_home_cable_only_title) to stringResource(R.string.carlink_home_cable_only_body)
-        HomeMode.NOT_ANSWERING -> {
-            val usb = link.transport == Transport.USB
-            stringResource(if (!usb && link.engine == Engine.CARPLAY) R.string.carlink_home_not_answering_title_iphone
-                else R.string.carlink_home_not_answering_title) to stringResource(when {
-                usb -> R.string.carlink_home_not_answering_body_usb
-                headUnitServer(ui) -> R.string.carlink_home_server_waiting
-                link.engine == Engine.ANDROID_AUTO -> R.string.carlink_home_not_answering_body_android
-                else -> R.string.carlink_home_not_answering_body_iphone
-            }, phoneName)
-        }
         HomeMode.FAILED -> failureCopy(link, ui.network, ui.wirelessUnavailable(Engine.ANDROID_AUTO))
         else -> stringResource(R.string.carlink_home_ready_title) to stringResource(R.string.carlink_home_ready_body)
     }
@@ -462,6 +450,7 @@ internal fun failureCopy(link: LinkState, network: com.carlink.app.ui.NetworkPre
         link.problem == LinkProblem.PHONE_REFUSED_WIFI && link.path == WirelessPath.WIFI_DIRECT -> R.string.carlink_home_error_refused_body_direct
         // The cable has no Bluetooth or Wi-Fi to blame.
         link.problem == LinkProblem.PHONE_DID_NOT_ANSWER && link.transport == Transport.USB -> R.string.carlink_home_error_no_answer_body_usb
+        link.problem == LinkProblem.PHONE_DID_NOT_ANSWER && link.engine == Engine.CARPLAY -> R.string.carlink_home_error_no_answer_body_iphone
         link.problem == LinkProblem.LINK_TOO_WEAK && link.transport == Transport.USB -> R.string.carlink_home_error_weak_body_usb
         else -> copyBody
     }
@@ -599,4 +588,4 @@ internal fun androidWaiting(ui: HomeUi): Boolean {
 
 /** Whether the phone of the current attempt has a Bluetooth link to this head unit right now. */
 internal fun sessionPhoneConnected(ui: HomeUi): Boolean =
-    ui.home.phones.firstOrNull { it.name == ui.home.link.phoneName }?.connected ?: false
+    ui.home.phones.firstOrNull { sessionPhone(ui.home.link, it) }?.connected ?: false

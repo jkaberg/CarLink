@@ -22,6 +22,11 @@ internal object HomeFakes {
     val pixel = PairedPhone("AA:BB:CC:00:00:02", "Pixel 8", PhoneKind.ANDROID, connected = false)
     val unknown = PairedPhone("AA:BB:CC:00:00:03", "Galaxy Buds", PhoneKind.UNKNOWN, connected = false)
 
+    /** A family's car: five phones, one of them only ever used on a cable. */
+    val five = listOf(iphone, pixel, PairedPhone("AA:BB:CC:00:00:04", "Emma\u2019s iPhone", PhoneKind.IPHONE, connected = false),
+        PairedPhone("AA:BB:CC:00:00:05", "Oliver\u2019s Galaxy", PhoneKind.ANDROID, connected = false),
+        PairedPhone("AA:BB:CC:00:00:06", "Work iPhone", PhoneKind.IPHONE, connected = false, cableOnly = true))
+
     val prefs = ConnectionPrefs(autoConnectUsb = true, autoConnectBluetooth = true, startOnBoot = true, autoConnectPaused = false)
 
     val hotspot = NetworkPreview(WirelessPath.CAR_HOTSPOT, ssid = null)
@@ -40,7 +45,8 @@ internal object HomeFakes {
         connectedSince: Long? = null,
         permissionsNeeded: Boolean = false,
         stereo: com.carlink.core.detect.StereoBluetooth? = null,
-    ) = HomeUi(HomeState(link, phones, bluetooth, defaultPhone, connectedSince), prefs, network, permissionsNeeded, stereo = stereo)
+        missed: Set<String> = emptySet(),
+    ) = HomeUi(HomeState(link, phones, bluetooth, defaultPhone, connectedSince, missed = missed), prefs, network, permissionsNeeded, stereo = stereo)
 
     fun failed(problem: LinkProblem, engine: Engine = Engine.CARPLAY, transport: Transport = Transport.WIRELESS) =
         LinkState(LinkStage.FAILED, engine, transport, if (engine == Engine.CARPLAY) iphone.name else pixel.name,

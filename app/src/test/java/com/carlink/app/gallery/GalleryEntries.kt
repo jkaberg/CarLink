@@ -3,6 +3,7 @@ package com.carlink.app.gallery
 import com.carlink.core.settings.CarBrand
 import com.carlink.core.settings.WheelAction
 import android.os.SystemClock
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
@@ -85,7 +86,21 @@ private fun homeEntries(): List<GalleryEntry> = with(HomeFakes) { listOf(
         HomeContent(ui(phones = listOf(iphone, pixel), network = NetworkPreview(com.carlink.core.settings.WirelessPath.WIFI_DIRECT, ssid = null)),
             actions)
     },
-    // A spinner, the phone's name and Cancel.
+    home("ready-five-phones") { HomeContent(ui(phones = five), actions) },
+    home("connecting-five-phones") {
+        HomeContent(ui(link = connecting(1), phones = five, missed = setOf(pixel.address)), actions)
+    },
+    // Android Auto's own window opens as this same screen, in plain views (engine/ConnectingOverlay.kt).
+    home("connecting-android-auto-window") {
+        val dark = !androidx.compose.material3.MaterialTheme.colorScheme.background.let { it.red + it.green + it.blue > 1.5f }
+        val profile = com.carlink.app.ui.theme.CarLinkTokens.profile
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.ui.viewinterop.AndroidView(modifier = androidx.compose.ui.Modifier.fillMaxSize(), factory = { context ->
+            com.carlink.app.engine.ConnectingOverlay(context, com.carlink.app.engine.ConnectingOverlay.Look(dark, profile, density),
+                five.sortedBy { it.name }.map { com.carlink.core.connection.PhoneCard(it.address, it.name, it.kind, active = it == pixel, cableOnly = it.cableOnly) }) {}
+        })
+    },
+    // The same cards; the phone that connects carries the ring and its cross.
     home("connecting") {
         HomeContent(ui(link = connecting(3), phones = listOf(iphoneConnected, pixel)), actions)
     },
