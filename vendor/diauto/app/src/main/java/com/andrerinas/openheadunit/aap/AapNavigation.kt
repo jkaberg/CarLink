@@ -186,12 +186,16 @@ class AapNavigation(
         val turnCard = settings.clusterMapEnabled && settings.clusterTurnCardOverlay
         val mapped = if (settings.bydNavigationEnabled || turnCard) com.andrerinas.openheadunit.hud.BydNavigationMapper.from(snapshot, settings.bydLeftHandTraffic) else null
         val bydFrame = if (settings.bydNavigationEnabled) mapped else null
-        com.andrerinas.openheadunit.hud.DashboardGuidance.latest = if (turnCard) mapped else null
+        // CarLink: upstream PR #60: older turn messages send a turn and its distance ~10 ms apart; the frame
+        // between them is empty and blinked the HUD (and the turn card) off at every new turn.
+        val awaitingDistance = mapped == null && awaitsDistance(snapshot)
+        if (!turnCard) com.andrerinas.openheadunit.hud.DashboardGuidance.latest = null
+        else if (!awaitingDistance) com.andrerinas.openheadunit.hud.DashboardGuidance.latest = mapped
         AppLog.i("BYD nav input event=$navEventType enabled=${settings.bydNavigationEnabled} " +
             "status=${snapshot.clusterStatus?.payload?.status} steps=${snapshot.navigationState?.payload?.stepsCount} " +
             "legacy=${snapshot.nextTurnDetail?.payload?.nextTurn} position=${snapshot.currentPosition != null} " +
             "distance=${bydFrame?.distanceMeters} icon=${bydFrame?.clusterIcon}")
-        com.andrerinas.openheadunit.hud.BydNavigationOutputs.update(bydFrame)
+        if (!settings.bydNavigationEnabled || !awaitingDistance) com.andrerinas.openheadunit.hud.BydNavigationOutputs.update(bydFrame) // CarLink: upstream PR #60
         pendingNavEventType = navEventType
         if (isBroadcastScheduled) return
         isBroadcastScheduled = true
@@ -207,6 +211,11 @@ class AapNavigation(
         private const val NAV_EVENT_TYPE_STATUS = 3
         private const val NAV_EVENT_TYPE_STATE = 4
         private const val NAV_EVENT_TYPE_CURRENT_POSITION = 5
+
+        /** CarLink: upstream PR #60: an active route on the older messages has its next turn, not yet its distance. */
+        internal fun awaitsDistance(s: AapNavigationHelper.NavigationSnapshot): Boolean =
+            s.clusterStatus?.payload?.status == NavigationStatus.NavigationClusterStatus.NavigationStatusEnum.ACTIVE &&
+                s.nextTurnDetail != null && s.nextTurnDistance == null && s.currentPosition == null
 
         fun createNotificationChannel(context: Context) {
             AapNavigationHelper.createNotificationChannel(context)
