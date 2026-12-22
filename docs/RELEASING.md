@@ -32,25 +32,19 @@ published exactly as `scripts/release.sh` produces it.
 - Native libraries are stored compressed (`useLegacyPackaging`), so Android extracts them at
   install: smaller download, slower install, and the installed app takes the extracted libraries'
   space in addition to the APK.
-- `CHANGELOG.md` gets a `## [X.Y.Z] - YYYY-MM-DD` section, written for drivers. Its text becomes
+- `CHANGELOG.md` gets a short `## [X.Y.Z] - YYYY-MM-DD` section, written for drivers. Its text becomes
   the release notes that the update popup shows (unless you pass `--notes-file`).
 
 ## The release page
 
-The GitHub release page is the changelog text, then a line that is exactly `<!-- more -->`,
-then `scripts/release-notes-footer.md` with its placeholders filled in (`{{TAG}}`, `{{APK}}`,
-`{{DOWNLOADS}}` (the table of APKs with sizes and checksums), `{{CERT}}`): screenshots, download
-and install steps, the checksums and signing certificate, the CarPlay notice, and source and license. `scripts/release.sh`
-refuses to publish a page that still contains a `{{placeholder}}`.
+Short, like a good commit body: one or two sentences per change, what the driver notices, no
+background. Then a line that is exactly `<!-- more -->` and `scripts/release-notes-footer.md`, the
+compare link to the previous tag. Install steps, the APK choice and the certificate live in the
+README, not on every release.
 
-- **The in-app popup shows only the text above `<!-- more -->`** (`ReleaseInfo.MORE_MARKER`), so
-  keep everything a driver should read in the popup above it, and the install material below.
-- If your notes file already contains a `<!-- more -->` line, the script adds no footer: you
-  then write the whole page yourself.
-- Keep the footer consistent with the README: the same "Android 7.1 or
-  newer", the same certificate fingerprint and the same Diagnostics path. When you change one,
-  change the other. A published page can be edited on GitHub (or with `gh release edit`)
-  without touching its assets.
+- **The in-app popup shows only the text above `<!-- more -->`** (`ReleaseInfo.MORE_MARKER`).
+- If your notes file already contains a `<!-- more -->` line, the script adds no footer.
+- A published page can be edited on GitHub (or with `gh release edit`) without touching its assets.
 
 ## The signing key
 

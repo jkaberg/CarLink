@@ -187,23 +187,6 @@ for f in "${!ASSET[@]}"; do
   (cd dist && sha256sum "$name" > "$name.sha256")
   echo "dist/$name ($(size "$name")), sha256 $(cut -d' ' -f1 "dist/$name.sha256")"
 done
-# The download table on the release page ({{DOWNLOADS}} in the footer), universal last.
-DOWNLOADS="$(mktemp)"
-{
-  echo "| File | For | Size | SHA-256 |"
-  echo "|---|---|---|---|"
-  for abi in "${ABIS[@]}"; do
-    name="CarLink-$VERSION-$abi.apk"
-    case "$abi" in
-      arm64-v8a) target="most car stereos, tablets and phones (64-bit ARM)" ;;
-      armeabi-v7a) target="older 32-bit ARM car stereos" ;;
-      x86) target="Intel car stereos (x86)" ;;
-    esac
-    echo "| **$name** | $target | $(size "$name") | \`$(cut -d' ' -f1 "dist/$name.sha256")\` |"
-  done
-  echo "| **$APK_NAME** | every device (all of the above in one, larger) | $(size "$APK_NAME") | \`$(cut -d' ' -f1 "dist/$APK_NAME.sha256")\` |"
-} > "$DOWNLOADS"
-
 if [ "$PUBLISH" = 0 ]; then
   echo
   echo "Done; not published. Test dist/$APK_NAME and a per-ABI APK on a device, then run: scripts/release.sh $VERSION --publish"
@@ -217,14 +200,14 @@ if [ "$TAGGED" = 0 ]; then
   git push origin "refs/tags/$TAG" || die "cannot push tag $TAG (delete the local tag with: git tag -d $TAG)"
 fi
 # The release page: the changelog text (all the in-app popup shows), then "<!-- more -->" and
-# scripts/release-notes-footer.md (screenshots, install, checksums, notices) filled in.
+# scripts/release-notes-footer.md (the compare link to the previous tag).
+PREV="$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null)" || die "no earlier tag for the compare link"
 PAGE_FILE="$(mktemp)"
 {
   cat "$NOTES_FILE"
   if ! grep -qx '[[:space:]]*<!-- more -->[[:space:]]*' "$NOTES_FILE"; then
     printf '\n<!-- more -->\n\n'
-    sed -e "s|{{TAG}}|$TAG|g" -e "s|{{APK}}|$APK_NAME|g" -e "s|{{CERT}}|$PIN|g" \
-        -e "/{{DOWNLOADS}}/{r $DOWNLOADS" -e "d}" scripts/release-notes-footer.md
+    sed -e "s|{{TAG}}|$TAG|g" -e "s|{{PREV}}|$PREV|g" scripts/release-notes-footer.md
   fi
 } > "$PAGE_FILE"
 grep -q '{{' "$PAGE_FILE" && die "release page still has an unfilled {{placeholder}}"

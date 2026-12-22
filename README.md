@@ -99,6 +99,9 @@ You need Android 7.1 or newer on the car stereo or tablet. Install CarLink there
 cannot update the original. Certificate SHA-256:
 `42:E4:BF:51:95:21:B3:7B:EE:35:BD:D2:35:C7:E6:9B:B7:D7:E4:A6:75:96:E3:B3:54:49:3F:1A:0E:26:E0:2C`
 
+**CarPlay** uses an accessory identity recovered from public Carlinkit firmware. CarLink is not
+Apple-certified, so an iOS update may stop CarPlay working. Android Auto does not depend on it.
+
 Problems? See [troubleshooting](docs/TROUBLESHOOTING.md), or
 [open an issue](https://github.com/jkaberg/CarLink/issues) with the log from **Diagnostics**.
 
