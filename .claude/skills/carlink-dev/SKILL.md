@@ -152,7 +152,7 @@ $S shot home    # /tmp/carlink-shots/home.png — then LOOK at it with the Read 
 $S size 1080x2400 420   # phone; "1920x1080 240" head unit; "reset" to restore
 $S logs
 ./gradlew --no-daemon :app:recordScreenshots   # docs/screenshots gallery (half-size WebP), no device needed
-$S build-release                        # the shrunk (R8) release APKs (universal + per ABI), com.carlink.app
+$S build-release                        # the shrunk (R8) universal release APK, com.carlink.app
 CARLINK_TARGET=tablet $S install-release   # install it on the tablet and launch it
 ```
 
@@ -181,10 +181,9 @@ identity from the `release` environment's secrets (`docs/RELEASING.md`). Locally
 `~/.carlink-private/` and stops at `dist/` without `--publish`. The updater (`app/.../update/`, UI-free, and
 `ui/update/UpdateDialog.kt`) reads GitHub's `releases/latest`, only in the release package signed
 with the pinned key, never during a session, and installs only after the SHA-256, package/version
-and signer checks pass. A release carries the universal `CarLink-X.Y.Z.apk` (the only asset
-1.0.x copies know; never drop it) plus `CarLink-X.Y.Z-<abi>.apk` for arm64-v8a, armeabi-v7a and
-x86, all with one versionCode; the updater takes the primary ABI's APK (`SUPPORTED_ABIS[0]`) when
-it has its own `.sha256`, else the universal one. Do not publish or tag unless the user asks.
+and signer checks pass. A release carries only the universal `CarLink-X.Y.Z.apk` (the user's
+decision, 2026-12-22: CarLink targets BYD cars; it is the asset every copy's updater knows, never
+drop it). The updater still prefers a per-ABI APK when an old release has one. Do not publish or tag unless the user asks.
 
 `SmoothVideoHostLifecycleTest` (DiPlay) is a known flaky timing test: rerun when it is the only
 failure. Environment facts: the Gradle daemon needs JDK 25 (registered in
@@ -246,8 +245,7 @@ so builds take turns:
   it). Wrap any direct `./gradlew` the same way and end it with `./gradlew --stop`; prefer one test
   class (`--tests`) and run the full `$S test` once at the end. Six parallel builds once filled
   RAM and 38 GB of swap (load 120+); `~/.gradle/gradle.properties` caps heaps at 2 GB.
-- Merge agent branches into `main` one by one and test after merging. `CHANGELOG.md` uses
-  `merge=union` (`.git/info/attributes`), so every branch's `## [Unreleased]` lines are kept.
+- Merge agent branches into `main` one by one and test after merging.
 - Brief an agent with what is already known and what other agents are touching; check its claims
   (a "fix" can be dead code: #82's adapter fallback already existed in DiPlay).
 

@@ -5,8 +5,7 @@
 #
 #   scripts/release.sh 1.0.0                         build and check; stops at dist/
 #   scripts/release.sh 1.0.0 --publish               ... then tag v1.0.0, push the tag and create the
-#                                                    GitHub release (notes from CHANGELOG.md)
-#   scripts/release.sh 1.0.0 --notes-file F --publish   ... with the release notes in F
+#                                                    GitHub release (its text: the compare link)
 #   scripts/release.sh 1.0.0 --prerelease --publish  ... as a GitHub pre-release ("Get test versions" only)
 #   scripts/release.sh 1.0.0 --tagged --publish      ... on the tag v1.0.0 already pushed (the release workflow)
 #
@@ -20,13 +19,11 @@ usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 [ $# -ge 1 ] || usage
 VERSION="$1"; shift
-NOTES_FILE=""
 PUBLISH=0
 PRERELEASE=0
 TAGGED=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --notes-file) [ $# -ge 2 ] || die "--notes-file needs a file"; NOTES_FILE="$2"; shift 2 ;;
     --publish) PUBLISH=1; shift ;;
     --prerelease) PRERELEASE=1; shift ;;
     --tagged) TAGGED=1; shift ;;
@@ -39,16 +36,12 @@ done
 [[ "$VERSION" =~ ^[0-9]{1,4}\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || die "version must be X.Y.Z (minor and patch below 100), got '$VERSION'"
 TAG="v$VERSION"
 APK_NAME="CarLink-$VERSION.apk"
-# Per-ABI APKs next to the universal one (same versionCode); the updater picks the one matching
-# Build.SUPPORTED_ABIS and falls back to $APK_NAME, the only asset 1.0.x copies know.
+# One universal APK per release, the asset every copy's updater knows. Its native libraries:
 ABIS=(arm64-v8a armeabi-v7a x86)
 
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)" || die "not inside the CarLink repository"
 cd "$ROOT"
 [ -f app/build.gradle.kts ] && [ -f settings.gradle.kts ] || die "$ROOT is not the CarLink repository"
-if [ -n "$NOTES_FILE" ]; then
-  NOTES_FILE="$(cd "$(dirname "$NOTES_FILE")" && pwd)/$(basename "$NOTES_FILE")" || die "notes file not found"
-fi
 
 # ---- 1. Clean tree on main, version matches ------------------------------------------------
 step "1/8 Repository state"
@@ -86,16 +79,6 @@ if [ "$PUBLISH" = 1 ]; then
   fi
   command -v gh >/dev/null || die "the GitHub CLI (gh) is not installed"
   gh auth status >/dev/null 2>&1 || die "gh is not logged in (gh auth login)"
-  if [ -z "$NOTES_FILE" ]; then
-    NOTES_FILE="$(mktemp)"
-    trap 'rm -f "$NOTES_FILE"' EXIT
-    # The "## [X.Y.Z]" section of CHANGELOG.md, without its heading.
-    awk -v v="$VERSION" '
-      $0 ~ "^## \\[" v "\\]" { on = 1; next }
-      on && /^## / { exit }
-      on { print }' CHANGELOG.md > "$NOTES_FILE"
-  fi
-  [ -s "$NOTES_FILE" ] || die "no release notes: pass --notes-file F or add a '## [$VERSION]' section to CHANGELOG.md"
 fi
 echo "version $VERSION (versionCode $VERSION_CODE), tag $TAG, commit $(git rev-parse --short HEAD)"
 
@@ -130,10 +113,9 @@ step "4/8 Unit tests"
 step "5/8 Release build (R8, lint vital)"
 OUT="app/build/outputs/apk/release"
 rm -f "$OUT"/*.apk
-./gradlew --no-daemon -q :app:assembleRelease -Pcarlink.abiSplits=true || die "assembleRelease failed"
-# Built file -> release asset name. The universal APK keeps the name old copies look for.
-declare -A ASSET=(["$OUT/app-universal-release.apk"]="$APK_NAME")
-for abi in "${ABIS[@]}"; do ASSET["$OUT/app-$abi-release.apk"]="CarLink-$VERSION-$abi.apk"; done
+./gradlew --no-daemon -q :app:assembleRelease || die "assembleRelease failed"
+# Built file -> release asset name.
+declare -A ASSET=(["$OUT/app-release.apk"]="$APK_NAME")
 for f in "${!ASSET[@]}"; do [ -f "$f" ] || die "no APK at $f"; done
 
 # ---- 6. Checks on the APK --------------------------------------------------------------------
@@ -167,12 +149,9 @@ grep -q "name='com.carlink.app' " <<<"$PACKAGE_LINE" || die "unexpected package:
 grep -q "versionCode='$VERSION_CODE' " <<<"$PACKAGE_LINE" || die "expected versionCode $VERSION_CODE: $PACKAGE_LINE"
 grep -q "versionName='$VERSION'" <<<"$PACKAGE_LINE" || die "expected versionName $VERSION: $PACKAGE_LINE"
 echo "not debuggable; $PACKAGE_LINE"
-# Each per-ABI APK carries only its own ABI's libraries; the universal one all of them.
+# The universal APK carries every ABI's libraries.
 LIB_ABIS="$(sed -nE 's#.* lib/([^/]+)/.*#\1#p' <<<"$LISTING" | sort -u | tr '\n' ' ')"
-case "${ASSET[$APK]}" in
-  "$APK_NAME") WANT="$(printf '%s\n' "${ABIS[@]}" | sort | tr '\n' ' ')" ;;
-  *) WANT="$(sed -E "s/^CarLink-$VERSION-(.*)\.apk$/\1/" <<<"${ASSET[$APK]}") " ;;
-esac
+WANT="$(printf '%s\n' "${ABIS[@]}" | sort | tr '\n' ' ')"
 [ "$LIB_ABIS" = "$WANT" ] || die "${ASSET[$APK]} has native libraries for '$LIB_ABIS', expected '$WANT'"
 echo "native libraries: $LIB_ABIS"
 done
@@ -189,7 +168,7 @@ for f in "${!ASSET[@]}"; do
 done
 if [ "$PUBLISH" = 0 ]; then
   echo
-  echo "Done; not published. Test dist/$APK_NAME and a per-ABI APK on a device, then run: scripts/release.sh $VERSION --publish"
+  echo "Done; not published. Test dist/$APK_NAME on a device, then run: scripts/release.sh $VERSION --publish"
   exit 0
 fi
 
@@ -199,24 +178,18 @@ if [ "$TAGGED" = 0 ]; then
   git tag -a "$TAG" -m "CarLink $VERSION" || die "cannot create tag $TAG"
   git push origin "refs/tags/$TAG" || die "cannot push tag $TAG (delete the local tag with: git tag -d $TAG)"
 fi
-# The release page: the changelog text (all the in-app popup shows), then "<!-- more -->" and
-# scripts/release-notes-footer.md (the compare link to the previous tag).
+# The release page is only the compare link to the previous tag (scripts/release-notes-footer.md);
+# the commits it links are the changes.
 PREV="$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null)" || die "no earlier tag for the compare link"
 PAGE_FILE="$(mktemp)"
-{
-  cat "$NOTES_FILE"
-  if ! grep -qx '[[:space:]]*<!-- more -->[[:space:]]*' "$NOTES_FILE"; then
-    printf '\n<!-- more -->\n\n'
-    sed -e "s|{{TAG}}|$TAG|g" -e "s|{{PREV}}|$PREV|g" scripts/release-notes-footer.md
-  fi
-} > "$PAGE_FILE"
+sed -e "s|{{TAG}}|$TAG|g" -e "s|{{PREV}}|$PREV|g" scripts/release-notes-footer.md > "$PAGE_FILE"
 grep -q '{{' "$PAGE_FILE" && die "release page still has an unfilled {{placeholder}}"
 # A pre-release reaches only copies with "Get test versions" on (releases/latest skips it);
 # promote it later with: gh release edit "$TAG" --prerelease=false --latest
 if [ "$PRERELEASE" = 1 ]; then
-  KIND=(--prerelease --latest=false); TITLE="CarLink $VERSION (test version)"
+  KIND=(--prerelease --latest=false); TITLE="$VERSION"
 else
-  KIND=(--latest); TITLE="CarLink $VERSION"
+  KIND=(--latest); TITLE="$VERSION"
 fi
 FILES=()
 for name in "${ASSET[@]}"; do FILES+=("dist/$name" "dist/$name.sha256"); done

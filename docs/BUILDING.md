@@ -28,7 +28,7 @@ commands above.
 
 Releases are built, signed and published from the maintainer's computer with
 `scripts/release.sh`: [RELEASING.md](RELEASING.md). Versions and changes:
-[CHANGELOG.md](../CHANGELOG.md).
+[releases](https://github.com/jkaberg/CarLink/releases).
 
 ## CarPlay authentication files (not in git)
 

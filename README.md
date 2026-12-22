@@ -17,7 +17,7 @@
 [**Download**](https://github.com/jkaberg/CarLink/releases/latest) ·
 [User guide](docs/USER_GUIDE.md) ·
 [Troubleshooting](docs/TROUBLESHOOTING.md) ·
-[Changelog](CHANGELOG.md) ·
+[Releases](https://github.com/jkaberg/CarLink/releases) ·
 [Docs](docs/README.md)
 
 </div>
@@ -90,8 +90,7 @@ dongle, account or ads.
 
 You need Android 7.1 or newer on the car stereo or tablet. Install CarLink there, not on your phone.
 
-1. Download an APK from the [latest release](https://github.com/jkaberg/CarLink/releases/latest):
-   `arm64-v8a` for most stereos, or the one without a suffix if unsure.
+1. Download the APK from the [latest release](https://github.com/jkaberg/CarLink/releases/latest).
 2. Open it, and allow installs from that source when Android asks.
 3. Open CarLink and follow the setup. For wireless, pair from the phone's Bluetooth settings.
 

@@ -17,34 +17,22 @@ published exactly as `scripts/release.sh` produces it.
   only number you change.
 - `versionCode` is computed from it: `major * 10000 + minor * 100 + patch` (1.0.0 → 10000,
   1.2.3 → 10203). Minor and patch must stay below 100; the build fails otherwise.
-- The Git tag and GitHub release are `vX.Y.Z`; the assets are the universal `CarLink-X.Y.Z.apk`
-  (all ABIs) and one APK per ABI, `CarLink-X.Y.Z-arm64-v8a.apk`, `-armeabi-v7a.apk` and
-  `-x86.apk`, each with its `.sha256`. The app ignores releases with other tags or asset names and
-  drafts, and offers pre-releases only to copies with "Get test versions" on (see "Test
-  versions"). **The universal `CarLink-X.Y.Z.apk` must always be published:** copies up to 1.0.18
-  look for that name only, and newer copies fall back to it.
-- All four APKs have the same versionCode (an ABI split changes only the native libraries), so
-  any of them updates any older CarLink, and one can replace another of the same version when
-  installed by hand. The in-app updater downloads the APK for the device's primary ABI
-  (`Build.SUPPORTED_ABIS[0]`) when it has both an APK and a `.sha256` asset, else the universal
-  one (`ReleaseParser`). It never steps down to a later ABI: an x86_64 unit, which may run the
-  universal APK as translated arm64, and an arm64 unit missing its asset keep the universal APK.
+- The Git tag and GitHub release are `vX.Y.Z`; the only asset is the universal
+  `CarLink-X.Y.Z.apk` (all ABIs) with its `.sha256`, the name every copy's updater looks for.
+  The app ignores releases with other tags or asset names and drafts, and offers pre-releases only
+  to copies with "Get test versions" on (see "Test versions"). Releases up to 1.5.0 also carried
+  per-ABI APKs; the updater still takes one when a release has it, else the universal one
+  (`ReleaseParser`).
 - Native libraries are stored compressed (`useLegacyPackaging`), so Android extracts them at
   install: smaller download, slower install, and the installed app takes the extracted libraries'
   space in addition to the APK.
-- `CHANGELOG.md` gets a short `## [X.Y.Z] - YYYY-MM-DD` section, written for drivers. Its text becomes
-  the release notes that the update popup shows (unless you pass `--notes-file`).
 
 ## The release page
 
-Short, like a good commit body: one or two sentences per change, what the driver notices, no
-background. Then a line that is exactly `<!-- more -->` and `scripts/release-notes-footer.md`, the
-compare link to the previous tag. Install steps, the APK choice and the certificate live in the
-README, not on every release.
-
-- **The in-app popup shows only the text above `<!-- more -->`** (`ReleaseInfo.MORE_MARKER`).
-- If your notes file already contains a `<!-- more -->` line, the script adds no footer.
-- A published page can be edited on GitHub (or with `gh release edit`) without touching its assets.
+Only the compare link to the previous tag (`scripts/release-notes-footer.md`), for example
+`**Full Changelog**: https://github.com/jkaberg/CarLink/compare/v1.4.0...v1.5.0`. What changed is
+the commits it links (there is no changelog file); install steps and the certificate are in the README. The in-app update popup
+shows the release text, so it shows that link.
 
 ## The signing key
 
@@ -75,7 +63,7 @@ Never commit any of these files. `.gitignore` blocks `*.jks`, `*.keystore`, `*.p
 ## Release steps
 
 1. On `main`, with everything committed and pushed: set `versionName` in
-   `app/build.gradle.kts` and add the `CHANGELOG.md` section. Commit and push.
+   `app/build.gradle.kts`. Commit and push.
 2. Build and check, without publishing:
 
    ```sh
@@ -89,33 +77,29 @@ Never commit any of these files. `.gitignore` blocks `*.jks`, `*.keystore`, `*.p
    3. `~/.carlink-private/offline-mfi/identity.pk8` exists (`DIPLAY_AUTH_ASSETS_DIR` is set to
       `~/.carlink-private`, so the APK carries CarPlay's identity);
    4. `dev.sh test` passes (resource collisions and all unit-test suites);
-   5. `:app:assembleRelease -Pcarlink.abiSplits=true` builds (R8 and lint vital) the universal
-      APK and one per ABI;
-   6. for every APK, `apksigner verify --print-certs` shows exactly one signer, the pinned
+   5. `:app:assembleRelease` builds (R8 and lint vital) the universal APK;
+   6. `apksigner verify --print-certs` shows exactly one signer, the pinned
       certificate; the APK contains `assets/offline-mfi/`; it is not debuggable; its package,
-      versionCode and versionName are right; and it carries native libraries for exactly its
-      ABI (the universal one for all three);
-   7. it copies the APKs to `dist/` (`CarLink-1.0.0.apk`, `CarLink-1.0.0-arm64-v8a.apk`, …) and
-      writes a `.sha256` next to each.
-3. Install `dist/CarLink-1.0.0.apk` (and the per-ABI APK for the tablet) on the test tablet and check CarPlay and Android Auto over
+      versionCode and versionName are right; and it carries native libraries for all three ABIs;
+   7. it copies the APK to `dist/CarLink-1.0.0.apk` and writes a `.sha256` next to it.
+3. Install `dist/CarLink-1.0.0.apk` on the test tablet and check CarPlay and Android Auto over
    USB and wirelessly (the `carlink-device` skill). The release package `com.carlink.app` installs
    next to the debug build; stop or uninstall one of them for a clean test.
 4. Publish:
 
    ```sh
-   scripts/release.sh 1.0.0 --publish                 # notes from CHANGELOG.md
-   scripts/release.sh 1.0.0 --notes-file notes.md --publish
+   scripts/release.sh 1.0.0 --publish
    ```
 
    This repeats every check and the build, then also requires that `main` equals `origin/main`
    (the release's source must be public under the AGPL), that the tag does not exist yet, and
    that `gh` is logged in. It then creates the annotated tag `v1.0.0`, pushes it, and runs
-   `gh release create v1.0.0 <the eight files in dist/> --title
-   "CarLink 1.0.0" --notes-file … --latest` (a full release, not a pre-release, marked latest),
-   with the notes followed by `<!-- more -->` and the footer (see "The release page").
+   `gh release create v1.0.0 <the APK and its .sha256> --title
+   1.0.0 --notes-file … --latest` (a full release, not a pre-release, marked latest),
+   with the compare link as its text (see "The release page").
    Installed copies see it within six hours.
 
-   **The usual way is the tag, not step 4:** with `versionName` and the `CHANGELOG.md` section
+   **The usual way is the tag, not step 4:** with `versionName`
    committed and pushed on `main`, push the tag and GitHub does step 2 and step 4:
 
    ```sh
@@ -144,7 +128,7 @@ points at a pre-release. The download is verified exactly as for a release.
 
 ```sh
 scripts/release.sh 1.0.16                          # build and check, as for a release
-scripts/release.sh 1.0.16 --prerelease --publish   # tag v1.0.16, "CarLink 1.0.16 (test version)"
+scripts/release.sh 1.0.16 --prerelease --publish   # tag v1.0.16, titled 1.0.16
 ```
 
 `--prerelease` changes only the last step: `gh release create … --prerelease --latest=false`.

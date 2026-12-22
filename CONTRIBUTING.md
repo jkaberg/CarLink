@@ -64,9 +64,8 @@ details in [docs/VENDOR_CHANGES.md](docs/VENDOR_CHANGES.md)).
   explains why the change is needed, not only what it does.
 - Never commit signing keys or CarPlay authentication files (`*.jks`, `*.keystore`, `*.pk8`,
   `*.p7b`; `.gitignore` blocks them, but check `git status`).
-- Update the docs that describe what you changed: the [user guide](docs/USER_GUIDE.md),
-  [troubleshooting](docs/TROUBLESHOOTING.md), [CHANGELOG.md](CHANGELOG.md) for anything a driver
-  notices.
+- Update the docs that describe what you changed: the [user guide](docs/USER_GUIDE.md) and
+  [troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## License
 
