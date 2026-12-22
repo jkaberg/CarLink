@@ -81,4 +81,28 @@ class VideoInCarGateTest {
         assertEquals("adb=UNSUPPORTED", GearUnreadable(LocalAdb.Access.UNSUPPORTED, replied = false).report)
         assertEquals("adb=READY reply=none", GearUnreadable(LocalAdb.Access.READY, replied = false).report)
     }
+
+    /** CarLink: "any gear" needs no reading, and taking it back out of P closes the player at once. */
+    @Test
+    fun anyGearAllowsVideoWithoutReadingTheGearUntilItIsTurnedOff() {
+        val changes = mutableListOf<Boolean>()
+        val seen = mutableListOf<Boolean?>()
+        var anyGear = true
+        var reads = 0
+        val gate = VideoInCarGate({ reads++; false }, onChanged = { changes += it },
+            onObserved = { parked, _ -> seen += parked }, anyGear = { anyGear })
+
+        gate.poll()
+        gate.poll()
+        assertEquals(listOf(true), changes)
+        assertEquals(0, reads)
+        assertEquals(emptyList<Boolean?>(), seen)
+
+        anyGear = false
+        gate.poll()
+        assertEquals(listOf(true, false), changes)
+        assertEquals(listOf<Boolean?>(false), seen)
+        assertFalse(VideoInCar.allowed)
+        gate.close()
+    }
 }

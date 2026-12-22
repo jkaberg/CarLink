@@ -17,6 +17,7 @@ object BydOutputSettings {
     private const val KEY_CHARGING_CONNECTORS = "charging_connectors"
     private const val KEY_WHEEL_SPEED_TO_IPHONE = "wheel_speed_to_iphone"
     private const val KEY_VIDEO_WHILE_PARKED = "video_while_parked"
+    private const val KEY_VIDEO_IN_ANY_GEAR = "video_in_any_gear" // CarLink
     private const val KEY_CLUSTER_SONG = "cluster_song"
     private const val KEY_CLUSTER_SONG_ON_CHANGE = "cluster_song_on_change"
     private const val KEY_CLUSTER_SONG_GATE = "cluster_song_gate"
@@ -98,6 +99,13 @@ object BydOutputSettings {
         prefs(context).edit().putBoolean(KEY_VIDEO_WHILE_PARKED, enabled).commit()
     }
 
+    /** CarLink: the driver lets video play in any gear, so the gear is not read at all; applies at once. */
+    fun videoInAnyGear(context: Context): Boolean = prefs(context).getBoolean(KEY_VIDEO_IN_ANY_GEAR, false)
+
+    fun setVideoInAnyGear(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_VIDEO_IN_ANY_GEAR, enabled).commit()
+    }
+
     /** Show the CarPlay song in the dashboard's music card (needs ADB over network); applies at once. */
     fun clusterSong(context: Context): Boolean = prefs(context).getBoolean(KEY_CLUSTER_SONG, false)
 
@@ -151,7 +159,8 @@ object BydOutputSettings {
         prefs(context).edit().putBoolean(KEY_CLUSTER_SONG_ON_CHANGE, enabled).apply()
 
     fun videoWhileParkedActive(context: Context): Boolean =
-        videoWhileParked(context) && supportedInSelectedMode(context) { it.gearSupported }
+        videoWhileParked(context) && (videoInAnyGear(context) || // CarLink
+            supportedInSelectedMode(context) { it.gearSupported })
 
     /**
      * Use addresses saved by the legacy head-unit probe. Existing installations with a saved probe

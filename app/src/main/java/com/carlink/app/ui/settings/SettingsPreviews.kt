@@ -38,6 +38,7 @@ fun settingsPreviewUi(
     carBrand: com.carlink.core.settings.CarBrand? = null,
     wheelKeys: Map<com.carlink.core.settings.WheelAction, Int> = emptyMap(),
     shareBattery: Boolean = false,
+    video: Boolean = false,
 ): SettingsUi = SettingsUi(
     unified = UnifiedSettings(
         connectionMethod = ConnectionMethod.AUTOMATIC,
@@ -49,6 +50,7 @@ fun settingsPreviewUi(
         labUnlocked = lab,
         wheelKeys = wheelKeys,
         shareCarData = shareBattery,
+        videoWhileParked = video,
         evModel = if (shareBattery) com.carlink.core.ev.EvCarModel.SEAL_82 else com.carlink.core.ev.EvCarModel.AUTOMATIC,
     ),
     connection = ConnectionPrefs(autoConnectUsb = true, autoConnectBluetooth = true, startOnBoot = false, autoConnectPaused = paused),

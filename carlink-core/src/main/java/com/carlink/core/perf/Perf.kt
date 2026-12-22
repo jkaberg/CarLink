@@ -18,6 +18,7 @@ object Perf {
     const val AA_ACK_AFTER_DECODE = "aa-ack-after-decode"
     const val AA_ACK_BUDGET = "aa-ack-budget"
     const val AA_CAR_HOTSPOT = "aa-car-hotspot"
+    const val AA_GAL_1_7 = "aa-gal-1-7"
     /** Asks the decoder for its low-latency mode (DiAuto `debug-video-low-latency`). */
     const val AA_LOW_LATENCY_DECODER = "aa-low-latency-decoder"
     const val AA_PING_FAILFAST = "aa-ping-failfast"
@@ -60,6 +61,7 @@ object Perf {
             key = AA_CAR_HOTSPOT,
             summary = "Android Auto tries the car's own hotspot before Wi-Fi Direct (BYD)",
         ),
+        PerfExperiment(AA_GAL_1_7, "Android Auto: ask the phone for protocol 1.7 instead of 1.2 (exact turns, lanes and destination for the HUD); a refusal falls back to 1.2", defaultOn = true),
         // BYD's receiver renders with a bare decoder format and measured no change from the decoder's low-latency key
         // (docs/perf/OFFICIAL_AA_RECEIVER.md), so it stays off; it was a Lab switch (aa_low_latency) before.
         PerfExperiment(AA_LOW_LATENCY_DECODER, "Android Auto: ask the video decoder for its low-latency mode"),

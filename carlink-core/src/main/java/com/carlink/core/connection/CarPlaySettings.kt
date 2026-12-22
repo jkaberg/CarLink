@@ -116,6 +116,10 @@ data class CarPlayVehicleSettings(
     val shareBattery: Boolean = false,
     /** BYD: CarPlay gets the car's wheel speed (DiPlay's `wheel_speed_to_iphone`), from Share speed and gear. */
     val shareMotion: Boolean = false,
+    /** BYD: the iPhone may play video on the car's screen in P (DiPlay's `video_while_parked`), from Video while parked. */
+    val videoWhileParked: Boolean = false,
+    /** BYD: that video also plays outside P (CarLink's `video_in_any_gear` hook), from Video while driving. */
+    val videoInAnyGear: Boolean = false,
     val chargingPlugs: com.carlink.core.ev.EvPlugs = com.carlink.core.ev.EvPlugs.CCS2_TYPE2,
     /** The car brand the iPhone shows (DiPlay's `oem_label`, which defaults to "BYD"). */
     val oemLabel: String,
@@ -283,6 +287,8 @@ object CarPlaySettingsPolicy {
                 forceBydExtrasOff = !byd,
                 shareBattery = byd && settings.shareBattery,
                 shareMotion = byd && settings.shareMotion,
+                videoWhileParked = byd && settings.videoWhileParked,
+                videoInAnyGear = byd && settings.videoInAnyGear,
                 chargingPlugs = settings.chargingPlugs,
                 oemLabel = if (byd) DIPLAY_DEFAULT_OEM_LABEL else brandName,
                 replaceableOemLabels = setOf(DIPLAY_DEFAULT_OEM_LABEL, brandName, ""),
@@ -310,6 +316,15 @@ object CarPlaySettingsPolicy {
     /** The song and calls on the dashboard follow [settings] now, also during a session of either engine. */
     fun applyDashboardCards(context: Context, settings: UnifiedSettings, profile: VehicleProfile) =
         DashboardCards.apply(context, settings, profile)
+
+    /**
+     * Video on the car's screen. Also called when the driver changes a switch: a running session reads
+     * [anyGear] every second, so taking it back outside P closes the player at once.
+     */
+    fun applyVideo(context: Context, on: Boolean, anyGear: Boolean) {
+        if (BydOutputSettings.videoInAnyGear(context) != anyGear) BydOutputSettings.setVideoInAnyGear(context, anyGear)
+        if (BydOutputSettings.videoWhileParked(context) != on) BydOutputSettings.setVideoWhileParked(context, on)
+    }
 
     /**
      * Share battery for CarPlay: one CarLink switch serves both engines, so it overwrites a choice
@@ -422,6 +437,7 @@ object CarPlaySettingsPolicy {
         if (!vehicle.forceBydExtrasOff && BydOutputSettings.wheelSpeedToIphone(context) != vehicle.shareMotion) {
             BydOutputSettings.setWheelSpeedToIphone(context, vehicle.shareMotion)
         }
+        applyVideo(context, vehicle.videoWhileParked, vehicle.videoInAnyGear)
         if (vehicle.forceBydExtrasOff) {
             // Written only when on: several of DiPlay's setters commit synchronously.
             fun off(isOn: (Context) -> Boolean, set: (Context, Boolean) -> Unit) { if (isOn(context)) set(context, false) }

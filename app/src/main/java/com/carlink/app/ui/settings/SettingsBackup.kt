@@ -72,6 +72,8 @@ object SettingsBackup {
         Field(UNIFIED, "share_car_data", Type.BOOL),
         Field(UNIFIED, "share_battery", Type.BOOL),
         Field(UNIFIED, "share_motion", Type.BOOL),
+        // "video_while_driving" stays out: it was confirmed on one car, so a restore elsewhere asks again.
+        Field(UNIFIED, "video_while_parked", Type.BOOL),
         Field(UNIFIED, "safe_picture", Type.STRING, names<SafePicture>()),
         Field(UNIFIED, "voice_processing", Type.BOOL),
         Field(UNIFIED, "audio_focus", Type.STRING, names<AudioFocusMode>()),

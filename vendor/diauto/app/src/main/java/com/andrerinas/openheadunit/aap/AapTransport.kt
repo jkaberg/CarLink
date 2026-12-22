@@ -779,10 +779,14 @@ class AapTransport(
             // below clears stale bytes, the version request is retried, and a phone left in an old
             // session is reset by CarLink before this runs (S25/AA 17.8 measured).
 
-            val version = Messages.versionRequest
+            // CarLink: upstream PR #28: 1.7 brings lanes, the exact turn and the destination to the HUD.
+            var requestedMinor = HandshakeMessagePolicy.requestedMinor(
+                com.andrerinas.openheadunit.HostIntegration.experiments, newerVersionRefused)
+            var version = Messages.versionRequest(requestedMinor)
             var ret = -1
             var attempt = 0
             var received = false
+            var refused = false // CarLink: upstream PR #28
             // Separates "the peer is not answering" from "our own link broke". Only the first
             // is worth reporting upwards: it is the one the user can do something about.
             var peerSentBytes = false
@@ -892,7 +896,17 @@ class AapTransport(
                         return false
                     }
                     if (HandshakeMessagePolicy.isLateVersionResponse(frame)) {
-                        AppLog.i("Handshake: Version response received (len=${frame.size}, attempt=$attempt).")
+                        // CarLink: upstream PR #28: always logged; a refused 1.7 is asked again as 1.2, once.
+                        val reply = HandshakeMessagePolicy.versionReply(frame)
+                        AppLog.i("Handshake: Version response received (len=${frame.size}, attempt=$attempt, " +
+                            "requested=1.$requestedMinor, phone=${reply?.let { "${it.major}.${it.minor} status=${it.status}" } ?: "unknown"}).")
+                        if (HandshakeMessagePolicy.retriesAsLegacy(requestedMinor, reply)) {
+                            newerVersionRefused = true
+                            requestedMinor = HandshakeMessagePolicy.LEGACY_MINOR
+                            version = Messages.versionRequest(requestedMinor)
+                            refused = true
+                            break
+                        }
                         received = true
                         versionFrameSize = frame.size
                         break
@@ -905,6 +919,11 @@ class AapTransport(
                              "Waiting for VERSION_RESPONSE.")
                 }
                 if (received) break
+                if (refused) { // CarLink: upstream PR #28: the 1.2 request gets its own attempts, within the same deadline.
+                    refused = false
+                    attempt = 0
+                    continue
+                }
                 AppLog.w("Handshake: No VERSION_RESPONSE within ${if (attempt < versionRequests) "2s" else "the handshake budget"} (attempt $attempt), ret=$ret")
                 SystemClock.sleep(200)
             }
@@ -1100,6 +1119,9 @@ class AapTransport(
         // Maximum wall-clock time allowed for the version-exchange phase of the AAP handshake.
         // Prevents the retry loop from blocking for minutes on an unresponsive USB device.
         private const val HANDSHAKE_TIMEOUT_MS = 10_000L
+
+        /** CarLink: a phone refused protocol 1.7; this process asks for 1.2 from then on. */
+        @Volatile private var newerVersionRefused = false
         /** CarLink: resolution of the head unit's ping timer. */
         private const val LINK_PING_TICK_MS = 250L
         private const val SENSOR_DROP_LOG_INTERVAL_MS = 30_000L

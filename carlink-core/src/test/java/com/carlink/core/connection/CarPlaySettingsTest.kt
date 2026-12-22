@@ -183,6 +183,34 @@ class CarPlaySettingsTest {
         assertFalse(map(UnifiedSettings(bydDirections = false), profile = VehicleProfile.BYD_DILINK).vehicle.navigationOutput)
     }
 
+    @Test fun videoWhileParkedIsOffUntilChosenAndOnlyOnAByd() {
+        fun vehicle(on: Boolean, profile: VehicleProfile) = map(UnifiedSettings(videoWhileParked = on), profile = profile)
+        assertFalse(map(UnifiedSettings(), profile = VehicleProfile.BYD_DILINK).vehicle.videoWhileParked)
+        CarPlaySettingsPolicy.apply(app, vehicle(true, VehicleProfile.BYD_DILINK))
+        assertTrue(BydOutputSettings.videoWhileParked(app))
+        CarPlaySettingsPolicy.apply(app, vehicle(false, VehicleProfile.BYD_DILINK))
+        assertFalse(BydOutputSettings.videoWhileParked(app))
+        CarPlaySettingsPolicy.apply(app, vehicle(true, VehicleProfile.BYD_DILINK))
+        CarPlaySettingsPolicy.apply(app, vehicle(true, VehicleProfile.GENERIC)) // the car changed: never left on
+        assertFalse(BydOutputSettings.videoWhileParked(app))
+    }
+
+    @Test fun videoInAnyGearNeedsBothSwitchesAndAByd() {
+        fun vehicle(parked: Boolean, driving: Boolean, profile: VehicleProfile = VehicleProfile.BYD_DILINK) =
+            map(UnifiedSettings(videoWhileParked = parked, videoWhileDriving = driving), profile = profile)
+        CarPlaySettingsPolicy.apply(app, vehicle(parked = true, driving = false))
+        assertFalse(BydOutputSettings.videoInAnyGear(app))
+        CarPlaySettingsPolicy.apply(app, vehicle(parked = true, driving = true))
+        assertTrue(BydOutputSettings.videoInAnyGear(app))
+        assertTrue(BydOutputSettings.videoWhileParkedActive(app))
+        CarPlaySettingsPolicy.apply(app, vehicle(parked = false, driving = true))
+        assertFalse(BydOutputSettings.videoInAnyGear(app))
+        CarPlaySettingsPolicy.apply(app, vehicle(parked = true, driving = true))
+        CarPlaySettingsPolicy.apply(app, vehicle(parked = true, driving = true, profile = VehicleProfile.GENERIC))
+        assertFalse(BydOutputSettings.videoInAnyGear(app))
+        assertFalse(BydOutputSettings.videoWhileParked(app))
+    }
+
     @Test fun applyWritesGenericValuesIntoDiPlay() {
         BydOutputSettings.setBatteryToIphone(app, true)
         AirPlayPersistence.saveClusterMapEnabled(app, true)

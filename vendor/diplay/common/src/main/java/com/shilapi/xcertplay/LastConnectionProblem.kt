@@ -138,6 +138,7 @@ internal object LastConnectionProblem {
         }
         // A vehicle mode without a gear reading runs no gate; hide the record until the gate runs again.
         if (!BydOutputSettings.videoWhileParkedActive(context)) return null
+        if (BydOutputSettings.videoInAnyGear(context)) return null // CarLink: the gear keeps nothing off
         return VideoRecord(problem, at)
     }
 

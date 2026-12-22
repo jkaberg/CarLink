@@ -552,6 +552,12 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         val profile = _vehicle.value.profile
+        if (profile == com.carlink.core.settings.VehicleProfile.BYD_DILINK &&
+            (before.videoWhileParked != next.videoWhileParked || before.videoInAnyGear != next.videoInAnyGear)) {
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                com.carlink.core.connection.CarPlaySettingsPolicy.applyVideo(app, next.videoWhileParked, next.videoInAnyGear)
+            }
+        }
         if (before.showsDashboardCards(profile) != next.showsDashboardCards(profile)) {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 com.carlink.core.connection.CarPlaySettingsPolicy.applyDashboardCards(app, next, profile)

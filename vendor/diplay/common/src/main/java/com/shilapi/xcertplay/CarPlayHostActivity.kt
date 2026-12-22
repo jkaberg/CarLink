@@ -478,6 +478,9 @@ open class CarPlayHostActivity : ComponentActivity() {
     private var detectedCluster = ClusterActivityState.Snapshot(null, false)
     // Keep one surface per layer alive, including while its map card is hidden.
     private val clusterLayers = mutableMapOf<Boolean, ClusterMapPresentation>()
+    // How often in a row the head unit refused DiPlay's cluster window, and when the cluster monitor may ask again.
+    private var clusterWindowRefusals = 0
+    private var clusterWindowRetryAt = 0L
     private var clusterTurnGuidance: com.shilapi.xcertplay.hud.ClusterTurnGuidance? = null
     private val clusterTurnOverlayListener: (com.shilapi.xcertplay.hud.ClusterTurnGuidance?) -> Unit = { guidance ->
         runOnUiThread {
@@ -547,6 +550,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
     }
     private var activeDisplaySize: DisplaySize? = null
+    /** The full-screen window DiPlay last had in front, for a start while it is covered (see [startWindow]). */
+    private var frontWindow: CarPlayFrontWindow? = null
     private var pendingDisplaySize: DisplaySize? = null
     private var sessionDisplay: CarPlaySessionDisplay? = null
     private var touchOutsideContent = false
@@ -1348,6 +1353,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         if (!menuOpen) gestureFingerCount = AirPlayPersistence.loadSettingsGestureFingers(this)
         if (!menuOpen) temporarySystemBarsEnabled = AirPlayPersistence.loadTemporarySystemBars(this)
         settingsGestureHint?.text = settingsGestureHintText()
+        clusterWindowRefusals = 0
         ensureClusterPresentation()
         AirPlayPersistence.overlaySettingsListener = { runOnUiThread { applyClusterTurnOverlay() } }
         com.shilapi.xcertplay.hud.BydNavigationOutputs.setTurnOverlayListener(clusterTurnOverlayListener)
@@ -1410,7 +1416,8 @@ open class CarPlayHostActivity : ComponentActivity() {
         if (state != previous) appendLog("Cluster map: detected theme=${state.theme} mapVisible=${state.mapVisible} smallWindow=${state.smallWindow}")
         detectedCluster = state
         if (!AirPlayPersistence.loadClusterMapEnabled(this)) { dismissClusterPresentation(); return }
-        ensureClusterPresentation()
+        if (state != previous || clusterWindowRefusals == 0 ||
+            SystemClock.uptimeMillis() >= clusterWindowRetryAt) ensureClusterPresentation()
         if (AirPlayPersistence.loadClusterSmallWindowMode(this) == CLUSTER_SMALL_WINDOW_AUTO &&
             adbNaviMode == null &&
             (previous.smallWindow != state.smallWindow || previous.mapVisible != state.mapVisible)) {
@@ -1486,16 +1493,29 @@ open class CarPlayHostActivity : ComponentActivity() {
         }
         try {
             presentation.show()
+            clusterWindowRefusals = 0
             clusterPresentation = presentation
             updateClusterMapShown()
             presentation.setStreamActive(SCREEN_TYPE_ALT in activeScreenStreamTypes)
             applyClusterTurnOverlay()
             Log.i(ClusterMapPresentation.TAG, "cluster presentation shown display=${display.displayId} name=${display.name}")
-            appendLog("Cluster map: presentation shown display=${display.displayId} name=${display.name}")
+            // Not "name=": the report drops every line with such a field, so this one never reached it (#301).
+            appendLog("Cluster map: presentation shown display=${display.displayId} layer=${display.name}")
         } catch (error: RuntimeException) {
             Log.w(ClusterMapPresentation.TAG, "cluster presentation failed", error)
-            appendLog("Cluster map: presentation failed ${error.javaClass.simpleName}: ${error.message}")
+            onClusterWindowRefused(error)
         }
+    }
+
+    /**
+     * The cluster monitor reports twice a second, changed or not, and each try builds a whole window and writes a
+     * report line (#301). After a refusal its unchanged reports wait 1 s, then twice as long after each further one,
+     * up to about four minutes. A resume, a new session, a new display or a changed cluster still tries at once.
+     */
+    private fun onClusterWindowRefused(error: RuntimeException) {
+        clusterWindowRefusals++
+        clusterWindowRetryAt = SystemClock.uptimeMillis() + (500L shl clusterWindowRefusals.coerceAtMost(9))
+        appendLog("Cluster map: presentation failed ${error.javaClass.simpleName}: ${error.message}")
     }
 
     // DiLink 4 (#536): launched before this window's first focus, the cluster window kept the system bars on
@@ -1558,10 +1578,11 @@ open class CarPlayHostActivity : ComponentActivity() {
             } catch (error: RuntimeException) {
                 clusterLayers.remove(fullMap)
                 clusterPresentation = null
-                appendLog("Cluster map: presentation failed ${error.javaClass.simpleName}: ${error.message}")
+                onClusterWindowRefused(error)
                 return
             }
         }
+        clusterWindowRefusals = 0
         clusterPresentation = target
         target.outputSurface?.let(::onClusterSurface)
         target.setStreamActive(SCREEN_TYPE_ALT in activeScreenStreamTypes)
@@ -6068,6 +6089,7 @@ open class CarPlayHostActivity : ComponentActivity() {
             return
         }
         activeDisplaySize = size
+        noteFrontWindow(size)
         recordDetectedMaximum(size)
         updateResolutionMenu()
         if (previous == null) {
@@ -6167,6 +6189,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         // The same whole-screen area without a turn (a camera window, say) keeps the usual handling.
         if (!turned && target == areas.current && areas.kindOf(target) == CarPlayViewAreas.Kind.FULL_SCREEN) return false
         activeDisplaySize = size
+        noteFrontWindow(size)
         sessionDisplay = display.copy(rotation = displayRotation())
         val sent = if (target == areas.current) true else controller?.showViewArea(target) == true
         if (sent) areas.use(target)
@@ -6379,7 +6402,37 @@ open class CarPlayHostActivity : ComponentActivity() {
         ) {
             return
         }
-        startCarPlay(size)
+        startCarPlay(startWindow(size))
+    }
+
+    /** Remembers [size] as DiPlay's full-screen window when DiPlay is in front on the main display. */
+    private fun noteFrontWindow(size: DisplaySize) {
+        if (!hostAppearanceResumed || temporarySystemBarsVisible || sharedWindowPlace() != null) return
+        frontWindow = CarPlayFrontWindow(size.width, size.height, displayRotation(), hideTopBar, hideBottomBar)
+    }
+
+    // CarLink: upstream #1429's helper, with the conditions [fittedSafeArea] has here.
+    private fun fitsScreenShape(): Boolean = AirPlayPersistence.loadFitScreenShape(this) &&
+        blackCornerRadiusDp != CarPlayBlackCornerOverlay.IPHONE_MASK
+
+    /**
+     * The window a new session starts in. Covered by another app or off screen, DiPlay's full-screen window
+     * shrinks as the system bars come back for the app in front (DiLink 2.0: 1920x1080 -> 1920x952). A start
+     * then, a wireless reconnect for example, takes the window DiPlay last had in front instead, or the
+     * driver's return reconnects once more only to grow the canvas (#1219). In front, in multi-window or in a
+     * launcher's window on another display, the window is used as it is, and nothing waits.
+     */
+    private fun startWindow(size: DisplaySize): DisplaySize {
+        if (hostAppearanceResumed || sharedWindowPlace() != null) return size
+        // The screen-shape fit measures the window on screen, which a covered window cannot give for another size.
+        if (fitsScreenShape()) return size
+        val front = frontWindow ?: return size
+        if (!front.replaces(size.width, size.height, displayRotation(), hideTopBar, hideBottomBar)) return size
+        val message = "DiPlay is not in front; starting at its full window ${front.width}x${front.height}, " +
+            "not the covered ${size.width}x${size.height}"
+        appendLog(message)
+        Log.i(TAG, message)
+        return DisplaySize(front.width, front.height)
     }
 
     /** CarLink: an RFCOMM dial to the iPhone that got no answer (see [reconnectAfterLoss]). */
@@ -6978,6 +7031,7 @@ open class CarPlayHostActivity : ComponentActivity() {
 
     private fun onHostTouch(view: View, event: MotionEvent): Boolean {
         if (menuOpen) return true
+        if (event.actionMasked != MotionEvent.ACTION_UP) CarPlayVideo.onCarPlayTouch(event)
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -7049,6 +7103,7 @@ open class CarPlayHostActivity : ComponentActivity() {
         flushHeldTouch()
         val contacts = CarPlayTouchMapper.contacts(event, content)
         val queued = controller?.sendTouch(contacts) ?: false
+        if (event.actionMasked == MotionEvent.ACTION_UP) CarPlayVideo.onCarPlayTouch(event, queued)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN,
             MotionEvent.ACTION_POINTER_DOWN,
@@ -7510,6 +7565,26 @@ internal data class CarPlaySessionDisplay(
     /** Whether the status bar was on screen when the session started, or null when unknown. */
     val statusBarShown: Boolean? = null,
 )
+
+/** DiPlay's full-screen window on the main display as it was last in front, with the screen turn and bars then. */
+internal data class CarPlayFrontWindow(
+    val width: Int,
+    val height: Int,
+    val rotation: Int,
+    val hideTopBar: Boolean,
+    val hideBottomBar: Boolean,
+) {
+    /**
+     * Whether a session that starts while DiPlay is not in front should use this window rather than the
+     * [width]x[height] one it has now: the screen has not turned and the saved bars are the same, so the
+     * smaller window is only the system bars shown for the app in front (#1219). A window that grew, or a
+     * turned screen, keeps its own size.
+     */
+    fun replaces(width: Int, height: Int, rotation: Int, hideTopBar: Boolean, hideBottomBar: Boolean): Boolean =
+        width > 0 && height > 0 && rotation == this.rotation &&
+            hideTopBar == this.hideTopBar && hideBottomBar == this.hideBottomBar &&
+            width <= this.width && height <= this.height && (width < this.width || height < this.height)
+}
 
 /**
  * The driver keeps the status bar, and another window (the head unit's reversing camera) hid it: the window

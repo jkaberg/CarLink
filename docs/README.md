@@ -39,6 +39,7 @@ Each note says at the top whether it is current or superseded.
 | [RESEARCH_PLUG_AND_PLAY.md](../design/RESEARCH_PLUG_AND_PLAY.md) | current | How shipping receivers make wireless CarPlay and Android Auto "just work" |
 | [RESEARCH_2026-10_R8_PLATFORM.md](../design/RESEARCH_2026-10_R8_PLATFORM.md) | current | R8 shrinking, platform changes, other receiver projects |
 | [RESEARCH_2026-11_BYD_CAR_DATA.md](../design/RESEARCH_2026-11_BYD_CAR_DATA.md) | current | BYD car models and what CarLink reads from the car over local ADB (#115) |
+| [RESEARCH_2026-12_PROTOCOL_VERSIONS.md](../design/RESEARCH_2026-12_PROTOCOL_VERSIONS.md) | current | Android Auto (GAL) and CarPlay versions: what newer ones add and what CarLink could use |
 
 ## Archive
 

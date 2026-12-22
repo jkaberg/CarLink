@@ -150,6 +150,18 @@ on the DiLink extras the engines were written for: head-up display, instrument c
 steering-wheel keys. The picker shows what CarLink detected about the screen (for example "Detected:
 Generic"); until you choose, **Other / Generic** applies.
 
+## CarPlay video (BYD)
+
+**Settings › Car › CarPlay video** lets apps on an iPhone with iOS 27 or later play their video on the
+car's screen. It is off by default, and turning it on takes effect at the next connection.
+
+- Video plays only while the car is in P. Reading the gear needs ADB over network on the car; while the
+  gear cannot be read, video stays off.
+- Protected video, such as Apple TV+, does not play.
+- **Video while driving** removes the P rule, for passengers, after a warning. Video where the driver
+  can see it is distracting, and illegal in many countries. Turning it off closes a playing video,
+  unless the car is in P.
+
 ## Share car data (BYD)
 
 **Settings › Car › Share car data** tells the phone the car's charge, wheel speed and gear. It is on
