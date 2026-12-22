@@ -20,7 +20,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     environment: release
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
