@@ -118,4 +118,16 @@ class BydNavigationMapperTest {
             assertNull(BydNavigationMapper.from(value))
         }
     }
+    @Test fun `only an active route's turn waits for its distance`() {
+        fun <T> timed(value: T) = AapNavigationHelper.TimedMessage(value, 0L)
+        val active = N.NavigationClusterStatus.NavigationStatusEnum.ACTIVE
+        val snapshot = AapNavigationHelper.NavigationSnapshot()
+        assertFalse(com.andrerinas.openheadunit.aap.AapNavigation.awaitsDistance(snapshot))
+        snapshot.nextTurnDetail = timed(N.NextTurnDetail.newBuilder().buildPartial())
+        assertFalse("no active route: the HUD clears", com.andrerinas.openheadunit.aap.AapNavigation.awaitsDistance(snapshot))
+        snapshot.clusterStatus = timed(N.NavigationClusterStatus.newBuilder().setStatus(active).buildPartial())
+        assertTrue(com.andrerinas.openheadunit.aap.AapNavigation.awaitsDistance(snapshot))
+        snapshot.nextTurnDistance = timed(N.NextTurnDistanceEvent.newBuilder().buildPartial())
+        assertFalse(com.andrerinas.openheadunit.aap.AapNavigation.awaitsDistance(snapshot))
+    }
 }
