@@ -205,26 +205,6 @@ object Connection {
         }, "carlink-home-probe").start()
     }
 
-    /**
-     * The phones Android Auto's window shows while [plan] connects: Home's own list (one card when Home
-     * never ran), so its opening looks like Home still being there.
-     */
-    internal fun phoneCards(context: Context, plan: SessionPlan): List<PhoneCard> {
-        val missed = get(context).missed.value
-        val cards = com.carlink.core.detect.PhonesRepository.latest.map {
-            PhoneCard(it.address, it.name, it.kind, active = it.address.equals(plan.phoneAddress, ignoreCase = true), missed = it.address.uppercase() in missed,
-                cableOnly = it.cableOnly)
-        }
-        return if (cards.any { it.active } || plan.phoneName == null) cards
-            else listOf(PhoneCard(plan.phoneAddress.orEmpty(), plan.phoneName, com.carlink.core.core.PhoneKind.ANDROID, active = true)) + cards
-    }
-
-    /** The driver tapped another phone's card in Android Auto's window. */
-    internal fun choosePhone(context: Context, address: String) {
-        val phone = com.carlink.core.detect.PhonesRepository.latest.firstOrNull { it.address.equals(address, ignoreCase = true) } ?: return
-        choosePhone(context, phone)
-    }
-
     /** Connects [phone]. False: it can only use a cable and none is plugged in; the caller tells the driver. */
     fun choosePhone(context: Context, phone: com.carlink.core.detect.PairedPhone): Boolean {
         val engine = phone.kind.engine

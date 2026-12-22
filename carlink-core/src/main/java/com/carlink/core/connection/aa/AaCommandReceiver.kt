@@ -24,9 +24,7 @@ class AaCommandReceiver : BroadcastReceiver() {
         when {
             command == AaProtocol.COMMAND_BATTERY -> return AaVehicleEnergy.onReading(intent)
             command == AaProtocol.COMMAND_MOTION -> return AaVehicleMotion.onReading(intent)
-            command == AaProtocol.COMMAND_PROGRESS -> return AaEngineHooks.onStep(intent.getIntExtra(AaProtocol.EXTRA_STEP, 1),
-                intent.getLongExtra(AaProtocol.EXTRA_STEP_AT, android.os.SystemClock.uptimeMillis()))
-            command.startsWith("start") -> { AaEngineHooks.onStep(1, android.os.SystemClock.uptimeMillis()); AaVehicleEnergy.configure(intent); AaVehicleMotion.configure(intent) }
+            command.startsWith("start") -> { AaVehicleEnergy.configure(intent); AaVehicleMotion.configure(intent) }
             command == AaProtocol.COMMAND_STOP -> { AaVehicleEnergy.clear(); AaVehicleMotion.clear() }
         }
         Log.i(TAG, "command=$command")
@@ -60,8 +58,6 @@ class AaCommandReceiver : BroadcastReceiver() {
             com.andrerinas.openheadunit.aap.TtffMarks.begin(intent.getLongExtra(AaProtocol.EXTRA_TTFF_T0, 0L),
                 intent.getStringExtra(AaProtocol.EXTRA_TTFF_TRIGGER).orEmpty(),
                 if (command == AaProtocol.COMMAND_START_USB) "usb" else "wireless", intent.getStringExtra(AaProtocol.EXTRA_TTFF_PATH))
-            AaEngineHooks.phoneName = intent.getStringExtra(AaProtocol.EXTRA_PHONE_NAME)
-            AaEngineHooks.phones = intent.getStringArrayExtra(AaProtocol.EXTRA_PHONES).orEmpty().mapNotNull(com.carlink.core.connection.PhoneCard::decode)
             val byd = profile == VehicleProfile.BYD_DILINK
             if (byd) AaCallKeys.start(app) else AaCallKeys.stop()
             AaEngineHooks.dashboard(intent.getBooleanExtra(AaProtocol.EXTRA_DASHBOARD, false), callKeys = byd)

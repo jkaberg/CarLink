@@ -57,7 +57,6 @@ private val FlowLight = FlowColors(
 internal val flowColors: FlowColors
     @Composable get() = flowColorsFor(MaterialTheme.colorScheme.background.luminance() < 0.5f)
 
-/** Also for the Android Auto window, which is not Compose (engine/ConnectingOverlay.kt). */
 internal fun flowColorsFor(dark: Boolean): FlowColors = if (dark) FlowDark else FlowLight
 
 /** Sizes: the board's on the car canvas; about 0.6× of them on phones and tablets (Material scale). */

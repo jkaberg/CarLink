@@ -182,7 +182,6 @@ class PhonesRepository(
         val extra = (if (module) modulePhones(have) else emptyList()).let { m -> m + sessionPhones(have + m.map { it.address }, pairedKnown = androidReady) }
         _phones.value = distinguishSameNames(listed + extra)
             .sortedWith(compareByDescending<PairedPhone> { it.connected }.thenBy { it.name.lowercase() })
-            .also { latest = it }
     }
 
     /**
@@ -222,9 +221,6 @@ class PhonesRepository(
     }
 
     companion object {
-        /** The list as last read in this process, for Android Auto's window (connection/PhoneCard). */
-        @Volatile internal var latest: List<PairedPhone> = emptyList()
-
         /** Phones sharing a name ("iPhone") get the end of their address, so the driver can tell them apart. */
         fun distinguishSameNames(phones: List<PairedPhone>): List<PairedPhone> {
             val counts = phones.groupingBy { it.name.trim().lowercase() }.eachCount()

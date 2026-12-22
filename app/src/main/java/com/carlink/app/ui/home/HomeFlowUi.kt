@@ -226,7 +226,6 @@ internal fun stateLine(state: CardState): Int? = when (state) {
     CardState.CONNECTED -> R.string.carlink_home_eyebrow_connected
 }
 
-/** Also for the Android Auto window, which is not Compose (engine/ConnectingOverlay.kt). */
 internal fun stateColor(state: CardState, c: FlowColors): Color = when (state) {
     CardState.CONNECTING -> c.accText
     CardState.NOT_ANSWERING -> c.warn
@@ -336,7 +335,7 @@ private fun notAnsweringHelp(link: LinkState, phone: String): String = stringRes
 }, phone)
 
 /**
- * Where the cards go in a window. Also for the Android Auto window (engine/ConnectingOverlay.kt), so the two match.
+ * Where the cards go in a window.
  * [roomToAdd]: the Add card fits too; [pad]: beside a card's words; [artWidth], [artHeight]: its phone.
  */
 internal class CardLayout(val width: Dp, val height: Dp, val gap: Dp, val start: Dp, val fits: Boolean, val roomToAdd: Boolean,
@@ -475,7 +474,7 @@ internal fun PhoneArt(kind: PhoneKind, modifier: Modifier, cropped: Boolean = fa
     Canvas(modifier.clipToBounds()) { drawIntoCanvas { drawPhoneArt(it.nativeCanvas, size.width, size.height, kind, dark, cropped, mark) } }
 }
 
-/** [PhoneArt] on a plain canvas ([mark]: the faint logo on its screen): also for the Android Auto window, which is not Compose (engine/ConnectingOverlay.kt). */
+/** [PhoneArt] on a plain canvas ([mark]: the faint logo on its screen). */
 internal fun drawPhoneArt(canvas: android.graphics.Canvas, w: Float, height: Float, kind: PhoneKind, dark: Boolean, cropped: Boolean, mark: Boolean) {
     val edge = if (dark) 0xFF45454C.toInt() else 0xFFB9B9BE.toInt()
     val screen = when (kind) {

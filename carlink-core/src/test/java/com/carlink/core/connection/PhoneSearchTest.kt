@@ -59,10 +59,4 @@ class PhoneSearchTest {
         assertEquals(12_000L, PhoneSearch.turnMillis(Engine.CARPLAY, 30_000))
         assertEquals(10_000L, PhoneSearch.turnMillis(Engine.ANDROID_AUTO, null))
     }
-
-    @Test fun aCardSurvivesTheTripToTheAndroidAutoProcess() {
-        val card = PhoneCard("AA:01", "Sara\u2019s\tiPhone", PhoneKind.IPHONE, active = true, cableOnly = true)
-        assertEquals(card, PhoneCard.decode(card.encode()))
-        assertNull(PhoneCard.decode("nonsense"))
-    }
 }

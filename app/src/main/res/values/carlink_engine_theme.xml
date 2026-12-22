@@ -27,9 +27,10 @@
         <item name="android:windowBackground">@color/dialog_background_light</item>
     </style>
 
-    <!-- Android Auto's window opens as Home's connecting screen (engine/ConnectingOverlay.kt): no blue DiAuto
-         background first, and no opening animation. -->
+    <!-- Android Auto's window shows nothing until it has drawn: no placeholder, no blue DiAuto background, no
+         opening animation. It holds its first draw until the picture, else opens black (engine/FirstPictureHold.kt). -->
     <style name="Theme.CarLink.Projection" parent="AppTheme">
+        <item name="android:windowDisablePreview">true</item>
         <item name="android:windowBackground">@color/carlink_projection_background</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>

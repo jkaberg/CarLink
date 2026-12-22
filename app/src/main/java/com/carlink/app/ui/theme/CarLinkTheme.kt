@@ -101,7 +101,7 @@ private const val CAR_CANVAS_SHORT_SIDE_DP = 810f
 
 /**
  * The density CarLink draws with. The car canvas follows the physical screen ([shortSidePx]), not the window, so split
- * screen keeps sizes. Also for the Android Auto window, which is not Compose (engine/ConnectingOverlay.kt).
+ * screen keeps sizes.
  */
 internal fun carLinkDensity(profile: UiProfile, interfaceScale: Float, system: Density,
                             configuration: android.content.res.Configuration, shortSidePx: Float): Density {

@@ -96,7 +96,6 @@ object CarPlayWaitingContent {
         if (!Connection.choosePhone(context, phone)) cableHint(context, phone.name)
     }
 
-    /** Also from Android Auto's window (engine/ConnectingOverlay.kt). */
     internal fun cableHint(context: Context, name: String) = android.widget.Toast.makeText(context.applicationContext,
         context.getString(com.carlink.app.R.string.carlink_home_plug_in, com.carlink.app.ui.components.isolate(name)), android.widget.Toast.LENGTH_LONG).show()
 

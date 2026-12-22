@@ -252,7 +252,7 @@ object EngineChrome {
             HostIntegration.Chrome.LOADING -> {
                 val content = root.findViewById<LinearLayout>(AaR.id.loading_default_content) ?: return
                 val reconnecting = calmUsbReconnect(root)
-                if (ConnectingOverlay.show(root as ViewGroup, content, !reconnecting)) return
+                if (FirstPictureHold.show(root as ViewGroup, content, !reconnecting)) return
                 // Custom loading media (an Android Auto option) keeps its own black stage.
                 if (content.visibility == View.VISIBLE) {
                     root.background = atmosphere(t).apply { alpha = 0xF2 }

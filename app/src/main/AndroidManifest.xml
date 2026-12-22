@@ -68,7 +68,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Opens looking like Home's connecting screen (engine/ConnectingOverlay.kt). -->
+        <!-- No loading screen of its own: CarLink's stays in front until the picture (engine/FirstPictureHold.kt). -->
         <activity
             android:name="com.andrerinas.openheadunit.aap.AapProjectionActivity"
             android:theme="@style/Theme.CarLink.Projection"

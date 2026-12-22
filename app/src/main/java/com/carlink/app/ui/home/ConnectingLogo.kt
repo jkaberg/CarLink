@@ -13,7 +13,7 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 // The logo on a phone's screen: a faint mark, or, while that phone connects, a glass that fills from the bottom.
-// Plain canvas and no Compose: also for the Android Auto window (engine/ConnectingOverlay.kt).
+// Drawn on a plain canvas.
 
 /**
  * How full the glass is. Each step of the connection ([com.carlink.core.core.LinkState.step], 1-4) has its own part of

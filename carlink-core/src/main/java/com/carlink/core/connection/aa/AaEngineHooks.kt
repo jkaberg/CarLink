@@ -33,28 +33,6 @@ object AaEngineHooks {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     @Volatile private var installed = false
 
-    /** The phone of the session being started, for the projection window's connecting screen; null when unknown. */
-    @Volatile var phoneName: String? = null
-        internal set
-
-    /** Home's phones while this session starts, for the projection window's connecting screen. */
-    @Volatile var phones: List<com.carlink.core.connection.PhoneCard> = emptyList()
-        internal set
-
-    /** How far the session's connection is, 1-4 as on Home, and since when (uptime). */
-    @Volatile var step: Int = 1
-        private set
-    @Volatile var stepAt: Long = 0L
-        private set
-
-    internal fun onStep(step: Int, at: Long) {
-        this.step = step
-        stepAt = at
-    }
-
-    /** The driver tapped another phone on that screen: the main process connects it instead. */
-    fun choosePhone(context: Context, address: String) = sendQuietly(context, AaProtocol.KIND_CHOOSE_PHONE, address)
-
     fun install(context: Context) {
         // CarLink switches phones to Android Auto over USB itself (AaCommandHandler.startUsb);
         // the engine's own delayed fallback switch raced it on the S25 (tablet, 2026-10-09).
