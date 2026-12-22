@@ -48,7 +48,7 @@ object StereoQuirks {
         Profile("unisoc-sc9863a", listOf("s9863a"), "issues #4 and #5, docs/LOW_END_PERFORMANCE.md rounds 3-4",
             carPlayDirectVideo = true),
         // Spreadtrum SC7731E (Android 8.1): no hardware HEVC; Android picked OMX.google.hevc.decoder and
-        // decoded every CarPlay session in software (vendor/diplay/docs/RELEASE-NOTES-0.2.20.md).
+        // decoded every CarPlay session in software (DiPlay docs/RELEASE-NOTES-0.2.20.md).
         Profile("spreadtrum-sc7731e", listOf("sc7731e"), "DiPlay 0.2.20 release notes (software HEVC on SC7731E)",
             hevc = false),
         // Snapdragon SM6125 ("trinket", Adreno 610; BYD DiLink 3 Tang, Android 10): with the TextureView

@@ -8,10 +8,7 @@ Before any work here, load the `carlink-dev` skill (`.claude/skills/carlink-dev/
 the architecture, the build and test loop (`.claude/skills/carlink-dev/scripts/dev.sh`), the vendor
 rules and the commit rules. Use `carlink-device` for anything tested on the user's tablet.
 
-## The engines' own agent files do not apply
-
-`vendor/diplay/CLAUDE.md` and `vendor/diplay/AGENTS.md` are upstream DiPlay's instructions for the
-standalone DiPlay app. In CarLink they are reference only. Where they differ, CarLink's rules win:
+## Engine rules
 
 - Do not add settings to `DiPlayActivity` or any engine settings screen; the driver never sees
   them. Settings live in CarLink's UI (`app/.../ui/settings`) and reach the engines through

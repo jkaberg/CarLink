@@ -17,7 +17,7 @@ Every product looked at uses the same three-part model:
    [Open Headunit wiki: Wireless](https://github.com/andreknieriem/open-headunit/wiki/Wireless)).
    Open Headunit (DiAuto's upstream) rates Wi-Fi Direct "Best for stability. No hotspot
    required". DiPlay's Existing Wi-Fi / Same LAN is validated on one BYD only and needs the
-   router to pass multicast DNS (`vendor/diplay/docs/EXISTING_WIFI.md`).
+   router to pass multicast DNS (DiPlay `docs/EXISTING_WIFI.md`).
 2. **First pairing is done from the phone, once.** The car screen shows its Bluetooth name; the
    driver pairs to it in the phone's Bluetooth settings, then accepts the phone's own prompt
    (CarPlay: "Use CarPlay?"; Android Auto: its setup screens)

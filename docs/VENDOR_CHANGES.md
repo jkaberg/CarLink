@@ -9,16 +9,18 @@ CarLink imported both engines with `git subtree`, keeping their history:
 
 **Neither engine is updated with `git subtree pull`.** For DiAuto the subtree pull found no
 merge base either, so it is updated the same way as DiPlay below (its recorded upstream commit is
-e11553c91 now; leave out `.github`, `.gitignore` and `.editorconfig`, and use
+e11553c91 now; take only `app`, `contract`, `LICENSE`, `README.md`, `PRIVACY.md` and the copyright file, and use
 `--directory=vendor/diauto`: the subtree holds DiAuto's repository root). For DiPlay, a history rewrite (filter-repo) changed
 the stored copies of the old DiPlay commits, so the subtree lost its merge base and a subtree pull
 no longer finds what CarLink last imported. Apply the upstream diff since the upstream commit
-recorded in the table above instead (`<recorded>` is that commit, 476e3115 now; leave out the
-repository-root dotfiles, which the subtree does not carry):
+recorded in the table above instead (`<recorded>` is that commit, 476e3115 now). Only what
+CarLink builds or must ship is vendored: `shared`, `common`, the licenses and
+`mobile/build.gradle.kts` (About reads DiPlay's version from it). Upstream's docs, scripts,
+samples, standalone app and Gradle wrapper are left out:
 
 ```sh
 git fetch https://github.com/shihabal3amri/DiPlay main
-git diff --binary <recorded> FETCH_HEAD -- . ':!.github' ':!.gitignore' ':!site' ':!asset' ':!automotive' ':!docs/screenshots' > p.patch
+git diff --binary <recorded> FETCH_HEAD -- shared common mobile/build.gradle.kts LICENSE README.md docs/licenses docs/THIRD_PARTY_NOTICES.md > p.patch
 git apply -3 --directory=vendor/diplay p.patch
 ```
 

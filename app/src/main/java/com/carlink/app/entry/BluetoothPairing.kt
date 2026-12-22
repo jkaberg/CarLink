@@ -8,7 +8,7 @@ import android.util.Log
 
 /**
  * The car's own Bluetooth screen, where a phone is paired. A BYD can answer Android's standard action with a page
- * that only says "not supported" (vendor/diplay/docs/BYD_SETTINGS_ENTRY_POINTS.md), and starting that page reports
+ * that only says "not supported" (DiPlay docs/BYD_SETTINGS_ENTRY_POINTS.md), and starting that page reports
  * success, so BYD's screen is tried first; everywhere else it does not exist and Android's opens.
  */
 object BluetoothPairing {
