@@ -207,6 +207,13 @@ class SessionManager(
          */
         fun watchNetworks(changed: () -> Unit): () -> Unit = {}
 
+        /**
+         * [request] on [path] runs over this screen's Wi-Fi client, so Wi-Fi going off ends it (#167).
+         * Not the car hotspot (the client goes off while the hotspot is up, #32) nor CarPlay's Same Wi-Fi over Ethernet (#87).
+         */
+        fun needsWifiClient(request: SessionRequest, path: WirelessPath?): Boolean =
+            DevicePreflight.needsWifiClient(request, path, sameWifiWired = false)
+
         /** Problems that prevent [request] on [path] (pre-flight; does not open anything). */
         fun preflight(request: SessionRequest, path: WirelessPath?): List<Problem>
         /** Wireless paths to try for [request], in order (see [WirelessPolicy]). */
@@ -363,6 +370,10 @@ class SessionManager(
     /** Stops watching for a network while a start is blocked on one ([watchForNetwork]); null when not watching. */
     private var networkWatch: (() -> Unit)? = null
     private var networkRecheck: Runnable? = null
+    /** When Wi-Fi was reported going off ([onWifiOff]); null while it is on. */
+    private var wifiOffAt: Long? = null
+    /** The wireless request held while Wi-Fi is off (#167); it starts again at attempt 1 when Wi-Fi is back. */
+    private var wifiHold: SessionRequest? = null
     private val networkWaitOver = Runnable {
         if (networkWatch != null) note("no network came within ${NETWORK_WAIT_MILLIS / 1000} s; no longer watching")
         unwatchNetwork()
@@ -987,8 +998,89 @@ class SessionManager(
         note(P2pKeep.line("kept", engine, "reason" to why, "idleAfter" to "${P2pKeep.IDLE_MILLIS / 1000}s"))
     }
 
+    /**
+     * Wi-Fi went off (FYT stereos switch Wi-Fi and Wi-Fi Direct off at ACC off, #167). A wireless
+     * session, or its recovery, cannot work until it is back: it is held as blocked on
+     * [Problem.WIFI_OFF] with no failure counted, instead of the engine burning its retries on a
+     * dead radio and carrying the last one through the stereo's sleep. A drop the engine reported
+     * as a failure at most [RADIOS_OFF_WINDOW_MILLIS] before this is the same radios-off. Only a
+     * path on the Wi-Fi client is held ([Environment.needsWifiClient]): both engines switch the
+     * car hotspot on during a start, which turns the client off. USB and self mode are not touched.
+     */
+    fun onWifiOff() {
+        if (wifiOffAt == null) wifiOffAt = clock()
+        val (request, path) = when (val s = _state.value) {
+            is SessionState.Active -> (attempt?.request ?: s.request) to (attempt?.plan?.path ?: s.path)
+            is SessionState.Failed ->
+                if (clock() - lastFailedAt <= RADIOS_OFF_WINDOW_MILLIS) s.request to s.path else return
+            else -> return
+        }
+        if (request.transport != Transport.WIRELESS || request.selfMode || !environment.needsWifiClient(request, path)) return
+        holdForWifi(request)
+    }
+
+    /**
+     * Wi-Fi is on again: a session held by [onWifiOff] starts again at attempt 1 on a fresh path once
+     * the radio settled ([NETWORK_SETTLE_MILLIS]); anything else blocked checks again at once.
+     */
+    fun onWifiOn() {
+        wifiOffAt = null
+        val held = wifiHold
+        if (held == null || (_state.value as? SessionState.Blocked)?.request !== held) return onSettingsChanged()
+        note("Wi-Fi is back; starting the held ${held.engine} session again")
+        networkRecheck?.let(main::removeCallbacks)
+        val holdToken = token
+        val resume = Runnable {
+            networkRecheck = null
+            if (holdToken != token || wifiHold !== held || wifiOffAt != null || environment.autoConnectPaused) return@Runnable
+            // After the stereo's sleep someone else may be in the car: unless this phone is there, look for whoever is.
+            val address = held.phoneAddress
+            if (address != null && !linked(address)) {
+                val kind = if (held.engine == Engine.CARPLAY) PhoneKind.IPHONE else PhoneKind.ANDROID
+                search = PhoneSearch(PhoneOption(address, held.phoneName, kind, present = false), environment.startablePhones())
+            }
+            begin(held, pathsFor(held), index = 0, token, warm = true)
+        }
+        networkRecheck = resume
+        main.postDelayed(resume, NETWORK_SETTLE_MILLIS)
+    }
+
+    private fun holdForWifi(request: SessionRequest) {
+        note("Wi-Fi went off during the ${request.engine} session; holding it until Wi-Fi is back (not a failure)")
+        com.carlink.core.learn.Adaptive.noteEnd("wifi-off")
+        noteDrop("wifi-off")
+        sessionId++ // the restart is a new session in the log
+        hotspotTriedFor = null // and gets its own automatic switch-on of the car hotspot
+        unwatchNetwork()
+        wirelessRecovery?.let(main::removeCallbacks)
+        wirelessRecovery = null
+        connectedSince = null
+        redialSince = null
+        redialAttempts = 0
+        search = null
+        _missed.value = emptySet()
+        token++
+        val groupUp = attempt?.plan?.path == WirelessPath.WIFI_DIRECT
+        endAttempt()
+        val engine = running
+        running = null
+        environment.onEngaged(null)
+        if (engine != null) stopEngine(engine, groupUp = groupUp)
+        // Not a failure: no quiet time after it, and the restart is a fresh request (attempt 1, full budgets).
+        lastFailedAt = Long.MIN_VALUE / 2
+        recoveries.clear()
+        everConnected = false
+        phoneAnswered = false
+        quickRetries = 0
+        wirelessRecoveryCount = 0
+        wifiHold = request
+        _state.value = SessionState.Blocked(request, listOf(Problem.WIFI_OFF))
+        watchForNetwork(request, pathsFor(request), 0, token)
+    }
+
     private fun stopSession(driver: Boolean) {
         com.carlink.core.learn.Adaptive.noteEnd(if (driver) "driver" else "stopped") // first reason wins
+        wifiHold = null
         unwatchNetwork()
         wirelessRecovery?.let(main::removeCallbacks)
         wirelessRecovery = null
@@ -1102,15 +1194,7 @@ class SessionManager(
             perfRequest = request
             decidePerfExperiments()
         }
-        val paths = if (request.transport == Transport.WIRELESS && !request.selfMode) {
-            val policy = environment.wirelessPaths(request)
-            // The experiment's hotspot-first order is the arm under test: this phone's Wi-Fi Direct
-            // record (score 0.75+ against a neutral 0.5) must not move it back.
-            if (environment.carHotspotIsTrial(request)) policy
-            else profiles.rankPaths(request, policy).also {
-                if (it != policy) note("wireless paths $policy re-ordered by this phone's record: $it")
-            }
-        } else listOf(null)
+        val paths = pathsFor(request)
         // A kept Android Auto group (grace after Disconnect) is released before any start that does not
         // reuse it, and before the preflight: it hides the joined Wi-Fi (Same Wi-Fi blocked, tablet
         // 2026-12-01) and CarPlay's Wi-Fi Direct would find the radio taken.
@@ -1128,6 +1212,18 @@ class SessionManager(
         if (releasing) whenEnginesStopped { if (startToken == token) begin(request, paths, index = 0, startToken, warm = true) }
         else begin(request, paths, index = 0, startToken, warm = true)
     }
+
+    /** The paths to try for [request] in order: the policy's, re-ordered by this phone's record; USB and self mode have one, null. */
+    private fun pathsFor(request: SessionRequest): List<WirelessPath?> =
+        if (request.transport == Transport.WIRELESS && !request.selfMode) {
+            val policy = environment.wirelessPaths(request)
+            // The experiment's hotspot-first order is the arm under test: this phone's Wi-Fi Direct
+            // record (score 0.75+ against a neutral 0.5) must not move it back.
+            if (environment.carHotspotIsTrial(request)) policy
+            else profiles.rankPaths(request, policy).also {
+                if (it != policy) note("wireless paths $policy re-ordered by this phone's record: $it")
+            }
+        } else listOf(null)
 
     /**
      * Pages an iPhone over Bluetooth from the moment wireless CarPlay is chosen (RELIABILITY_AUDIT
@@ -1220,6 +1316,7 @@ class SessionManager(
             return
         }
         unwatchNetwork()
+        wifiHold = null
         // Only past the preflight: paging a blocked iPhone brought its Bluetooth link up, which
         // started the same blocked session again, several times a second (issue #20).
         if (warm) warmUp(request)
@@ -1745,6 +1842,8 @@ class SessionManager(
             val blocked = _state.value as? SessionState.Blocked
             if (sessionToken != token || blocked == null || blocked.request !== request || !blocked.problems.all { it in NETWORK_PROBLEMS } ||
                 environment.autoConnectPaused) return@Runnable unwatchNetwork()
+            // A session held for Wi-Fi (#167) waits for Wi-Fi itself: a car-hotspot preflight does not ask for it.
+            if (wifiHold === request && wifiOffAt != null) return@Runnable
             note("a network changed; checking the blocked start again")
             begin(request, paths, index, sessionToken, warm = true)
         }
@@ -1873,6 +1972,8 @@ class SessionManager(
         const val NETWORK_WAIT_MILLIS = 180_000L
         /** Network changes this close together are one re-check. */
         const val NETWORK_SETTLE_MILLIS = 1_000L
+        /** A wireless failure this soon before Wi-Fi went off was the radios going off, not the link (#167). */
+        const val RADIOS_OFF_WINDOW_MILLIS = 2_000L
 
         private const val MAX_WIRELESS_RECOVERIES = 4
         /** Wakes over a new Bluetooth link per attempt. */
