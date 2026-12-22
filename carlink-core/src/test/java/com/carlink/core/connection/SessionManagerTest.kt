@@ -79,6 +79,9 @@ class SessionManagerTest {
             if (orphanIdle) session = false
             decide(orphanProjecting)
         }
+        /** The session kept at start-up lost its picture but is still open. */
+        var keptWithoutPicture = false
+        override fun keptSessionProjects() = session && !keptWithoutPicture
 
         val recovered = mutableListOf<RecoveryAction>()
         var recoverWorks = true
@@ -1096,6 +1099,19 @@ class SessionManagerTest {
         m.onWifiOff(); idle()
         assertEquals(SessionState.Phase.Connected, (m.state.value as SessionState.Active).phase)
         assertFalse("CARPLAY stop" in log)
+    }
+
+    @Test fun afterTheWifiHoldTheSearchFindsWhoeverIsInTheCar() {
+        env.startable = listOf(PhoneOption("CC:DD", "iPhone", PhoneKind.IPHONE, present = false), hers)
+        val m = connectedWirelessCarPlay()
+        wifiOn = false
+        m.onWifiOff(); idle()
+        wifiOn = true
+        m.onWifiOn(); advance(SessionManager.NETWORK_SETTLE_MILLIS); idle()
+        assertEquals("the phone of the last drive first", "CC:DD", m.calling)
+        env.connected = listOf(hers.copy(present = true))
+        m.onBluetoothPhone("AA:02", PhoneKind.IPHONE, "Sara's iPhone"); idle()
+        assertEquals("the phone that is here takes over", "AA:02", m.calling)
     }
 
     @Test fun disconnectDuringTheWifiHoldEndsItCleanly() {
@@ -2291,6 +2307,82 @@ class SessionManagerTest {
         assertTrue("the running picture is kept at start-up", "CARPLAY stop" !in log)
         m.connect("CC:DD", PhoneKind.IPHONE, "iPhone"); idle() // FakeAdapter.start throws while a session still runs
         assertEquals(listOf("CARPLAY stop", "CARPLAY start WIRELESS WIFI_DIRECT"), log.filter { "CARPLAY" in it })
+    }
+
+    @Test fun automaticStartsLeaveAProjectionKeptAfterAProcessRestartAlone() {
+        androidAuto.session = true
+        androidAuto.orphanProjecting = true
+        val m = manager()
+        // Before the check answers (it posts to the main thread), and after.
+        m.onBluetoothPhone("AA:BB", PhoneKind.ANDROID, "Pixel")
+        idle()
+        m.onHomeShown("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertTrue("ANDROID_AUTO stop" !in log)
+        assertTrue(starts.isEmpty())
+        // Once it has ended by itself, automatic starts work again.
+        androidAuto.session = false
+        m.onBluetoothPhone("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertEquals(1, starts.size)
+    }
+
+    @Test fun aKeptSessionWithoutAPictureIsStoppedBeforeTheOtherEngineStarts() {
+        androidAuto.session = true
+        androidAuto.orphanProjecting = true
+        val m = manager(); idle()
+        androidAuto.keptWithoutPicture = true
+        m.onBluetoothPhone("CC:DD", PhoneKind.IPHONE, "iPhone"); idle()
+        assertEquals("ANDROID_AUTO stop", log.first { "ANDROID_AUTO" in it })
+        assertFalse(androidAuto.session)
+        assertEquals("CARPLAY start WIRELESS WIFI_DIRECT", starts.single())
+    }
+
+    @Test fun aStartHeldByTheOrphanCheckStaysInTheBackground() {
+        androidAuto.session = true
+        androidAuto.orphanIdle = true
+        val m = manager()
+        m.onBluetoothPhone("CC:DD", PhoneKind.IPHONE, "iPhone", quiet = true); idle()
+        assertTrue("CarLink does not come to the front for it", carPlay.plan!!.quiet)
+    }
+
+    @Test fun anAutomaticStartWaitingForTheOrphanCheckRunsWhenNothingWasKept() {
+        androidAuto.session = true
+        androidAuto.orphanIdle = true
+        val m = manager()
+        m.onBluetoothPhone("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertEquals(1, starts.size)
+    }
+
+    @Test fun aSettingsChangeWhileTheHotspotIsSwitchedOnDoesNotCancelIt() {
+        problems = { _, _ -> listOf(Problem.CAR_HOTSPOT_OFF) }
+        env.hotspotAvailable = true
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        m.onSettingsChanged(); idle() // Bluetooth came on meanwhile
+        problems = { _, _ -> emptyList() }
+        env.hotspotDone!!(true); idle()
+        assertEquals("the switch's answer still starts it", 1, starts.size)
+    }
+
+    @Test fun aLostPairingCancelsAPendingHotspotStart() {
+        problems = { _, _ -> listOf(Problem.CAR_HOTSPOT_OFF) }
+        env.hotspotAvailable = true
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        m.onPairingLost("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        problems = { _, _ -> emptyList() }
+        env.hotspotDone!!(true); idle()
+        assertTrue(starts.isEmpty())
+        assertEquals(listOf(Problem.PAIRING_LOST), (m.state.value as SessionState.Blocked).problems)
+    }
+
+    @Test fun aUsbDetachLeavesABluetoothPhonesOfferAlone() {
+        val m = manager()
+        m.connect("CC:DD", PhoneKind.IPHONE, "iPhone"); idle()
+        carPlay.emit(AdapterEvent.Connected); idle()
+        m.onBluetoothPhone("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertTrue(m.pendingSwitch.value != null)
+        m.onUsbDetached(); advance(10_000)
+        assertTrue(m.pendingSwitch.value != null)
     }
 
     @Test fun aPathSwitchThatEndsBlockedLeavesNoEngineEngaged() {
