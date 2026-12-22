@@ -158,7 +158,10 @@ class CarPlayAdapter internal constructor(
             // Contract: start only after the previous stop completed. Never open over a closing
             // session: its late stopService would end the new one's foreground service (F14).
             Log.w(TAG, "start while a CarPlay session still runs; stopping it first")
-            hooks.stopSession { start(plan, listener) }
+            // A stop after this one cancels it: else it opened CarPlay after the driver's Disconnect, a session
+            // nobody would stop (a stop that timed out, then a start queued behind DiPlay's teardown).
+            val generation = stops
+            hooks.stopSession { if (stops == generation) start(plan, listener) else Log.i(TAG, "a queued start was cancelled by a stop") }
             return
         }
         detach()
@@ -211,6 +214,9 @@ class CarPlayAdapter internal constructor(
         }
     }
 
+    /** Counts stops, so a start queued behind DiPlay's teardown knows a later stop cancelled it. */
+    private var stops = 0
+
     /** A quiet start ([SessionPlan.quiet]) whose iPhone is not in yet. */
     private var quiet = false
 
@@ -222,6 +228,7 @@ class CarPlayAdapter internal constructor(
         keepArmed && hooks.keptWifiDirectGroup() && (phoneAddress == null || keptPhone.equals(phoneAddress, ignoreCase = true))
 
     override fun stop(keepWirelessNetwork: Boolean, onStopped: () -> Unit) {
+        stops++
         val keep = keepWirelessNetwork && keepArmed
         if (keep) keptPhone = plan?.phoneAddress
         hooks.setP2pKeep(keep, 0)
