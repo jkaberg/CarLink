@@ -62,6 +62,19 @@ jobs:
             scripts/release.sh "$version"
           fi
 
+      - name: Failed tests
+        if: failure()
+        run: |
+          python3 - <<'EOF'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob("**/build/test-results/**/*.xml", recursive=True):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  for bad in case.findall("failure") + case.findall("error"):
+                      name = f"{case.get('classname')}.{case.get('name')}"
+                      print(f"::error title={name}::{(bad.get('message') or '').splitlines()[0][:300] if bad.get('message') else name}")
+                      print(f"--- {name}\n{(bad.text or '')[:4000]}")
+          EOF
+
       - name: Remove the key
         if: always()
         run: rm -rf "$HOME/.carlink-private"
