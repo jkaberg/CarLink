@@ -37,8 +37,14 @@ jobs:
             local title=$1 repo=$2 base
             base=$(baseline "$3")
             if [ -z "$base" ]; then report+=$'\n'"### $title"$'\n'"No baseline found in docs/VENDOR_CHANGES.md."$'\n'; return; fi
-            local json ahead tip
-            json=$(gh api "repos/$repo/compare/$base...main")
+            local json ahead tip since
+            # A rewritten upstream history leaves no common ancestor (HTTP 404): then report the
+            # commits on main since the baseline's date instead.
+            if ! json=$(gh api "repos/$repo/compare/$base...main" 2>/dev/null); then
+              since=$(gh api "repos/$repo/commits/$base" --jq '.commit.committer.date')
+              json=$(gh api "repos/$repo/commits?sha=main&since=$since&per_page=100" \
+                --jq '{ahead_by: ([.[] | select(.sha | startswith("'"$base"'") | not)] | length), commits: (map(select(.sha | startswith("'"$base"'") | not)) | reverse)}')
+            fi
             ahead=$(jq -r '.ahead_by' <<<"$json")
             tip=$(jq -r '.commits[-1].sha // empty' <<<"$json")
             tips+=" $3=${tip:-$base}"
