@@ -330,6 +330,17 @@ private fun LazyListScope.carPage(ui: SettingsUi, actions: SettingsActions, open
                 GroupDivider()
                 SwitchRow(stringResource(R.string.carlink_settings_call_screen), u.hidesCarCallScreen(com.carlink.core.settings.VehicleProfile.BYD_DILINK),
                     { on -> actions.update { it.copy(hideCarCallScreen = on) } }, description = stringResource(R.string.carlink_settings_call_screen_detail))
+                GroupDivider()
+                SwitchRow(stringResource(R.string.carlink_settings_parked_video), u.videoWhileParked,
+                    { on -> actions.update { it.copy(videoWhileParked = on) } }, description = stringResource(R.string.carlink_settings_parked_video_detail))
+                if (u.videoWhileParked) {
+                    GroupDivider()
+                    var asking by rememberSaveable { mutableStateOf(false) }
+                    SwitchRow(stringResource(R.string.carlink_settings_driving_video), u.videoWhileDriving,
+                        { on -> if (on) asking = true else actions.update { it.copy(videoWhileDriving = false) } },
+                        description = stringResource(R.string.carlink_settings_driving_video_detail))
+                    if (asking) DrivingVideoDialog({ asking = false; actions.update { it.copy(videoWhileDriving = true) } }, { asking = false })
+                }
             }
         }
     }

@@ -657,6 +657,7 @@ class CarPlayController(
                         .onFailure { Log.w(IphoneCarPlayConfiguration.TAG, "gear observer failed", it) }
                 },
                 unreadableReason = listener::gearUnreadableReason,
+                anyGear = listener::allowsAnyGear, // CarLink
             ).also { it.start() }
         }
         if (config.transport == CarPlayTransport.WIRED) {

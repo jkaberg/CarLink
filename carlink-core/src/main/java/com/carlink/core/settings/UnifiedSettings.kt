@@ -61,6 +61,10 @@ data class UnifiedSettings(
      * approved ([CarDataSharing.defaultOn]).
      */
     val shareCarData: Boolean? = null,
+    /** BYD: CarPlay may play an app's video on the car's screen, only while the car reads as in P over local ADB. */
+    val videoWhileParked: Boolean = false,
+    /** BYD: the driver said that video may also play outside P, for passengers; the gear is then not read. */
+    val videoWhileDriving: Boolean = false,
     /** BYD: the playing song and who is calling on the car's dashboard, over local ADB; null like [shareCarData]. */
     val dashboardCards: Boolean? = null,
     /** BYD: the car's own call screen stays away while a phone's picture is in front, over local ADB; null like [shareCarData]. */
@@ -118,6 +122,9 @@ data class UnifiedSettings(
      * so the engines keep their own setting.
      */
     fun keepsBottomBar(profile: VehicleProfile): Boolean? = keepBottomBar ?: true.takeIf { profile == VehicleProfile.BYD_DILINK }
+
+    /** Video plays in any gear: only with the video switch itself on. */
+    val videoInAnyGear: Boolean get() = videoWhileParked && videoWhileDriving
 
     /** The car's wheel speed and gear are shared (the same switch as [shareBattery]). */
     val shareMotion: Boolean get() = shareBattery
@@ -201,6 +208,8 @@ class UnifiedSettingsStore(context: Context) {
             prefs.getBoolean("share_battery", false) || prefs.getBoolean("share_motion", false) -> true
             else -> null
         }.also { CarDataSharing.defaultOn = prefs.getBoolean(CarDataSharing.KEY_ADB_READY, false) },
+        videoWhileParked = prefs.getBoolean("video_while_parked", false),
+        videoWhileDriving = prefs.getBoolean("video_while_driving", false),
         dashboardCards = if (prefs.contains("dashboard_cards")) prefs.getBoolean("dashboard_cards", false) else null,
         directionsOnNaviVolume = if (prefs.contains("directions_navi_volume")) prefs.getBoolean("directions_navi_volume", true) else null,
         hideCarCallScreen = if (prefs.contains("hide_car_call_screen")) prefs.getBoolean("hide_car_call_screen", false) else null,
@@ -254,6 +263,8 @@ class UnifiedSettingsStore(context: Context) {
             .putBoolean("android_auto_back", settings.androidAutoBack)
             .remove("share_battery").remove("share_motion")
             .apply { settings.shareCarData?.let { putBoolean("share_car_data", it) } ?: remove("share_car_data") }
+            .putBoolean("video_while_parked", settings.videoWhileParked)
+            .putBoolean("video_while_driving", settings.videoWhileDriving)
             .apply { settings.directionsOnNaviVolume?.let { putBoolean("directions_navi_volume", it) } ?: remove("directions_navi_volume") }
             .apply { settings.hideCarCallScreen?.let { putBoolean("hide_car_call_screen", it) } ?: remove("hide_car_call_screen") }
             .apply { settings.dashboardCards?.let { putBoolean("dashboard_cards", it) } ?: remove("dashboard_cards") }

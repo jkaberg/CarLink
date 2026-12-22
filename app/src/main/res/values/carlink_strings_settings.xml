@@ -395,6 +395,13 @@
     <string name="carlink_settings_call_screen_detail">Hide the car\'s own call screen while your phone is on the screen. Needs Wireless ADB debugging on the car.</string>
     <string name="carlink_settings_dashboard_cards">Song and calls on dashboard</string>
     <string name="carlink_settings_dashboard_cards_detail">Show the artist and song, and who is calling, on the BYD instrument cluster. Needs Wireless ADB debugging on the car.</string>
+    <string name="carlink_settings_parked_video">CarPlay video</string>
+    <string name="carlink_settings_parked_video_detail">Plays video from apps on the iPhone that offer it for CarPlay (iOS 27 or later), only while the car is in P. Protected video, such as Apple TV+, does not play. Reading the gear needs ADB over network on the car. Turning it on takes effect at the next connection.</string>
+    <string name="carlink_settings_driving_video">Video while driving</string>
+    <string name="carlink_settings_driving_video_detail">Video also plays outside P, for passengers. CarLink then no longer reads the gear.</string>
+    <string name="carlink_driving_video_title">Allow video while driving?</string>
+    <string name="carlink_driving_video_body">Video on this screen can distract the driver, and in many countries it is illegal where the driver can see it. Use it for passengers only. CarLink will not stop it when the car moves.</string>
+    <string name="carlink_driving_video_allow">Allow</string>
     <string name="carlink_settings_share_car_data">Share car data</string>
     <string name="carlink_settings_share_car_data_detail">The phone gets the car’s battery and its wheel speed and gear. Apple Maps and Google Maps warn about a low charge and plan charging stops; CarPlay keeps the map position moving in tunnels. Android Auto may lock typing and some apps while the car moves, as in a car with Android Auto built in. On once the car has approved CarLink’s ADB connection.</string>
     <string name="carlink_settings_group_advanced_carlink">CarLink</string>

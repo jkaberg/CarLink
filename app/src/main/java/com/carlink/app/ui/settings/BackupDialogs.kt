@@ -63,3 +63,17 @@ internal fun RestoreErrorDialog(reason: String?, onDismiss: () -> Unit) = com.ca
         containerColor = scheme.surfaceContainerHigh,
     )
 }
+
+/** Video outside P: asked once, as nothing but the driver keeps it off the road from here on. */
+@Composable
+internal fun DrivingVideoDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) = com.carlink.app.ui.flow.FlowMaterial {
+    val scheme = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.carlink_driving_video_title)) },
+        text = { Text(stringResource(R.string.carlink_driving_video_body), color = scheme.onSurfaceVariant) },
+        confirmButton = { IonButton(stringResource(R.string.carlink_driving_video_allow), onConfirm, icon = R.drawable.carlink_ic_check) },
+        dismissButton = { GlassButton(stringResource(R.string.carlink_home_cancel), onDismiss) },
+        containerColor = scheme.surfaceContainerHigh,
+    )
+}

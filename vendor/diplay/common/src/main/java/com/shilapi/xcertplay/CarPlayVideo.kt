@@ -275,6 +275,10 @@ internal object CarPlayVideo : CarPlayVideoListener {
 
     override fun readParked(): Boolean? = appContext?.let(BydNavigationOutputs::parked)
 
+    // CarLink
+    override fun allowsAnyGear(): Boolean =
+        appContext?.let(com.shilapi.xcertplay.hud.BydOutputSettings::videoInAnyGear) == true
+
     override fun usesIphoneNetworkForVideo(): Boolean =
         appContext?.let(AirPlayPersistence::loadVideoUseIphoneNetwork) == true
 

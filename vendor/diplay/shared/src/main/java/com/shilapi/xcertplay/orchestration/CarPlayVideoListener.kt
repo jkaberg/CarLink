@@ -13,6 +13,9 @@ interface CarPlayVideoListener {
     /** Whether the car is in P, or null when it cannot tell. Blocking; read once a second while CarPlay runs. */
     fun readParked(): Boolean?
 
+    /** CarLink: true when the driver lets video play in any gear; the gear is then not read. Same thread as [readParked]. */
+    fun allowsAnyGear(): Boolean = false
+
     /** Why the latest [readParked] returned null, for the report, such as "adb=NOT_APPROVED" (#1180). Same thread. */
     fun gearUnreadableReason(): String? = null
 
@@ -44,6 +47,7 @@ internal class VideoInCarGate(
     private val onChanged: (Boolean) -> Unit,
     private val onObserved: (parked: Boolean?, reason: String?) -> Unit = { _, _ -> },
     private val unreadableReason: () -> String? = { null },
+    private val anyGear: () -> Boolean = { false }, // CarLink
 ) : Closeable {
     @Volatile private var closed = false
     private var observed = false
@@ -53,14 +57,7 @@ internal class VideoInCarGate(
     fun start() {
         Thread({
             while (!closed) {
-                val reading = runCatching(readParked)
-                val parked = reading.getOrNull()
-                val reason = when {
-                    parked != null -> null
-                    reading.isFailure -> "read failed ${reading.exceptionOrNull()?.javaClass?.simpleName}"
-                    else -> runCatching(unreadableReason).getOrNull()
-                }
-                update(parked, reason)
+                poll() // CarLink: the reading moved there
                 try {
                     Thread.sleep(POLL_MILLIS)
                 } catch (_: InterruptedException) {
@@ -68,6 +65,22 @@ internal class VideoInCarGate(
                 }
             }
         }, "diplay-video-gate").apply { isDaemon = true }.start()
+    }
+
+    // CarLink: one reading; in any gear nothing is read or observed, so the log never names a gear nobody read.
+    internal fun poll() {
+        if (runCatching(anyGear).getOrDefault(false)) {
+            observed = false
+            return setAllowed(true)
+        }
+        val reading = runCatching(readParked)
+        val parked = reading.getOrNull()
+        val reason = when {
+            parked != null -> null
+            reading.isFailure -> "read failed ${reading.exceptionOrNull()?.javaClass?.simpleName}"
+            else -> runCatching(unreadableReason).getOrNull()
+        }
+        update(parked, reason)
     }
 
     /** [reason] says why [parked] is null; a new reason for an unreadable gear is a new observation. */
@@ -78,7 +91,10 @@ internal class VideoInCarGate(
             lastReason = reason
             onObserved(parked, reason)
         }
-        val allowed = parked == true
+        setAllowed(parked == true)
+    }
+
+    private fun setAllowed(allowed: Boolean) {
         if (allowed == VideoInCar.allowed || closed) return
         VideoInCar.allowed = allowed
         onChanged(allowed)

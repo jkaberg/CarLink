@@ -444,6 +444,12 @@ private fun settingsEntries(): List<GalleryEntry> = listOf(
         SettingsContent(settingsPreviewUi(shareBattery = true), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.NAVIGATION,
             initialItem = 3)
     },
+    // CarPlay video on (BYD only), with the row that also allows it outside P, and that row's question.
+    GalleryEntry("settings", "navigation-video") {
+        SettingsContent(settingsPreviewUi(video = true), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.NAVIGATION,
+            initialItem = 1)
+    },
+    GalleryEntry("settings", "driving-video-dialog", opensWindow = true) { com.carlink.app.ui.settings.DrivingVideoDialog({}, {}) },
     GalleryEntry("settings", "sheet-ev-model", opensWindow = true) {
         SettingsContent(settingsPreviewUi(shareBattery = true), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.NAVIGATION,
             initialSheet = SheetKey.of(EssentialSheet.EV_MODEL))
