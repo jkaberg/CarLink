@@ -452,6 +452,7 @@ object HostIntegration {
     const val EXPERIMENT_AAC_MEDIA_AUDIO = "aa-aac-media-audio"
     const val EXPERIMENT_ACK_AFTER_DECODE = "aa-ack-after-decode"
     const val EXPERIMENT_ACK_BUDGET = "aa-ack-budget"
+    const val EXPERIMENT_GAL_1_7 = "aa-gal-1-7"
     const val EXPERIMENT_PING_FAILFAST = "aa-ping-failfast"
     const val EXPERIMENT_READER_URGENT_AUDIO = "aa-reader-urgent-audio"
     const val EXPERIMENT_SOCKET_BUFFER_64K = "aa-socket-buffer-64k"
