@@ -175,9 +175,10 @@ for the keep-rule report. Any R8 change is verified on the tablet with the devic
 research note, not only by a green build.
 
 **Releases and the in-app updater.** Versions are `versionName` only (`versionCode` = major·10000
-+ minor·100 + patch). Releases are built and signed locally with `scripts/release.sh X.Y.Z`
-(stops at `dist/`; `--publish` tags and uploads; never in CI; `docs/RELEASING.md`), with the key
-in `~/.carlink-private/release/`. The updater (`app/.../update/`, UI-free, and
++ minor·100 + patch). Releases are published by pushing a `vX.Y.Z` tag on `main`: the
+`Release` workflow runs `scripts/release.sh X.Y.Z --tagged --publish` with the key and the CarPlay
+identity from the `release` environment's secrets (`docs/RELEASING.md`). Locally the script reads
+`~/.carlink-private/` and stops at `dist/` without `--publish`. The updater (`app/.../update/`, UI-free, and
 `ui/update/UpdateDialog.kt`) reads GitHub's `releases/latest`, only in the release package signed
 with the pinned key, never during a session, and installs only after the SHA-256, package/version
 and signer checks pass. A release carries the universal `CarLink-X.Y.Z.apk` (the only asset

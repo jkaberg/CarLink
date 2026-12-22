@@ -1,9 +1,11 @@
 # Releasing CarLink
 
-CarLink releases are built, signed and uploaded **on the maintainer's computer**, never by GitHub
-Actions. Two things exist only on that computer: the release signing key and the CarPlay
-accessory identity (`offline-mfi/`). The project uses no GitHub Actions at all: tests run locally
-(`dev.sh test`, and `scripts/release.sh` runs them before every release).
+CarLink releases are built, signed and uploaded by GitHub Actions when a `vX.Y.Z` tag is pushed
+(`.github/workflows/release.yml`). The workflow runs `scripts/release.sh X.Y.Z --tagged --publish`,
+the same script and checks as on a release computer. The release signing key and the CarPlay
+accessory identity (`offline-mfi/`) are secrets of the repository's `release` environment, which
+only `main` and `v*` tags may use, so pull requests and forks never reach them. Pull requests run
+no CI: tests run locally (`dev.sh test`), and the release runs them again.
 
 Installed copies of CarLink find new versions through GitHub's "latest release" API and install
 them only after checking them (see "What the app checks" below). A release is therefore
@@ -118,6 +120,24 @@ Never commit any of these files. `.gitignore` blocks `*.jks`, `*.keystore`, `*.p
    "CarLink 1.0.0" --notes-file … --latest` (a full release, not a pre-release, marked latest),
    with the notes followed by `<!-- more -->` and the footer (see "The release page").
    Installed copies see it within six hours.
+
+   **The usual way is the tag, not step 4:** with `versionName` and the `CHANGELOG.md` section
+   committed and pushed on `main`, push the tag and GitHub does step 2 and step 4:
+
+   ```sh
+   git tag -a v1.0.0 -m "CarLink 1.0.0" && git push origin v1.0.0
+   ```
+
+   The workflow checks that the tag is on `main` and matches `versionName`, runs every check and
+   the build, and publishes the release on that tag. **Run workflow** (Actions › Release, on
+   `main`) builds and checks the signed APKs without publishing. Test versions are still published
+   from a release computer (below); a tag pushed by it starts the workflow too, which then stops
+   because the release already exists.
+
+   The secrets (`release` environment): `CARLINK_KEYSTORE_B64` (the keystore, base64),
+   `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`,
+   `CARLINK_MFI_IDENTITY_B64` and `CARLINK_MFI_CERTIFICATE_B64` (`offline-mfi/`, base64). Change
+   them with `gh secret set NAME --env release` from a computer that holds `~/.carlink-private/`.
 
 ## Test versions (pre-releases)
 

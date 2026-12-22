@@ -16,8 +16,8 @@ How to build, test and submit a change to CarLink. Bug reports and ideas are wel
 
 ## Build and test
 
-The project uses **no GitHub Actions or other CI**. Run the tests locally before every pull
-request:
+Pull requests run no CI (GitHub Actions only publish releases and watch the engines upstream). Run the
+tests locally before every pull request:
 
 ```sh
 S=.claude/skills/carlink-dev/scripts/dev.sh

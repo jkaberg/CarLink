@@ -1,0 +1,67 @@
+# Builds, signs and publishes a CarLink release when a vX.Y.Z tag is pushed (scripts/release.sh
+# --tagged: the tag must match versionName and be on main). "Run workflow" on main builds and checks
+# the signed APKs without publishing. The signing key and the CarPlay identity are secrets of the
+# "release" environment, which only main and v* tags may use; pull requests never reach them.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Android SDK where the scripts look for it
+        run: ln -s "$ANDROID_HOME" "$HOME/android-sdk"
+
+      - name: Signing key and CarPlay identity
+        env:
+          KEYSTORE: ${{ secrets.CARLINK_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          MFI_IDENTITY: ${{ secrets.CARLINK_MFI_IDENTITY_B64 }}
+          MFI_CERTIFICATE: ${{ secrets.CARLINK_MFI_CERTIFICATE_B64 }}
+        run: |
+          umask 077
+          P="$HOME/.carlink-private"
+          mkdir -p "$P/release" "$P/offline-mfi"
+          base64 -d <<<"$KEYSTORE" > "$P/release/carlink-release.jks"
+          base64 -d <<<"$MFI_IDENTITY" > "$P/offline-mfi/identity.pk8"
+          base64 -d <<<"$MFI_CERTIFICATE" > "$P/offline-mfi/certificate.p7b"
+          {
+            printf 'ANDROID_KEYSTORE_PATH=%q\n' "$P/release/carlink-release.jks"
+            printf 'ANDROID_KEYSTORE_PASSWORD=%q\n' "$STORE_PASSWORD"
+            printf 'ANDROID_KEY_ALIAS=%q\n' "$KEY_ALIAS"
+            printf 'ANDROID_KEY_PASSWORD=%q\n' "$KEY_PASSWORD"
+          } > "$P/release/signing.env"
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            scripts/release.sh "${GITHUB_REF_NAME#v}" --tagged --publish
+          else
+            version="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+            scripts/release.sh "$version"
+          fi
+
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$HOME/.carlink-private"

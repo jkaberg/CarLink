@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Builds, checks and (optionally) publishes a CarLink release from THIS computer.
-# Release APKs are never built by GitHub Actions: the signing key and the CarPlay accessory
-# identity live only in ~/.carlink-private. See docs/RELEASING.md.
+# Builds, checks and (optionally) publishes a CarLink release. GitHub runs it when a vX.Y.Z tag is
+# pushed (.github/workflows/release.yml, --tagged); it also runs on a release computer. Either way the
+# signing key and the CarPlay accessory identity are read from ~/.carlink-private. See docs/RELEASING.md.
 #
 #   scripts/release.sh 1.0.0                         build and check; stops at dist/
 #   scripts/release.sh 1.0.0 --publish               ... then tag v1.0.0, push the tag and create the
 #                                                    GitHub release (notes from CHANGELOG.md)
 #   scripts/release.sh 1.0.0 --notes-file F --publish   ... with the release notes in F
 #   scripts/release.sh 1.0.0 --prerelease --publish  ... as a GitHub pre-release ("Get test versions" only)
+#   scripts/release.sh 1.0.0 --tagged --publish      ... on the tag v1.0.0 already pushed (the release workflow)
 #
-# Every check stops the script with "release: ERROR: ...". Never run it in CI.
+# Every check stops the script with "release: ERROR: ...".
 # Rehearsal on another branch (never publishes): CARLINK_RELEASE_ALLOW_BRANCH=1 scripts/release.sh 1.0.0
 set -euo pipefail
 
@@ -22,16 +23,19 @@ VERSION="$1"; shift
 NOTES_FILE=""
 PUBLISH=0
 PRERELEASE=0
+TAGGED=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --notes-file) [ $# -ge 2 ] || die "--notes-file needs a file"; NOTES_FILE="$2"; shift 2 ;;
     --publish) PUBLISH=1; shift ;;
     --prerelease) PRERELEASE=1; shift ;;
+    --tagged) TAGGED=1; shift ;;
     -h|--help) usage ;;
     *) die "unknown argument: $1" ;;
   esac
 done
-[ -n "${CI:-}" ] && die "this script is for a release computer, not CI"
+[ -n "${CI:-}" ] && [ "$PUBLISH" = 1 ] && [ "$TAGGED" = 0 ] && die "on CI a release is published only from its pushed tag (--tagged)"
+[ "$TAGGED" = 0 ] || [ "$PUBLISH" = 1 ] || die "--tagged needs --publish"
 [[ "$VERSION" =~ ^[0-9]{1,4}\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || die "version must be X.Y.Z (minor and patch below 100), got '$VERSION'"
 TAG="v$VERSION"
 APK_NAME="CarLink-$VERSION.apk"
@@ -49,7 +53,9 @@ fi
 # ---- 1. Clean tree on main, version matches ------------------------------------------------
 step "1/8 Repository state"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-if [ "$BRANCH" != main ]; then
+if [ "$TAGGED" = 1 ]; then
+  echo "building the pushed tag $TAG"
+elif [ "$BRANCH" != main ]; then
   if [ "${CARLINK_RELEASE_ALLOW_BRANCH:-}" = 1 ] && [ "$PUBLISH" = 0 ]; then
     echo "rehearsal on branch '$BRANCH' (CARLINK_RELEASE_ALLOW_BRANCH=1); --publish is not allowed"
   else
@@ -67,10 +73,17 @@ PIN="$(sed -n 's/.*const val CERT_SHA256 = "\([0-9A-Fa-f:]*\)".*/\1/p' app/src/m
 PIN_NORM="$(echo "$PIN" | tr -d ':' | tr 'A-F' 'a-f')"
 git check-ignore -q dist/ || die "dist/ must be in .gitignore"
 if [ "$PUBLISH" = 1 ]; then
-  git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "tag $TAG already exists locally"
-  git fetch --quiet origin main --tags || die "cannot reach origin"
-  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "main is not the same as origin/main; push first (the release's source must be public, AGPL-3.0)"
-  git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1 && die "tag $TAG already exists on GitHub"
+  if [ "$TAGGED" = 1 ]; then
+    git fetch --quiet origin main || die "cannot reach origin"
+    [ "$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)" ] || die "HEAD is not the commit of tag $TAG"
+    git merge-base --is-ancestor HEAD origin/main || die "tag $TAG is not on main; releases are made from main"
+    gh release view "$TAG" >/dev/null 2>&1 && die "the release $TAG already exists on GitHub"
+  else
+    git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "tag $TAG already exists locally"
+    git fetch --quiet origin main --tags || die "cannot reach origin"
+    [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "main is not the same as origin/main; push first (the release's source must be public, AGPL-3.0)"
+    git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1 && die "tag $TAG already exists on GitHub"
+  fi
   command -v gh >/dev/null || die "the GitHub CLI (gh) is not installed"
   gh auth status >/dev/null 2>&1 || die "gh is not logged in (gh auth login)"
   if [ -z "$NOTES_FILE" ]; then
@@ -199,8 +212,10 @@ fi
 
 # ---- 8. Publish ------------------------------------------------------------------------------
 step "8/8 Publishing $TAG"
-git tag -a "$TAG" -m "CarLink $VERSION" || die "cannot create tag $TAG"
-git push origin "refs/tags/$TAG" || die "cannot push tag $TAG (delete the local tag with: git tag -d $TAG)"
+if [ "$TAGGED" = 0 ]; then
+  git tag -a "$TAG" -m "CarLink $VERSION" || die "cannot create tag $TAG"
+  git push origin "refs/tags/$TAG" || die "cannot push tag $TAG (delete the local tag with: git tag -d $TAG)"
+fi
 # The release page: the changelog text (all the in-app popup shows), then "<!-- more -->" and
 # scripts/release-notes-footer.md (screenshots, install, checksums, notices) filled in.
 PAGE_FILE="$(mktemp)"
