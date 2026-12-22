@@ -559,6 +559,10 @@ class CarPlayController(
             if (activeSession === session) videoListener?.onVideoResourceRejected(streamId, reason, bodyBytes)
         }
 
+        override fun onRemoteControlStreamEnded(session: AirPlaySession, streamId: Long) {
+            if (activeSession === session) videoListener?.onVideoStreamEnded(streamId)
+        }
+
         override fun onVideoPlaybackUiRequested(session: AirPlaySession) {
             debugLog("CarPlay requested the car's video player")
             if (activeSession === session) videoListener?.onVideoUiRequested()
@@ -2225,6 +2229,9 @@ class CarPlayController(
 
             override fun onRemoteControlMessage(session: AirPlaySession, streamId: Long, message: Map<String, Any?>) =
                 sessionListener.onRemoteControlMessage(session, streamId, message)
+
+            override fun onRemoteControlStreamEnded(session: AirPlaySession, streamId: Long) =
+                sessionListener.onRemoteControlStreamEnded(session, streamId)
 
             override fun onVideoPlaybackUiRequested(session: AirPlaySession) =
                 sessionListener.onVideoPlaybackUiRequested(session)
