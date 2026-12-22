@@ -7,7 +7,7 @@ is what the in-app update popup shows.
 ## [Unreleased]
 
 ## [1.5.1] - 2026-12-22
-- Android Auto: no loading screen between CarLink and Android Auto. CarLink’s own connecting screen stays until Android Auto’s picture is ready, then Android Auto appears in its place. On units that use the other picture mode (most units with Picture on Automatic, apart from DiLink 3 and 5.1), a plain black screen shows instead, usually for about a second. Not yet tried in a car.
+- Android Auto: no loading screen between CarLink and Android Auto. CarLink’s own connecting screen stays until Android Auto’s picture is ready, then Android Auto appears in its place. On some units Android Auto’s picture can’t wait like that; there a plain black screen shows instead, usually for about a second. Not yet tried in a car.
 
 ## [1.5.0] - 2026-12-21
 - Several phones in the family: CarLink now finds the one that is in the car much sooner. It still tries the phone used last first, but when that one doesn’t answer within about 7 seconds (10 for Android Auto) it tries the next, up to three phones in turns. A phone whose Bluetooth connects by itself meanwhile takes over at once. A phone that has answered, or that you tapped, is never left for another. Not yet proven with two real phones in a car.
