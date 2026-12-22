@@ -349,7 +349,8 @@ object Connection {
                 CarPlaySettingsPolicy.apply(app, CarPlaySettingsPolicy.map(settings, plan.path, profile, fineLocation,
                     brandName = CarLinkCore.config.accessoryName, picture = picture, audioStreams = QzdHeadUnit.audioStreams(app),
                     audioStep = audioAuto?.index ?: 0,
-                    bydHeadUnit = VehicleProfile.detect(app) == VehicleProfile.BYD_DILINK))
+                    bydHeadUnit = VehicleProfile.detect(app) == VehicleProfile.BYD_DILINK,
+                    decoder = presetDecoder(app, settings)))
             }
             Engine.ANDROID_AUTO -> {
                 val moduleRoute = DeviceEnvironment.moduleRoute(DeviceEnvironment.effectiveStereo(app),
@@ -373,6 +374,13 @@ object Connection {
                 AaSessionSettings.apply(app, values)
             }
         }
+    }
+
+    /** This device's decoders for a Picture preset, which is cut to what they carry ([PicturePolicy.fitCarPlay], #126). */
+    private fun presetDecoder(app: Context, settings: UnifiedSettings): DeviceCapabilities? = when (settings.picture) {
+        com.carlink.core.settings.Picture.BEST, com.carlink.core.settings.Picture.BALANCED, com.carlink.core.settings.Picture.LIGHT ->
+            runCatching { DeviceCapabilities.read(app) }.getOrNull()
+        else -> null
     }
 
     /** Automatic picture from this device's decoders ([PicturePolicy]); probed once, on the session worker. */

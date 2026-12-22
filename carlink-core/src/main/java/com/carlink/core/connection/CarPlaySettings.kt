@@ -98,6 +98,8 @@ data class CarPlayEngineSettings(
     val sameWifiWired: Boolean = false,
     /** Stream types per DiPlay audio channel for a stereo that sorts sources by stream (Joying, [QzdHeadUnit.audioStreams]). */
     val legacyStreamTypes: Map<String, Int> = emptyMap(),
+    /** Why a Picture preset was cut to what this screen's decoder carries ([PicturePolicy.fitCarPlay], #126); logged when written. */
+    val pictureNote: String? = null,
 )
 
 /** The vehicle-profile part of [CarPlayEngineSettings] (DIPLAY.md §12, F5). */
@@ -208,15 +210,21 @@ object CarPlaySettingsPolicy {
         bydHeadUnit: Boolean = profile == VehicleProfile.BYD_DILINK,
         /** Audio delay Normal: the learned music buffer step on wireless ([com.carlink.core.learn.AudioBufferLadder.CARPLAY]); 0 = DiPlay's default. */
         audioStep: Int = 0,
+        /** This screen's decoders, so a Picture preset never asks for more than they carry (#126); null: no probe. */
+        decoder: DeviceCapabilities? = null,
     ): CarPlayEngineSettings {
         // Picture and size: v1's settings mapping (verified correct, F17); Automatic follows the
         // device's decoder ([PicturePolicy]: DiPlay's own 100 % / 30 fps unless the decoder needs less).
+        // The presets are cut to what this screen's decoder carries ([PicturePolicy.fitCarPlay], #126).
+        val preset = when (settings.picture) {
+            Picture.AUTOMATIC, Picture.CUSTOM -> null
+            Picture.BEST -> PicturePolicy.fitCarPlay(decoder, 100, 60)
+            Picture.BALANCED -> PicturePolicy.fitCarPlay(decoder, 100, 30)
+            Picture.LIGHT -> PicturePolicy.fitCarPlay(decoder, 75, 30)
+        }
         val chosen = when (settings.picture) {
             Picture.AUTOMATIC -> picture.carPlayScalePercent to picture.carPlayFps
-            Picture.BEST -> 100 to 60
-            Picture.BALANCED -> 100 to 30
-            Picture.LIGHT -> 75 to 30
-            Picture.CUSTOM -> null to null
+            else -> preset?.scalePercent to preset?.fps
         }
         // Safe picture: H.264 at 30 fps, no more than the full panel, drawn straight to the screen (DiPlay's H.264
         // decoding is the system's; its software switch is HEVC only, so Software decoder adds nothing here).
@@ -233,7 +241,7 @@ object CarPlaySettingsPolicy {
             },
             displayScalePercent = scale,
             fps = fps,
-            hevc = if (safe) false else if (settings.picture == Picture.AUTOMATIC) picture.carPlayHevc else null,
+            hevc = if (safe) false else if (settings.picture == Picture.AUTOMATIC) picture.carPlayHevc else preset?.hevc,
             // Written every session (no row edits it any more): off unless the policy or Safe picture asks for it.
             directVideoOutput = if (safe) true else (if (settings.picture == Picture.AUTOMATIC) picture.carPlayDirectVideo else null) ?: false,
             widthPhysicalMm = widthMm,
@@ -310,6 +318,7 @@ object CarPlaySettingsPolicy {
             legacyStreamTypes = if (byd && !settings.usesNaviVolume(profile)) {
                 audioStreams + ("NAVIGATION" to android.media.AudioManager.STREAM_MUSIC)
             } else audioStreams,
+            pictureNote = preset?.note?.let { "Picture ${settings.picture.name.lowercase()}: $it" },
         )
     }
 
@@ -343,6 +352,7 @@ object CarPlaySettingsPolicy {
      */
     fun apply(context: Context, values: CarPlayEngineSettings) {
         values.wirelessMode?.let { AirPlayPersistence.saveWirelessHotspotMode(context, it) }
+        values.pictureNote?.let { com.carlink.core.diagnostics.EventLog.add("CarLink", it) }
         values.displayScalePercent?.let { AirPlayPersistence.saveDisplayScalePercent(context, it) }
         values.fps?.let { AirPlayPersistence.saveFps(context, it) }
         values.hevc?.let { AirPlayPersistence.saveHevcEnabled(context, it) }
