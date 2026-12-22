@@ -204,18 +204,11 @@ class AaSessionSettingsTest {
         assertEquals(false, normal[AaSessionSettings.RESUME_MUSIC_KEY])
     }
 
-    /** The switcher's Custom size (#83): Android Auto's own percent, and the same size for both engines. */
+    /** The switcher's Custom size (#83): Android Auto's own percent. */
     @Test fun customSizeUsesItsPercentAndMatchesCarPlaysWidth() {
         val v = values(UnifiedSettings(interfaceSize = InterfaceSize.CUSTOM, customSizePercent = 150)).values
         assertEquals(150, v[AaSessionSettings.SIZE_PERCENT_KEY])
         assertEquals(false, v.containsKey("dpi-pixel-density")) // an Advanced DPI still wins
-        // The presets map onto each other exactly; between them it is linear.
-        assertEquals(135, AaSessionSettings.percentForCarPlayWidth(180))
-        assertEquals(150, AaSessionSettings.percentForCarPlayWidth(165))
-        assertEquals(165, AaSessionSettings.carPlayWidthForPercent(150))
-        assertEquals(120, AaSessionSettings.carPlayWidthForPercent(200))
-        assertEquals(245, AaSessionSettings.carPlayWidthForPercent(80)) // beyond Small, along the end segment
-        assertTrue(AaSessionSettings.percentForCarPlayWidth(100) in AaSessionSettings.CUSTOM_PERCENT_RANGE) // the narrowest CarPlay width still fits
     }
 
     @Test fun joyingStreamsUseDiAutosCarVolumeGroups() {
@@ -235,15 +228,6 @@ class AaSessionSettingsTest {
         assertEquals("", v["hotspot-ssid"])
         // USB sessions keep native Android Auto.
         assertEquals(3, values(transport = Transport.USB, path = null).values["wifi-connection-mode"])
-    }
-
-    /** Upright on the 2560x1600 tablet (320 dpi), Android Auto stops near Medium; sideways every size grows (2026-11-18). */
-    @Test fun aTurningScreenUprightStopsGrowingAtMedium() {
-        val upright = AaSessionSettings.turningMaxPercent(320, 1600, 2560)
-        assertTrue("$upright", upright in 120..134)
-        assertEquals(listOf(InterfaceSize.SMALL, InterfaceSize.MEDIUM), AaSessionSettings.sizesThatGrow(upright))
-        val sideways = AaSessionSettings.turningMaxPercent(320, 2560, 1600)
-        assertEquals(InterfaceSize.entries.filter { it != InterfaceSize.CUSTOM }, AaSessionSettings.sizesThatGrow(sideways))
     }
 
     /**

@@ -21,7 +21,7 @@ class SetupFlowTest {
 
     @Test fun sevenScreensInFourChapters() {
         assertEquals(listOf("HELLO", "DEVICE", "PHONE", "ALLOW", "PAIR", "CONNECT", "DONE"), SetupStep.entries.map { it.name })
-        assertEquals(listOf(null, 0, 1, 2, 2, 2, 3), SetupStep.entries.map { SetupFlow.chapterIndex(it) })
+        assertEquals(listOf(null, 0, 1, 2, 2, 2, 3), SetupStep.entries.map { it.chapter?.ordinal })
         assertEquals(4, Chapter.entries.size)
     }
 

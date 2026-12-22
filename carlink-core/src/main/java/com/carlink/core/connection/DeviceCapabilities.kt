@@ -136,7 +136,6 @@ data class DeviceCapabilities(
     val h264: DecoderInfo?,
     val h265: DecoderInfo?,
 ) {
-    val hardwareH264: Boolean get() = h264?.hardware == true
     val hardwareHevc: Boolean get() = h265?.hardware == true
 
     companion object {

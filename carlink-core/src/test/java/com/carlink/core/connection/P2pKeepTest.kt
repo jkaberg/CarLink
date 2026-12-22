@@ -50,13 +50,6 @@ class P2pKeepTest {
         assertTrue(P2pKeep.expired(keptSince = 0, now = P2pKeep.IDLE_MILLIS))
     }
 
-    @Test fun aStartClearsAGroupItDoesNotReuse() {
-        assertFalse(P2pKeep.mustReleaseFor(null, Engine.CARPLAY, true))
-        assertFalse(P2pKeep.mustReleaseFor(Engine.CARPLAY, Engine.CARPLAY, reusesWifiDirect = true))
-        assertTrue(P2pKeep.mustReleaseFor(Engine.CARPLAY, Engine.CARPLAY, reusesWifiDirect = false))
-        assertTrue(P2pKeep.mustReleaseFor(Engine.CARPLAY, Engine.ANDROID_AUTO, reusesWifiDirect = true))
-    }
-
     @Test fun theLineCarriesFieldsAndNoSecrets() {
         assertEquals("PERF p2pkeep event=kept engine=carplay reason=session-ended",
             P2pKeep.line("kept", Engine.CARPLAY, "reason" to "session-ended"))

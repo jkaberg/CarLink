@@ -53,10 +53,6 @@ object P2pKeep {
     /** A kept group that nothing has used for [IDLE_MILLIS]. */
     fun expired(keptSince: Long, now: Long): Boolean = now - keptSince >= IDLE_MILLIS
 
-    /** The engine whose kept group a start of [next] must clear first (not the one that reuses it). */
-    fun mustReleaseFor(kept: Engine?, next: Engine, reusesWifiDirect: Boolean): Boolean =
-        kept != null && (kept != next || !reusesWifiDirect)
-
     /** `PERF p2pkeep ...`: one line per group event. [fields] are `key=value` pairs, never a name or passphrase. */
     fun line(event: String, engine: Engine, vararg fields: Pair<String, Any?>): String =
         "PERF p2pkeep event=$event engine=${engine.name.lowercase()}" +

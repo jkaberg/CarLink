@@ -378,49 +378,6 @@ object AaSessionSettings {
     const val PERF_ON_KEY = "carlink-perf-on"
     const val PERF_TOKEN_KEY = "carlink-perf-token"
 
-    /**
-     * The largest interface size (percent of Small) Android Auto can show on a turning screen of
-     * [widthPx] x [heightPx] held as it is now: sizes zoom into a smaller region, which DiAuto keeps at
-     * 748x450 dp or more (HeadUnitScreenConfig, "size capped"). Upright on a tablet that is about 130 %.
-     */
-    fun turningMaxPercent(deviceDpi: Int, widthPx: Int, heightPx: Int): Int {
-        if (widthPx <= 0 || heightPx <= 0) return Int.MAX_VALUE
-        val dpi = automaticDensityDpi(deviceDpi, widthPx, heightPx, handheld = true, sizePercent = 100).coerceAtLeast(1)
-        return (100f * minOf(widthPx * 160f / (dpi * MIN_WIDTH_DP), heightPx * 160f / (dpi * MIN_HEIGHT_DP))).toInt()
-    }
-
-    /** The sizes that show larger than the one before them when Android Auto allows at most [maxPercent]. */
-    /** The switcher's Custom size range for Android Auto, percent of the Automatic density. */
-    val CUSTOM_PERCENT_RANGE = 50..300
-
-    /**
-     * The Android Auto percent that looks like CarPlay at [widthMm] (and back), interpolated between the
-     * presets' pairs, so a custom size set for one engine gives the other the same size.
-     */
-    fun percentForCarPlayWidth(widthMm: Int): Int =
-        interpolate(widthMm.toFloat(), sizePairs.map { it.first.toFloat() to it.second.toFloat() }).roundToInt()
-            .coerceIn(CUSTOM_PERCENT_RANGE)
-
-    fun carPlayWidthForPercent(percent: Int): Int =
-        (interpolate(percent.toFloat(), sizePairs.map { it.second.toFloat() to it.first.toFloat() }) / 5f).roundToInt() * 5
-
-    private val sizePairs get() = listOf(InterfaceSize.SMALL, InterfaceSize.MEDIUM, InterfaceSize.LARGE, InterfaceSize.EXTRA_LARGE)
-        .map { CarPlaySettingsPolicy.widthMm(it)!! to sizePercent(it) }
-
-    /** Piecewise linear through [points] (x ascending or descending), extended along the end segments. */
-    private fun interpolate(x: Float, points: List<Pair<Float, Float>>): Float {
-        val sorted = points.sortedBy { it.first }
-        val i = sorted.indexOfFirst { it.first >= x }.let { if (it <= 0) 1 else it }.coerceAtMost(sorted.size - 1)
-        val (x0, y0) = sorted[i - 1]
-        val (x1, y1) = sorted[i]
-        return y0 + (x - x0) * (y1 - y0) / (x1 - x0)
-    }
-
-    fun sizesThatGrow(maxPercent: Int): List<InterfaceSize> {
-        val steps = listOf(InterfaceSize.SMALL, InterfaceSize.MEDIUM, InterfaceSize.LARGE, InterfaceSize.EXTRA_LARGE)
-        return steps.filterIndexed { i, _ -> i == 0 || sizePercent(steps[i - 1]) < maxPercent }
-    }
-
     /** DiAuto's full-screen mode with the car's bottom bar kept or hidden; its choice about the top of the screen stays. */
     fun screenMode(keepBottomBar: Boolean, saved: Int): Int = when {
         keepBottomBar -> if (saved == SCREEN_BOTH_BARS) saved else SCREEN_BOTTOM_BAR

@@ -47,8 +47,6 @@ enum class DeviceType(@param:StringRes val label: Int) {
 
 /** The setup's rules as pure functions: the walk between screens, and what is answered from facts already known. */
 object SetupFlow {
-    /** Header position of [step]: 0 to 3, or null on Hello. */
-    fun chapterIndex(step: SetupStep): Int? = step.chapter?.ordinal
 
     /**
      * The screen [step] hands over to by itself: pairing found a phone (or a cable session started), the
