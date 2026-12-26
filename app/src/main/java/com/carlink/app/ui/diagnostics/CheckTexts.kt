@@ -18,6 +18,34 @@ import com.shilapi.xcertplay.orchestration.MfiTarget
 /** What a check row says: title, supporting line, an optional note, and the Fix label. */
 data class CheckText(val title: String, val supporting: String? = null, val note: String? = null, val fixLabel: String? = null)
 
+/** What a check looks at: its row's title, the same whatever the answer. */
+@Composable
+internal fun checkName(id: CheckId): String = stringResource(when (id) {
+    CheckId.CARPLAY_AUTHENTICATION -> R.string.carlink_check_auth
+    CheckId.BLUETOOTH -> R.string.carlink_check_bluetooth
+    CheckId.STEREO_BLUETOOTH -> R.string.carlink_check_stereo_bluetooth
+    CheckId.BLUETOOTH_PERMISSION -> R.string.carlink_check_bluetooth_permission
+    CheckId.PAIRED_PHONES -> R.string.carlink_check_phones
+    CheckId.AUTO_CONNECT -> R.string.carlink_check_auto_connect
+    CheckId.LOCATION_PERMISSION -> R.string.carlink_check_location
+    CheckId.NEARBY_WIFI_PERMISSION -> R.string.carlink_check_nearby
+    CheckId.MICROPHONE_PERMISSION -> R.string.carlink_check_microphone
+    CheckId.NOTIFICATIONS_PERMISSION -> R.string.carlink_check_notifications
+    CheckId.OVERLAY -> R.string.carlink_check_overlay
+    CheckId.SENSOR_PRIVACY -> R.string.carlink_check_privacy
+    CheckId.BATTERY_OPTIMIZATION -> R.string.carlink_check_battery
+    CheckId.USB_HOST -> R.string.carlink_check_usb
+    CheckId.WIFI_DIRECT -> R.string.carlink_check_wifi_direct
+    CheckId.H264_DECODER -> R.string.carlink_check_h264
+    CheckId.HEVC_DECODER -> R.string.carlink_check_hevc
+    CheckId.COMPETING_APPS -> R.string.carlink_check_competing
+    CheckId.CLOCK -> R.string.carlink_check_clock
+    CheckId.STORAGE -> R.string.carlink_check_storage
+    CheckId.OTHER_VPN -> R.string.carlink_check_vpn
+    CheckId.PHONE_HOTSPOT -> R.string.carlink_check_hotspot
+    CheckId.UNISOC_USB -> R.string.carlink_check_unisoc
+})
+
 /** The driver-facing words for a [CheckResult]. Kept apart from [com.carlink.app.diagnostics.Checks] so that stays string-free. */
 @Composable
 fun checkText(result: CheckResult): CheckText {
@@ -52,7 +80,8 @@ fun checkText(result: CheckResult): CheckText {
             else CheckText(s(R.string.carlink_diag_bt_perm_missing), s(R.string.carlink_diag_bt_perm_body))
         CheckId.PAIRED_PHONES -> {
             val count = result.count ?: 0
-            if (count == 0) CheckText(s(R.string.carlink_diag_phones_none), s(R.string.carlink_diag_phones_none_body))
+            if (result.count == null) CheckText(s(R.string.carlink_diag_phones_bt_off))
+            else if (count == 0) CheckText(s(R.string.carlink_diag_phones_none), s(R.string.carlink_diag_phones_none_body))
             else CheckText(
                 pluralStringResource(R.plurals.carlink_diag_phones_count, count, count),
                 if (result.unknownCount > 0) {

@@ -24,25 +24,25 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import com.carlink.core.settings.WheelAction
-import com.carlink.app.ui.about.AboutScreen
-import com.carlink.app.ui.diagnostics.DiagnosticsScreen
 import com.carlink.app.ui.home.HomeScreen
+import com.carlink.app.ui.settings.MenuPage
 import com.carlink.app.ui.settings.SettingsScreen
 import com.carlink.app.ui.theme.CarMotion
 import com.carlink.app.ui.theme.LocalReduceMotion
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlink.core.core.LinkStage
-import com.carlink.core.settings.SettingsCategory
 
 /** CarLink's screens. Home is the hub; everything is one level below it. */
 enum class Route {
     HOME, SETTINGS, DIAGNOSTICS, ABOUT,
     /** First-time setup from its welcome (first launch, Settings › General › Set up again). */
     SETUP,
-    /** The setup's pairing step (Home's "Pair a phone"). */
     /** The setup's finish-up list (Home's "Finish setup" card). */
     SETUP_FINISH,
 }
+
+/** Settings, Diagnostics and About: pages of one menu, drawn in one frame. */
+internal val Route.inMenu: Boolean get() = this == Route.SETTINGS || this == Route.DIAGNOSTICS || this == Route.ABOUT
 
 /**
  * Where an update offer ("Version x is available") may open: Home and About. Setup, Settings and
@@ -69,18 +69,20 @@ fun CarLinkApp(vm: CarLinkViewModel, onExitToCarHome: () -> Unit) {
     // Back stack of routes; Home is always at the bottom. The first-time setup runs over Home at
     // the first launch (and when the driver asks); Home still asks for permissions inline.
     var stack by rememberSaveable { mutableStateOf(if (vm.setupNeeded()) listOf(Route.HOME, Route.SETUP) else listOf(Route.HOME)) }
-    // The Settings category another screen asked to open (Diagnostics), or null for the default.
-    var settingsStart by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    // The menu's page (Settings, Diagnostics, About share one frame); null is the menu itself.
+    var menuPage by rememberSaveable { mutableStateOf<MenuPage?>(null) }
     val route = stack.last()
     // Written during composition's apply step, so the first frame of a first-launch setup is already known.
     androidx.compose.runtime.SideEffect { vm.route.value = route }
+    val openPage: (MenuPage?) -> Unit = { page ->
+        menuPage = page
+        stack = stack.filterNot { it.inMenu } + (page?.route ?: Route.SETTINGS)
+    }
     val navigate: (Route) -> Unit = { target ->
-        if (target == Route.SETTINGS) settingsStart = null
-        stack = when {
-            target == Route.HOME -> listOf(Route.HOME)
-            // Connecting replaces itself; one attempt screen at a time.
-            target == route -> stack
-            else -> stack + target
+        when {
+            target.inMenu -> openPage(MenuPage.entries.firstOrNull { it.category == null && it.route == target })
+            target == Route.HOME -> stack = listOf(Route.HOME)
+            target != route -> stack = stack + target
         }
     }
     // The car tile in CarPlay / Android Auto (HomeActivity) opens Settings over the live session.
@@ -89,11 +91,10 @@ fun CarLinkApp(vm: CarLinkViewModel, onExitToCarHome: () -> Unit) {
     val link by vm.link.collectAsStateWithLifecycle()
     LaunchedEffect(fromCar) { if (fromCar && route != Route.SETTINGS) navigate(Route.SETTINGS) }
     val back: () -> Unit = {
-        if (route == Route.SETTINGS) vm.settingsFromCar.value = false
+        if (route.inMenu) vm.settingsFromCar.value = false
         stack = if (stack.size > 1) stack.dropLast(1) else listOf(Route.HOME)
     }
 
-    val openSettings: (SettingsCategory) -> Unit = { category -> navigate(Route.SETTINGS); settingsStart = category }
     BackHandler(enabled = route != Route.HOME) { back() }
     // A failure on Home: Back closes it first (the screen's own "Back" button does the same); a second Back leaves.
     BackHandler(enabled = route == Route.HOME) {
@@ -122,6 +123,7 @@ fun CarLinkApp(vm: CarLinkViewModel, onExitToCarHome: () -> Unit) {
         }) {
             AnimatedContent(
                 targetState = route,
+                contentKey = { if (it.inMenu) Route.SETTINGS else it },
                 transitionSpec = {
                     if (still) EnterTransition.None togetherWith ExitTransition.None
                     else fadeIn(tween(CarMotion.SHORT)) togetherWith fadeOut(tween(CarMotion.SHORT / 2))
@@ -129,14 +131,9 @@ fun CarLinkApp(vm: CarLinkViewModel, onExitToCarHome: () -> Unit) {
                 label = "route",
             ) { current ->
                 when (current) {
-                    Route.HOME -> HomeScreen(vm, navigate = navigate, openSettings = openSettings)
-                    Route.SETTINGS -> SettingsScreen(vm, onBack = back, navigate = navigate, startCategory = settingsStart)
-                    Route.DIAGNOSTICS -> DiagnosticsScreen(vm, onBack = back, openSettings = openSettings)
-                    Route.ABOUT -> {
-                        val unified by vm.unified.collectAsStateWithLifecycle()
-                        AboutScreen(onBack = back, labUnlocked = unified.labUnlocked,
-                            onUnlockLab = { vm.updateSettings { it.copy(labUnlocked = true) } })
-                    }
+                    Route.HOME -> HomeScreen(vm, navigate = navigate, openSettings = { openPage(MenuPage.of(it)) })
+                    Route.SETTINGS, Route.DIAGNOSTICS, Route.ABOUT ->
+                        SettingsScreen(vm, menuPage, onPage = openPage, onBack = back, navigate = navigate)
                     Route.SETUP, Route.SETUP_FINISH -> com.carlink.app.ui.setup.SetupScreen(vm,
                         start = when (current) {
                             Route.SETUP_FINISH -> com.carlink.app.ui.setup.SetupStep.DONE

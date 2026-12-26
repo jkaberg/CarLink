@@ -3,13 +3,8 @@ package com.carlink.app.gallery
 import com.carlink.core.settings.CarBrand
 import com.carlink.core.settings.WheelAction
 import android.os.SystemClock
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.verticalScroll
 import com.carlink.core.core.Engine
 import com.carlink.core.core.PhoneKind
 import com.carlink.core.core.LinkProblem
@@ -17,11 +12,9 @@ import com.carlink.core.core.LinkStage
 import com.carlink.core.core.LinkState
 import com.carlink.core.core.Transport
 import com.carlink.core.detect.BluetoothAvailability
-import com.carlink.app.ui.about.AboutContent
 import com.carlink.app.ui.about.AboutSheet
 import com.carlink.app.ui.about.previewFacts
 import com.carlink.app.ui.diagnostics.DiagnosticsActions
-import com.carlink.app.ui.diagnostics.DiagnosticsContent
 import com.carlink.app.ui.diagnostics.DiagnosticsUi
 import com.carlink.app.ui.diagnostics.previewChecks
 import com.carlink.app.ui.diagnostics.previewLink
@@ -33,7 +26,7 @@ import com.carlink.app.ui.home.HomeContent
 import com.carlink.core.connection.PairingSession
 import com.carlink.app.ui.home.PhonesSheet
 import com.carlink.core.settings.AdvancedSettings
-import com.carlink.core.settings.SettingsCategory
+import com.carlink.app.ui.settings.MenuPage
 import com.carlink.app.ui.settings.EssentialSheet
 import com.carlink.app.ui.settings.SettingsContent
 import com.carlink.app.ui.settings.SettingsPreviewActions
@@ -272,26 +265,26 @@ private fun homeEntries(): List<GalleryEntry> = with(HomeFakes) { listOf(
 
 private fun diagnosticsEntries(): List<GalleryEntry> = listOf(
     GalleryEntry("diagnostics", "idle") {
-        DiagnosticsContent(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, previewLog()), GalleryDiagnosticsActions)
+        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, previewLog()), GalleryDiagnosticsActions)
     },
     // The stereo's system restarted twice under Wi-Fi Direct (WifiDirectCrashGuard): skipped since a date, with Try Wi-Fi Direct again.
     GalleryEntry("diagnostics", "wifi-direct-skipped") {
-        DiagnosticsContent(DiagnosticsUi(LinkState.Idle, null, null,
+        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null,
             listOf(com.carlink.app.diagnostics.Checks.wifiDirect(hasFeature = true, skippedSince = 1_796_212_800_000L)), previewLog()),
             GalleryDiagnosticsActions)
     },
     // An FYT-type stereo whose Bluetooth is a ZLink-type module: the warning keeps the summary from "Everything looks ready".
     GalleryEntry("diagnostics", "stereo-bluetooth-external") {
-        DiagnosticsContent(DiagnosticsUi(LinkState.Idle, null, null, com.carlink.app.ui.diagnostics.previewStereoChecks(),
+        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null, com.carlink.app.ui.diagnostics.previewStereoChecks(),
             previewLog()), GalleryDiagnosticsActions)
     },
     GalleryEntry("diagnostics", "stereo-bluetooth-maybe") {
-        DiagnosticsContent(DiagnosticsUi(LinkState.Idle, null, null, com.carlink.app.ui.diagnostics.previewStereoChecks(likely = false),
+        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null, com.carlink.app.ui.diagnostics.previewStereoChecks(likely = false),
             previewLog()), GalleryDiagnosticsActions)
     },
     GalleryEntry("diagnostics", "connecting") {
         val started = remember { SystemClock.elapsedRealtime() - 12_000 }
-        DiagnosticsContent(DiagnosticsUi(previewLink, null, started, previewChecks, previewLog()), GalleryDiagnosticsActions)
+        DiagnosticsPage(DiagnosticsUi(previewLink, null, started, previewChecks, previewLog()), GalleryDiagnosticsActions)
     },
     // Diagnostics › Phones: two phones' records (SessionManager.health) and a live notice in the session card.
     GalleryEntry("diagnostics", "phones-health") {
@@ -299,44 +292,51 @@ private fun diagnosticsEntries(): List<GalleryEntry> = listOf(
         val link = LinkState(LinkStage.CONNECTING, Engine.CARPLAY, Transport.WIRELESS, "Sara’s iPhone", 3, 4,
             notice = com.carlink.core.core.LinkNotice(com.carlink.core.core.LinkNoticeKind.RECOVERING,
                 com.carlink.core.core.LinkRecovery.FRESH_WIFI_DIRECT))
-        DiagnosticsContent(DiagnosticsUi(link, null, started, previewChecks, previewLog(),
+        DiagnosticsPage(DiagnosticsUi(link, null, started, previewChecks, previewLog(),
             com.carlink.app.ui.diagnostics.previewHealth()), GalleryDiagnosticsActions)
     },
-    // The Phones card alone (in the full screen it sits below the fold on most windows).
+    // Before any answer: every row is there, saying it is being checked.
+    GalleryEntry("diagnostics", "checking") {
+        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null, null, null), GalleryDiagnosticsActions)
+    },
+    // The parts below the fold: the live session with its log, then the phones' records.
+    GalleryEntry("diagnostics", "session") {
+        val started = remember { SystemClock.elapsedRealtime() - 12_000 }
+        DiagnosticsPage(DiagnosticsUi(previewLink, null, started, previewChecks, previewLog()), GalleryDiagnosticsActions, initialItem = 3)
+    },
+    GalleryEntry("diagnostics", "log") {
+        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, previewLog()), GalleryDiagnosticsActions, live = "CarPlay",
+            initialItem = 5)
+    },
     GalleryEntry("diagnostics", "phones-card") {
-        com.carlink.app.ui.premium.PremiumScreen("Diagnostics", onBack = {}) { margin ->
-            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier
-                .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                .padding(horizontal = margin)
-                .widthIn(max = 900.dp)) {
-                com.carlink.app.ui.diagnostics.PhonesHealthCard(com.carlink.app.ui.diagnostics.previewHealth())
-            }
-        }
+        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, previewLog(), com.carlink.app.ui.diagnostics.previewHealth()),
+            GalleryDiagnosticsActions, initialItem = 6)
     },
     // Report on GitHub: the confirmation sheet, and the QR code when the stereo has no browser.
     GalleryEntry("diagnostics", "report-confirm", opensWindow = true, configs = setOf("tablet", "car-landscape", "phone-portrait")) {
-        DiagnosticsContent(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, previewLog()), GalleryDiagnosticsActions)
+        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, previewLog()), GalleryDiagnosticsActions)
         com.carlink.app.ui.diagnostics.IssueConfirmSheet(com.carlink.app.ui.diagnostics.previewIssueReport(), onOpen = {}, onCopyLog = {}, onCancel = {})
     },
     // The same sheet on an old version, for a report already sent an hour ago: update first, send again.
     GalleryEntry("diagnostics", "report-confirm-resend", opensWindow = true, configs = setOf("tablet", "car-landscape", "phone-portrait")) {
-        DiagnosticsContent(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, previewLog()), GalleryDiagnosticsActions)
+        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, previewLog()), GalleryDiagnosticsActions)
         com.carlink.app.ui.diagnostics.IssueConfirmSheet(com.carlink.app.ui.diagnostics.previewIssueReport(), onOpen = {}, onCopyLog = {},
             onCancel = {}, sentAtMillis = System.currentTimeMillis() - 3_600_000, newerVersion = "1.0.16", installedVersion = "1.0.13")
     },
     GalleryEntry("diagnostics", "report-qr", opensWindow = true, configs = setOf("tablet", "car-landscape", "phone-portrait")) {
-        DiagnosticsContent(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, previewLog()), GalleryDiagnosticsActions)
+        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, previewLog()), GalleryDiagnosticsActions)
         com.carlink.app.ui.diagnostics.IssueQrSheet(com.carlink.app.ui.diagnostics.previewIssueReport(), onShareLog = {}, onCopyLog = {}, onDone = {})
     },
     GalleryEntry("diagnostics", "phones-empty") {
-        DiagnosticsContent(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, previewLog(), emptyList()), GalleryDiagnosticsActions)
+        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, previewLog(), emptyList()), GalleryDiagnosticsActions)
     },
 )
 
 private fun aboutEntries(): List<GalleryEntry> = listOf(
-    GalleryEntry("about", "main") { AboutContent(previewFacts, onBack = {}) },
+    GalleryEntry("about", "main") { AboutPage(previewFacts) },
+    GalleryEntry("about", "source") { AboutPage(previewFacts, initialItem = 4) },
     GalleryEntry("about", "sheet-licenses", opensWindow = true) {
-        AboutContent(previewFacts, onBack = {}, initialSheet = AboutSheet.LICENSES)
+        AboutPage(previewFacts, initialSheet = AboutSheet.LICENSES)
     },
 )
 
@@ -350,95 +350,95 @@ private fun settingsEntries(): List<GalleryEntry> = listOf(
     },
     GalleryEntry("settings", "connection-paused") {
         SettingsContent(settingsPreviewUi(paused = true), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.CONNECTION)
+            page = MenuPage.CONNECTION)
     },
     // A ZLink-type app found: the way to turn it off sits on Connection.
     GalleryEntry("settings", "connection-other-app") {
         SettingsContent(settingsPreviewUi().copy(otherProjectionApps = listOf("ZLink")), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.CONNECTION)
+            page = MenuPage.CONNECTION)
     },
     GalleryEntry("settings", "connection-advanced") {
         SettingsContent(settingsPreviewUi().copy(rootAvailable = true), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.CONNECTION, initialAdvanced = Engine.CARPLAY)
+            page = MenuPage.CONNECTION, initialAdvanced = Engine.CARPLAY)
     },
     GalleryEntry("settings", "connection-external-module") {
         SettingsContent(settingsPreviewUi().copy(stereoBluetoothExternal = true, stereoBluetoothFyt = true,
             connection = settingsPreviewUi().connection.copy(wirelessOnExternalBluetooth = true)), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.CONNECTION, initialAdvanced = Engine.CARPLAY)
+            page = MenuPage.CONNECTION, initialAdvanced = Engine.CARPLAY)
     },
     GalleryEntry("settings", "connection-same-wifi-wired") {
         val ui = settingsPreviewUi()
         SettingsContent(ui.copy(unified = ui.unified.copy(connectionMethod = com.carlink.core.settings.ConnectionMethod.SAME_WIFI,
             homeWifi = com.carlink.core.settings.WifiDetails("HomeNet", "homepassword"), sameWifiWired = true)),
-            SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.CONNECTION, initialAdvanced = Engine.CARPLAY)
+            SettingsPreviewActions, onBack = {}, page = MenuPage.CONNECTION, initialAdvanced = Engine.CARPLAY)
     },
     GalleryEntry("settings", "display") {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.DISPLAY)
+        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.DISPLAY)
     },
     GalleryEntry("settings", "display-schedule") {
         SettingsContent(settingsPreviewUi(schedule = true), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.DISPLAY)
+            page = MenuPage.DISPLAY)
     },
     // Display › Resolution, frame rate and video: the picture settings power users change.
     GalleryEntry("settings", "display-advanced") {
         SettingsContent(settingsPreviewUi(customPicture = true), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.DISPLAY, initialAdvanced = Engine.CARPLAY)
+            page = MenuPage.DISPLAY, initialAdvanced = Engine.CARPLAY)
     },
     GalleryEntry("settings", "display-advanced-android-auto") {
         SettingsContent(settingsPreviewUi(lab = true), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.DISPLAY, initialAdvanced = Engine.ANDROID_AUTO)
+            page = MenuPage.DISPLAY, initialAdvanced = Engine.ANDROID_AUTO)
     },
     GalleryEntry("settings", "sound") {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.SOUND)
+        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.SOUND)
     },
     GalleryEntry("settings", "sound-advanced-carplay") {
         SettingsContent(settingsPreviewUi(lab = true), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.SOUND, initialAdvanced = Engine.CARPLAY)
+            page = MenuPage.SOUND, initialAdvanced = Engine.CARPLAY)
     },
     // Sound › Advanced › Android Auto: the audio buffer and queue (#86) and the microphone.
     GalleryEntry("settings", "sound-advanced-android-auto") {
         SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.SOUND, initialAdvanced = Engine.ANDROID_AUTO)
+            page = MenuPage.SOUND, initialAdvanced = Engine.ANDROID_AUTO)
     },
     GalleryEntry("settings", "sheet-levels", opensWindow = true) {
         SettingsContent(settingsPreviewUi().let { it.copy(unified = it.unified.copy(navigationLevelDb = 9)) }, SettingsPreviewActions,
-            onBack = {}, startCategory = SettingsCategory.SOUND, initialSheet = SheetKey.of(EssentialSheet.LEVELS))
+            onBack = {}, page = MenuPage.SOUND, initialSheet = SheetKey.of(EssentialSheet.LEVELS))
     },
     GalleryEntry("settings", "general") {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.GENERAL)
+        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.GENERAL)
     },
     // Lab unlocked; on low-end head units Automatic picks lite.
     GalleryEntry("settings", "general-lab") {
         val ui = settingsPreviewUi(lab = true).let { it.copy(display = it.display.copy(autoLite = true)) }
-        SettingsContent(ui, SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.GENERAL)
+        SettingsContent(ui, SettingsPreviewActions, onBack = {}, page = MenuPage.GENERAL)
     },
     GalleryEntry("settings", "sheet-backup", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.GENERAL,
+        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.GENERAL,
             initialSheet = SheetKey.of(EssentialSheet.BACKUP))
     },
     // Settings › Car with the car brand row (Hyundai chosen on a generic screen); Navigation's rows are here too.
     GalleryEntry("settings", "car-brand") {
         SettingsContent(settingsPreviewUi(byd = false, carBrand = CarBrand.HYUNDAI), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.CAR)
+            page = MenuPage.CAR)
     },
     GalleryEntry("settings", "car-advanced") {
         SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.CAR, initialAdvanced = Engine.ANDROID_AUTO)
+            page = MenuPage.CAR, initialAdvanced = Engine.ANDROID_AUTO)
     },
     // Connection › Forget and re-pair with two phones: pick one, then confirm.
     GalleryEntry("settings", "dialog-forget-repair", opensWindow = true) {
         SettingsContent(settingsPreviewUi().copy(phones = listOf(HomeFakes.iphone, HomeFakes.pixel)), SettingsPreviewActions,
-            onBack = {}, startCategory = SettingsCategory.CONNECTION)
+            onBack = {}, page = MenuPage.CONNECTION)
         com.carlink.app.ui.home.ForgetRepairDialog(listOf(HomeFakes.iphone, HomeFakes.pixel), null, onConfirm = {}, onDismiss = {})
     },
     // General › Back up and restore › Back up: Wi-Fi passwords stay out unless included.
     GalleryEntry("settings", "dialog-backup-passwords", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.GENERAL)
+        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.GENERAL)
         com.carlink.app.ui.settings.BackupPasswordsDialog(onChoose = {}, onDismiss = {})
     },
     // General › Back up and restore › Restore: a checked backup without passwords, asked before anything changes.
     GalleryEntry("settings", "dialog-restore", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.GENERAL)
+        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.GENERAL)
         com.carlink.app.ui.settings.RestoreConfirmDialog(com.carlink.app.ui.settings.SettingsBackup.parse(
             """{"format":"carlink-settings","version":1,"created":1762950000000,"passwords":false,"carBrand":"HYUNDAI",
             "settings":{"carlink_unified":{"interface_size":"LARGE","day_night":"NIGHT"},"carlink":{"theme_mode":"DARK"}}}"""),
@@ -446,68 +446,68 @@ private fun settingsEntries(): List<GalleryEntry> = listOf(
     },
     GalleryEntry("settings", "sheet-car-brand", opensWindow = true) {
         SettingsContent(settingsPreviewUi(byd = false, carBrand = CarBrand.HYUNDAI), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.CAR, initialSheet = SheetKey.of(EssentialSheet.CAR_BRAND))
+            page = MenuPage.CAR, initialSheet = SheetKey.of(EssentialSheet.CAR_BRAND))
     },
     // The brand sheet with BYD chosen: the DiLink extras explained.
     GalleryEntry("settings", "sheet-car-brand-byd", opensWindow = true) {
         SettingsContent(settingsPreviewUi(byd = true), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.CAR, initialSheet = SheetKey.of(EssentialSheet.CAR_BRAND))
+            page = MenuPage.CAR, initialSheet = SheetKey.of(EssentialSheet.CAR_BRAND))
     },
     // Settings › Car › Steering-wheel buttons: four learned (one a vendor code with no Android name).
     GalleryEntry("settings", "sheet-wheel-keys", opensWindow = true) {
         SettingsContent(settingsPreviewUi(byd = false, wheelKeys = previewWheelKeys), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.CAR, initialSheet = SheetKey.of(EssentialSheet.WHEEL_KEYS))
+            page = MenuPage.CAR, initialSheet = SheetKey.of(EssentialSheet.WHEEL_KEYS))
     },
     // Learn pressed: waiting for the button, with the countdown and Cancel.
     GalleryEntry("settings", "sheet-wheel-keys-learning", opensWindow = true) {
         SettingsContent(settingsPreviewUi(byd = false, wheelKeys = previewWheelKeys), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.CAR)
+            page = MenuPage.CAR)
         com.carlink.app.ui.settings.WheelKeysSheet(previewWheelKeys, onChange = {}, onDismiss = {},
             initialLearning = WheelAction.ANSWER)
     },
     // The old Navigation deep link opens Car, where its rows now sit.
     GalleryEntry("settings", "navigation") {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.NAVIGATION)
+        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.CAR)
     },
     // #115: Share battery on, with its car model and plugs (BYD only), scrolled to the Battery group.
     GalleryEntry("settings", "navigation-battery") {
-        SettingsContent(settingsPreviewUi(shareBattery = true), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.NAVIGATION,
+        SettingsContent(settingsPreviewUi(shareBattery = true), SettingsPreviewActions, onBack = {}, page = MenuPage.CAR,
             initialItem = 3)
     },
     // CarPlay video on (BYD only), with the row that also allows it outside P, and that row's question.
     GalleryEntry("settings", "navigation-video") {
-        SettingsContent(settingsPreviewUi(video = true), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.NAVIGATION,
+        SettingsContent(settingsPreviewUi(video = true), SettingsPreviewActions, onBack = {}, page = MenuPage.CAR,
             initialItem = 1)
     },
     GalleryEntry("settings", "driving-video-dialog", opensWindow = true) { com.carlink.app.ui.settings.DrivingVideoDialog({}, {}) },
     GalleryEntry("settings", "sheet-ev-model", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(shareBattery = true), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.NAVIGATION,
+        SettingsContent(settingsPreviewUi(shareBattery = true), SettingsPreviewActions, onBack = {}, page = MenuPage.CAR,
             initialSheet = SheetKey.of(EssentialSheet.EV_MODEL))
     },
     GalleryEntry("settings", "sheet-connection-method", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.CONNECTION,
+        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.CONNECTION,
             initialSheet = SheetKey.of(EssentialSheet.CONNECTION_METHOD))
     },
     GalleryEntry("settings", "sheet-hotspot", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.CONNECTION,
+        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.CONNECTION,
             initialSheet = SheetKey.of(EssentialSheet.SAME_WIFI))
     },
     // The car hotspot, filled from the stereo, with "Read from the car".
     GalleryEntry("settings", "sheet-car-hotspot", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.CONNECTION,
+        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.CONNECTION,
             initialSheet = SheetKey.of(EssentialSheet.CAR_HOTSPOT))
     },
     GalleryEntry("settings", "sheet-picture-custom", opensWindow = true) {
         SettingsContent(settingsPreviewUi(customPicture = true), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.DISPLAY, initialSheet = SheetKey.of(EssentialSheet.PICTURE))
+            page = MenuPage.DISPLAY, initialSheet = SheetKey.of(EssentialSheet.PICTURE))
     },
     GalleryEntry("settings", "sheet-interface-size", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.DISPLAY,
+        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.DISPLAY,
             initialSheet = SheetKey.of(EssentialSheet.INTERFACE_SIZE))
     },
     GalleryEntry("settings", "sheet-advanced-choice", opensWindow = true) {
         SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.DISPLAY, initialAdvanced = Engine.ANDROID_AUTO,
+            page = MenuPage.DISPLAY, initialAdvanced = Engine.ANDROID_AUTO,
             initialSheet = SheetKey.of(AdvancedSettings.all.first { it.id == "aa_dpi" }))
     },
 )

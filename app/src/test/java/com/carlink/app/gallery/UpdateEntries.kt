@@ -1,7 +1,6 @@
 package com.carlink.app.gallery
 
 import androidx.compose.runtime.Composable
-import com.carlink.app.ui.about.AboutContent
 import com.carlink.app.ui.about.previewFacts
 import com.carlink.app.ui.about.previewUpdates
 import com.carlink.app.ui.home.HomeContent
@@ -52,7 +51,7 @@ internal fun updateEntries(): List<GalleryEntry> = with(HomeFakes) {
         entry("install-failed", UpdateState.Failed(galleryRelease, UpdateError.INSTALL)),
         // About › Updates after "Check for updates" found nothing newer.
         GalleryEntry("about", "updates-up-to-date", configs = updateConfigs) {
-            AboutContent(previewFacts, onBack = {}, updates = previewUpdates.copy(state = UpdateState.UpToDate,
+            AboutPage(previewFacts, updates = previewUpdates.copy(state = UpdateState.UpToDate,
                 lastCheck = previewUpdates.now - 20_000L))
         },
     )

@@ -144,11 +144,6 @@ interface SettingsActions {
     fun engineRowsVisible(visible: Boolean) {}
 }
 
-/** Rail order. Navigation's rows sit on Car's page; the category stays for deep links. */
-internal val categoryOrder = listOf(
-    SettingsCategory.CONNECTION, SettingsCategory.DISPLAY, SettingsCategory.SOUND, SettingsCategory.CAR, SettingsCategory.GENERAL,
-)
-
 @get:StringRes
 internal val SettingsCategory.title: Int
     get() = when (this) {

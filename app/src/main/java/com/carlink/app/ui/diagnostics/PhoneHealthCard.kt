@@ -38,10 +38,9 @@ import com.carlink.app.ui.components.isolate
 import com.carlink.app.ui.home.secondsText
 import com.carlink.app.ui.premium.Eyebrow
 import com.carlink.app.ui.premium.wirelessPathName
-import com.carlink.app.ui.settings.GlassGroup
+import com.carlink.app.ui.settings.SettingsGroup
+import com.carlink.app.ui.settings.SettingsRow
 import com.carlink.app.ui.settings.GroupDivider
-import com.carlink.app.ui.settings.GroupHeader
-import com.carlink.app.ui.settings.RowGlyph
 import com.carlink.app.ui.settings.isCar
 import com.carlink.app.ui.settings.rowPadding
 import com.carlink.app.ui.theme.CarLinkTokens
@@ -71,21 +70,10 @@ private const val MAX_PROBLEMS = 3
  */
 @Composable
 internal fun PhonesHealthCard(health: List<PhoneHealth>, now: Long = System.currentTimeMillis()) {
-    GlassGroup(header = { GroupHeader(stringResource(R.string.carlink_diag_phones), icon = R.drawable.carlink_ic_smartphone) }) {
+    SettingsGroup(stringResource(R.string.carlink_diag_phones)) {
         if (health.isEmpty()) {
-            Row(Modifier.fillMaxWidth().padding(start = rowPadding, end = rowPadding, top = 12.dp, bottom = rowPadding),
-                verticalAlignment = Alignment.CenterVertically) {
-                RowGlyph(R.drawable.carlink_ic_schedule, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(if (isCar) 24.dp else 16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.carlink_diag_phones_empty_title), style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.height(4.dp))
-                    Text(stringResource(R.string.carlink_diag_phones_empty_body), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            return@GlassGroup
+            SettingsRow(stringResource(R.string.carlink_diag_phones_empty_title), description = stringResource(R.string.carlink_diag_phones_empty_body))
+            return@SettingsGroup
         }
         health.take(MAX_PHONES).forEachIndexed { index, phone ->
             if (index > 0) GroupDivider()
@@ -119,7 +107,7 @@ private fun PhoneHealthBlock(phone: PhoneHealth, now: Long) {
             stringResource(R.string.carlink_diag_phone_best) to
                 (phone.bestPath?.let { pathLabel(it) } ?: stringResource(R.string.carlink_diag_phone_not_yet)),
         )
-        StatGrid(tiles.size, minTileWidth = if (isCar) 220.dp else 140.dp) { i, m -> StatTile(tiles[i].first, tiles[i].second, m, labelLines = 2) }
+        StatGrid(tiles.size, minTileWidth = if (isCar) 220.dp else 140.dp) { i, m -> StatTile(tiles[i].first, tiles[i].second, m) }
         Spacer(Modifier.height(gap * 1.5f))
         Eyebrow(stringResource(R.string.carlink_diag_phone_problems))
         Spacer(Modifier.height(if (isCar) 12.dp else 8.dp))

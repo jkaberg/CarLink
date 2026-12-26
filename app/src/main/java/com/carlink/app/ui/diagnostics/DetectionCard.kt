@@ -11,9 +11,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.carlink.app.R
 import com.carlink.app.ui.components.isolate
-import com.carlink.app.ui.settings.GlassGroup
+import com.carlink.app.ui.settings.SettingsGroup
 import com.carlink.app.ui.settings.GroupDivider
-import com.carlink.app.ui.settings.GroupHeader
 import com.carlink.app.ui.settings.rowPadding
 
 /** One device and the facts CarLink has detected about it, each with its source. */
@@ -23,7 +22,7 @@ internal data class DetectedDevice(val title: String, val lines: List<String>)
 @Composable
 internal fun DetectionCard(devices: List<DetectedDevice>) {
     if (devices.isEmpty()) return
-    GlassGroup(header = { GroupHeader(stringResource(R.string.carlink_diag_detected), icon = R.drawable.carlink_ic_smartphone) }) {
+    SettingsGroup(stringResource(R.string.carlink_diag_detected)) {
         devices.forEachIndexed { index, device ->
             if (index > 0) GroupDivider()
             Column(Modifier.fillMaxWidth().padding(horizontal = rowPadding, vertical = 12.dp)) {
