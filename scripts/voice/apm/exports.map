@@ -1,0 +1,11 @@
+{
+  global:
+    cl_apm_create;
+    cl_apm_frame_samples;
+    cl_apm_process_render;
+    cl_apm_process_capture;
+    cl_apm_get_stats;
+    cl_apm_destroy;
+  local:
+    *;
+};
