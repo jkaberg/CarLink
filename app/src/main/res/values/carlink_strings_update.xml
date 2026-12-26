@@ -6,7 +6,6 @@
     <string name="carlink_update_version">CarLink %1$s</string>
     <!-- The installed version, e.g. "You have 1.0.0". -->
     <string name="carlink_update_installed">You have %1$s</string>
-    <string name="carlink_update_whats_new">What’s new</string>
     <string name="carlink_update_no_notes">No release notes for this version.</string>
     <string name="carlink_update_ignore">Ignore this version</string>
     <string name="carlink_update_later">Later</string>
@@ -66,4 +65,6 @@
     <string name="carlink_about_auto_updates_body">Every 6 hours while CarLink is open and no phone is connected. Nothing downloads without asking.</string>
     <string name="carlink_about_test_versions">Get test versions</string>
     <string name="carlink_about_test_versions_body">Also offer test versions published before a release. They may have new problems; please report them. Each is checked and signed like a release.</string>
+    <string name="carlink_update_hide">Hide</string>
+    <string name="carlink_about_updates_downloading">Downloading the update: %1$d%%</string>
 </resources>

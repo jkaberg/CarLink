@@ -21,6 +21,7 @@ import com.carlink.app.ui.theme.CarLinkTheme
 import com.carlink.app.ui.theme.ThemeMode
 import com.carlink.app.ui.theme.UiProfile
 import com.carlink.core.connection.DETAIL_PHONE_NOT_ANSWERING
+import com.carlink.core.connection.PairingSession
 import com.carlink.core.connection.SessionRequest
 import com.carlink.core.core.Engine
 import com.carlink.core.core.LinkNotice
@@ -28,6 +29,7 @@ import com.carlink.core.core.LinkNoticeKind
 import com.carlink.core.core.LinkProblem
 import com.carlink.core.core.LinkStage
 import com.carlink.core.core.LinkState
+import com.carlink.core.core.PhoneKind
 import com.carlink.core.core.Transport
 import com.carlink.core.detect.BluetoothAvailability
 import com.carlink.core.detect.PairedPhone
@@ -71,6 +73,11 @@ class HomeStageTest {
             "not answering" to at(connecting(1).copy(stage = LinkStage.WAITING, detail = DETAIL_PHONE_NOT_ANSWERING)),
             "no picture" to at(connecting(4, notice = LinkNotice(LinkNoticeKind.NO_PICTURE))),
             "connected" to at(connected),
+            "adding" to at().copy(adding = AddingPhone(PairingSession.State.Waiting("DiLink-4821"))),
+            "adding, not visible" to at().copy(adding = AddingPhone(PairingSession.State.Waiting("DiLink-4821"), visible = false)),
+            "adding, pairing" to at().copy(adding = AddingPhone(PairingSession.State.Pairing("Kim"))),
+            "adding, unknown kind" to at().copy(adding = AddingPhone(PairingSession.State.Paired("11:22:33:44:55:66", "Kim", PhoneKind.UNKNOWN))),
+            "updating" to at().copy(updating = 0.4f),
             "second phone" to at(connected).copy(pendingSwitch = second),
         ) + LinkProblem.entries.associate { "failed $it" to at(failed(it)) }
     }

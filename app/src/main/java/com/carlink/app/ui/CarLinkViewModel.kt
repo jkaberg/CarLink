@@ -436,6 +436,9 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
     /** The screen in front (CarLinkApp writes it): an update offer waits off Setup, Settings and Diagnostics. */
     val route = MutableStateFlow(Route.HOME)
 
+    /** Home's Add card waits for a new phone ([com.carlink.app.ui.home.addPhone]). No known phone is called meanwhile. */
+    val addingPhone = MutableStateFlow(false)
+
     /** Bring the running engine's projection back to the front. */
     fun returnToProjection() {
         val intent = when (link.value.engine) {

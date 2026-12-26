@@ -60,6 +60,7 @@ import com.carlink.app.ui.theme.CarLinkTokens
 import com.carlink.app.ui.theme.UiProfile
 import com.carlink.app.ui.settings.SwitchRow
 import com.carlink.app.update.UpdateState
+import com.carlink.app.update.progress
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -131,7 +132,7 @@ fun AboutScreen(onBack: () -> Unit, labUnlocked: Boolean = true, onUnlockLab: ()
     val testVersions by updater.testVersions.collectAsStateWithLifecycle()
     val actions = remember(updater) {
         object : AboutUpdateActions {
-            override fun checkNow() = updater.checkNow()
+            override fun checkNow() { if (updater.state.value.progress != null) updater.progressOpen.value = true else updater.checkNow() }
             override fun setAutoCheck(enabled: Boolean) = updater.setAutoCheck(enabled)
             override fun setTestVersions(enabled: Boolean) = updater.setTestVersions(enabled)
         }
@@ -331,6 +332,8 @@ private fun UpdatesCard(facts: AboutFacts, updates: AboutUpdatesUi, actions: Abo
     val description = when {
         !updates.supported -> stringResource(R.string.carlink_about_updates_unsupported)
         state is UpdateState.Checking -> stringResource(R.string.carlink_about_updates_checking)
+        // A tap opens its sheet, with Cancel.
+        state.progress != null -> stringResource(R.string.carlink_about_updates_downloading, ((state.progress ?: 0f).coerceAtLeast(0f) * 100).toInt())
         state is UpdateState.CheckFailed -> stringResource(
             if (state.rateLimited) R.string.carlink_about_updates_rate_limited else R.string.carlink_about_updates_failed)
         else -> lastChecked

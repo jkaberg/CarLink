@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.carlink.app.switcher.ProjectionVisibility
+import com.carlink.app.update.progress
 import com.carlink.app.R
 import com.carlink.app.ui.CarLinkViewModel
 import com.carlink.app.ui.ConnectionPrefs
@@ -108,6 +109,10 @@ internal data class HomeUi(
     val pendingSwitch: SessionRequest? = null,
     /** An iPhone and an Android phone could both connect: their cards ask, CarLink does not guess. */
     val pendingChoice: List<PhoneOption>? = null,
+    /** The Add card waits for a new phone. */
+    val adding: AddingPhone? = null,
+    /** An update is downloaded: how far (0 to 1), below 0 while that is unknown; null: none. */
+    val updating: Float? = null,
 ) {
     val asksToSwitch: Boolean get() = pendingSwitch != null
 
@@ -149,6 +154,10 @@ internal interface HomeActions {
     fun declineSwitch() {}
     fun choosePhone(phone: PhoneOption) {}
     fun dismissChoice() {}
+    /** [HomeUi.adding]: give up, ask Android again to show this screen to phones, or say what the paired phone is. */
+    fun stopAdding() {}
+    fun makeVisible() {}
+    fun chooseAddedKind(kind: PhoneKind) {}
     fun retry() {}
     fun disconnect() {}
     /** "Back" on a failure or a blocked start: clears it without connecting again. */
@@ -182,12 +191,18 @@ fun HomeScreen(vm: CarLinkViewModel, navigate: (Route) -> Unit,
     val moduleDetected by rememberUpdatedState(stereo?.moduleOnly?.blocksWireless == true)
     val effectiveStereo = stereo?.let { com.carlink.core.connection.DeviceEnvironment.effective(connection.useAndroidBluetooth, connection.useStereoBluetooth, it) }
     val goTo = navigate
+    val ui = HomeUi(home, connection, network, permissionsNeeded, effectiveStereo)
+    val (adding, addActions) = addPhone(vm, permitted = !permissionsNeeded, wireless = !ui.cableOnly, sessionActive = home.link.isActive)
+    val adder by rememberUpdatedState(addActions)
     val actions = remember(vm) {
         object : HomeActions {
             override fun chooseBluetooth() = if (moduleDetected) choosingBluetooth = true else vm.openBluetoothSettings()
             override fun requestPermissions() = fixProblem(LinkProblem.PERMISSIONS)
             override fun openBluetoothSettings() = vm.openBluetoothSettings()
-            override fun pairPhone() = navigate(Route.SETUP_PAIR)
+            override fun pairPhone() { vm.addingPhone.value = true }
+            override fun stopAdding() { vm.addingPhone.value = false }
+            override fun makeVisible() = adder.makeVisible()
+            override fun chooseAddedKind(kind: PhoneKind) = adder.chooseKind(kind)
             override fun connect(phone: PairedPhone) = vm.connect(phone)
             override fun switchTo(phone: PairedPhone) = vm.switchTo(phone)
             override fun setPhoneKind(phone: PairedPhone, kind: PhoneKind) = vm.setPhoneKind(phone, kind)
@@ -217,7 +232,8 @@ fun HomeScreen(vm: CarLinkViewModel, navigate: (Route) -> Unit,
     }
     val pendingSwitch by vm.pendingSwitch.collectAsStateWithLifecycle()
     val pendingChoice by vm.pendingChoice.collectAsStateWithLifecycle()
-    HomeContent(HomeUi(home, connection, network, permissionsNeeded, effectiveStereo, pendingSwitch, pendingChoice), actions)
+    val update by remember { com.carlink.app.update.Updates.get(context) }.state.collectAsStateWithLifecycle()
+    HomeContent(ui.copy(pendingSwitch = pendingSwitch, pendingChoice = pendingChoice, adding = adding, updating = update.progress), actions)
     if (choosingBluetooth) BluetoothSheet(effectiveStereo?.blocksWireless != true, onPick = vm::setUseAndroidBluetooth,
         onSettings = vm::openBluetoothSettings, onDismiss = { choosingBluetooth = false })
     var backgroundStart by remember { mutableStateOf(com.carlink.app.entry.BydBackgroundStart.reminderDue(context)) }

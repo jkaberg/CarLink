@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -87,6 +88,7 @@ import com.carlink.app.ui.settings.LinkRow
 import com.carlink.app.ui.theme.CarLinkTokens
 import com.carlink.app.ui.theme.LocalReduceMotion
 import com.carlink.app.ui.theme.UiProfile
+import com.carlink.core.connection.PairingSession
 import com.carlink.core.connection.SessionRequest
 import com.carlink.core.core.Engine
 import com.carlink.core.core.LinkNoticeKind
@@ -118,20 +120,28 @@ internal fun FlowHome(ui: HomeUi, actions: HomeActions, local: HomeLocal) {
     val primary = remember { FocusRequester() }
     val inputMode = LocalInputModeManager.current.inputMode
     // Wheel and D-pad start on the state's next step; touch never shows a ring.
-    LaunchedEffect(mode, ui.asksToSwitch, inputMode) { if (inputMode == InputMode.Keyboard) runCatching { primary.requestFocus() } }
+    LaunchedEffect(mode, ui.asksToSwitch, ui.adding != null, inputMode) { if (inputMode == InputMode.Keyboard) runCatching { primary.requestFocus() } }
 
     Box(Modifier.fillMaxSize().background(flowColors.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Stage(mode, ui, choices(mode, ui, actions, local), addChoice(mode, ui, actions, local), primary)
         Row(Modifier.align(Alignment.TopEnd).padding(s.gap)) {
             PairButton(actions::openBluetoothSettings)
-            SettingsCog({ actions.navigate(Route.SETTINGS) })
+            SettingsCog({ actions.navigate(Route.SETTINGS) }, ui.updating)
         }
     }
 }
 
-/** The cog that opens Settings (Home's corner, and the floating button's list). */
+/** The cog that opens Settings (Home's corner, and the floating button's list). [updating]: a ring around it ([HomeUi.updating]). */
 @Composable
-internal fun SettingsCog(onClick: () -> Unit) = CornerButton(R.drawable.carlink_ic_settings, stringResource(R.string.carlink_home_settings), onClick)
+internal fun SettingsCog(onClick: () -> Unit, updating: Float? = null) = Box(contentAlignment = Alignment.Center) {
+    CornerButton(R.drawable.carlink_ic_settings, stringResource(if (updating == null) R.string.carlink_home_settings else R.string.carlink_home_settings_updating), onClick)
+    if (updating != null) {
+        val size = Modifier.size(flowSizes.button * 0.68f)
+        val c = flowColors
+        if (updating >= 0f) CircularProgressIndicator({ updating }, size, color = c.accText, trackColor = c.line, strokeWidth = 3.dp)
+        else CircularProgressIndicator(size, color = c.accText, trackColor = c.line, strokeWidth = 3.dp)
+    }
+}
 
 /** Beside the cog: opens the car's own Bluetooth screen to pair a phone. */
 @Composable
@@ -174,7 +184,9 @@ private class Corner(val icon: Int, val label: Int, val onClick: (() -> Unit)?)
 
 /** What a card shows besides its name. [action]: the button on its phone; a tap anywhere on the card does the same. */
 private class Said(val state: CardState, val line: String?, val message: String? = null, val action: CardAction? = null,
-                   val corner: Corner? = null, val step: Int = 0)
+                   val corner: Corner? = null, val step: Int = 0,
+                   /** A question with more than one answer: a button each. */
+                   val answers: List<CardAction> = emptyList())
 
 /** One card: a phone, or another way to start ([art] null: Add phone). */
 private class Choice(val name: String, val said: Said, val art: PhoneKind?, val onHold: (() -> Unit)? = null, val onClick: () -> Unit) {
@@ -278,7 +290,8 @@ private fun blockedSaid(mode: HomeMode, ui: HomeUi, actions: HomeActions, local:
 private fun choices(mode: HomeMode, ui: HomeUi, actions: HomeActions, local: HomeLocal): List<Choice> {
     val link = ui.home.link
     val session = sessionSaid(mode, ui, actions, local)
-    val blocked = blockedSaid(mode, ui, actions, local)
+    // While a phone is added, its own card says what is missing.
+    val blocked = if (ui.adding == null) blockedSaid(mode, ui, actions, local) else null
     val switch = ui.pendingSwitch
     // Android Auto on this screen has no phone; its session belongs to its own card.
     val onScreen = ui.connection.offersAndroidAutoOnScreen
@@ -354,10 +367,52 @@ private fun switchSaid(request: SessionRequest, ui: HomeUi, actions: HomeActions
 /** The Add card. With no phone known it is the only one, and says what stands in the way. */
 @Composable
 private fun addChoice(mode: HomeMode, ui: HomeUi, actions: HomeActions, local: HomeLocal): Choice {
+    ui.adding?.let { return addingChoice(it, ui, actions, local) }
     val add = if (ui.bluetoothViaModule) actions::openPhones else actions::pairPhone
     val said = blockedSaid(mode, ui, actions, local).takeIf { ui.home.defaultPhone == null } ?: Said(CardState.IDLE, null,
         stringResource(R.string.carlink_home_ready_body).takeIf { ui.home.phones.isEmpty() })
     return Choice(stringResource(R.string.carlink_home_add_phone), said, null, onClick = said.action?.onClick ?: add)
+}
+
+/** The Add card while it waits for a phone: this screen's Bluetooth name is what the driver looks for on it. */
+@Composable
+private fun addingChoice(adding: AddingPhone, ui: HomeUi, actions: HomeActions, local: HomeLocal): Choice {
+    val pairing = adding.pairing
+    val add = stringResource(R.string.carlink_home_add_phone)
+    val stop = Corner(R.drawable.carlink_ic_close, R.string.carlink_home_cancel, actions::stopAdding)
+    fun Said.with(corner: Corner) = Said(state, line, message, action, corner)
+    val missing = when {
+        ui.permissionsNeeded -> blockedSaid(HomeMode.PERMISSION, ui, actions, local)
+        ui.cableOnly -> Said(CardState.ASKS, null, stringResource(R.string.carlink_home_say_cable),
+            CardAction(stringResource(R.string.carlink_home_how_to_connect_short), local.cableHelp))
+        pairing is PairingSession.State.BluetoothOff -> blockedSaid(HomeMode.BLUETOOTH_OFF, ui, actions, local)
+        else -> null
+    }
+    if (missing != null) return Choice(add, missing.with(stop), null, onClick = missing.action?.onClick ?: actions::stopAdding)
+    // A tap on the card gives up, so its cross is only a picture.
+    val quit = Corner(stop.icon, stop.label, null)
+    val (name, said) = when (pairing) {
+        is PairingSession.State.Pairing -> (pairing.phoneName?.let(::isolate) ?: add) to
+            Said(CardState.ASKS, null, stringResource(R.string.carlink_home_say_pairing), corner = quit)
+        is PairingSession.State.Paired -> (pairing.phoneName?.let(::isolate) ?: add) to
+            Said(CardState.ASKS, null, stringResource(R.string.carlink_home_say_kind), corner = stop, answers = listOf(
+                CardAction(stringResource(R.string.carlink_home_added_iphone)) { actions.chooseAddedKind(PhoneKind.IPHONE) },
+                CardAction(stringResource(R.string.carlink_home_added_android)) { actions.chooseAddedKind(PhoneKind.ANDROID) }))
+        else -> {
+            // A non-breaking hyphen keeps the name whole on one line.
+            val screen = (pairing as? PairingSession.State.Waiting)?.carName?.replace('-', '‑')
+            (screen?.let(::isolate) ?: add) to when {
+                !adding.visible -> Said(CardState.ASKS, null, stringResource(R.string.carlink_home_say_not_visible),
+                    CardAction(stringResource(R.string.carlink_home_make_visible), actions::makeVisible), stop)
+                else -> Said(CardState.ASKS, null, stringResource(when {
+                    adding.late -> R.string.carlink_home_say_add_late
+                    screen == null -> R.string.carlink_home_say_add_unnamed
+                    else -> R.string.carlink_home_say_add
+                }), corner = quit)
+            }
+        }
+    }
+    return Choice(name, said, null, onClick = said.action?.onClick ?: if (said.answers.isEmpty()) actions::stopAdding else ({}))
 }
 
 // --- Where it shows ----------------------------------------------------------------------------
@@ -366,6 +421,7 @@ private fun addChoice(mode: HomeMode, ui: HomeUi, actions: HomeActions, local: H
 @Composable
 private fun stageTitle(mode: HomeMode, ui: HomeUi, empty: Boolean): String = stringResource(when {
     ui.asksToSwitch -> R.string.carlink_home_title_switch
+        ui.adding != null -> R.string.carlink_home_title_add
     mode == HomeMode.CONNECTING || mode == HomeMode.NOT_ANSWERING -> R.string.carlink_home_eyebrow_connecting
     mode == HomeMode.FAILED -> R.string.carlink_home_error_engine_title
     empty -> R.string.carlink_home_title_add
@@ -477,7 +533,7 @@ private const val SHELF_PHONES = 4
 /** How much of the next phone shows. */
 private const val PEEK = 0.4f
 /** The Add card's width, as a share of a phone's. */
-private const val ADD_SHARE = 0.58f
+private const val ADD_SHARE = 0.7f
 private val CARD_LINE_GAP = 4.dp
 
 /** The other cards while one is busy. */
@@ -525,6 +581,17 @@ private fun Pill(text: String, modifier: Modifier = Modifier, fill: Color = Colo
         overflow = TextOverflow.Ellipsis)
 }
 
+/** Each its own button. */
+@Composable
+private fun Answers(answers: List<CardAction>, stacked: Boolean) {
+    val gap = Arrangement.spacedBy(flowSizes.gap * 0.6f)
+    val pills = @Composable {
+        answers.forEach { Pill(it.text, Modifier.flowFocus(CircleShape).clip(CircleShape).clickable(role = Role.Button, onClick = it.onClick),
+            fill = flowColors.acc, ink = flowColors.onAcc) }
+    }
+    if (stacked) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = gap) { pills() } else Row(horizontalArrangement = gap) { pills() }
+}
+
 private val PILL_INK = Color(0xFF111114)
 
 @Composable
@@ -561,15 +628,19 @@ private fun AddCard(choice: Choice, layout: CardLayout, focus: Modifier, dimmed:
     CardFrame(choice, Modifier.size(layout.addWidth, layout.height), focus, RoundedCornerShape(s.panelRadius * 1.4f), dimmed, Color.Transparent,
         c.line, cornerPad = s.gap * 0.6f) {
         // From a fixed height down, so the plus and the name stay put when there is more to say.
-        Column(Modifier.fillMaxSize().padding(horizontal = if (only) s.gap * 2f else 10.dp).padding(top = layout.height * if (only) 0.24f else 0.36f, bottom = s.gap),
+        Column(Modifier.fillMaxSize().padding(horizontal = if (only) s.gap * 2f else 10.dp).padding(top = layout.height * if (only) 0.2f else 0.13f, bottom = s.gap),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s.gap * 0.7f)) {
-            Icon(painterResource(R.drawable.carlink_ic_add), null, Modifier.size(s.icon * 1.6f), tint = c.dim)
-            Text(said.line ?: choice.name, style = flowText(if (only) s.heading else s.label, if (only) FontWeight.Medium else FontWeight.Normal),
+            val asks = said.state.active
+            Icon(painterResource(if (said.state == CardState.ASKS) R.drawable.carlink_ic_bluetooth_searching else R.drawable.carlink_ic_add), null,
+                Modifier.size(s.icon * 1.6f), tint = c.dim)
+            Text(said.line ?: choice.name, style = flowText(if (only) s.heading else s.label, if (only || asks) FontWeight.Medium else FontWeight.Normal),
+                maxLines = if (asks) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,
                 color = if (said.state.active) stateColor(said.state, c) else if (only) c.fg else c.dim, textAlign = TextAlign.Center)
             if (said.message != null) Text(said.message, style = flowText(s.label).copy(lineBreak = LineBreak.Paragraph), color = c.dim,
                 textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             // No picture behind it: white would vanish on the light theme.
             said.action?.let { Pill(it.text, fill = c.acc, ink = c.onAcc) }
+            if (said.answers.isNotEmpty()) Answers(said.answers, stacked = !only)
         }
     }
 }
@@ -590,7 +661,8 @@ private fun ChoiceRow(choice: Choice, focus: Modifier, dimmed: Boolean) {
             Box(Modifier.width(s.row * 0.46f), contentAlignment = Alignment.Center) {
                 val size = Modifier.size(s.row * 0.46f, height - s.gap * 1.6f)
                 if (choice.art != null) PhoneArt(choice.art, size, mark = !choice.state.connecting)
-                else Icon(painterResource(R.drawable.carlink_ic_add), null, Modifier.size(s.icon * 1.2f), tint = c.dim)
+                else Icon(painterResource(if (choice.state == CardState.ASKS) R.drawable.carlink_ic_bluetooth_searching else R.drawable.carlink_ic_add), null,
+                    Modifier.size(s.icon * 1.2f), tint = c.dim)
                 if (choice.state.connecting) FillingLogo(choice, size, share = 0.7f)
             }
             Column(Modifier.weight(1f).fillMaxHeight(),
@@ -601,8 +673,9 @@ private fun ChoiceRow(choice: Choice, focus: Modifier, dimmed: Boolean) {
                 // The outline and the title say how it goes; the words are for what to do.
                 (said.message ?: said.line)?.let {
                     Text(it, style = flowText(s.label).copy(lineBreak = LineBreak.Paragraph), overflow = TextOverflow.Ellipsis,
-                        color = if (said.message != null) c.dim else stateColor(choice.state, c), maxLines = if (said.action == null) 3 else 2)
+                        color = if (said.message != null) c.dim else stateColor(choice.state, c), maxLines = if (said.answers.isNotEmpty()) 1 else if (said.action == null) 3 else 2)
                 }
+                if (said.answers.isNotEmpty()) Answers(said.answers, stacked = false)
                 said.action?.let { Text(it.text, style = flowText(s.label, FontWeight.Medium), color = c.accText, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }

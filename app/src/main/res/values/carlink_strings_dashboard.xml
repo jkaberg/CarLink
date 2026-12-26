@@ -242,4 +242,15 @@
     <string name="carlink_home_say_stopped">%1$s stopped unexpectedly</string>
     <!-- %1$s: CarPlay or Android Auto; %2$s: the phone it runs on. -->
     <string name="carlink_home_say_switch">Switching ends %1$s on %2$s</string>
+    <!-- Adding a phone: the card shows this screen's Bluetooth name over these. -->
+    <string name="carlink_home_say_add">Pick this name in the phone’s Bluetooth, or plug it in</string>
+    <string name="carlink_home_say_add_unnamed">Pick this screen in the phone’s Bluetooth, or plug it in</string>
+    <string name="carlink_home_say_add_late">No phone yet. Pick this name in its Bluetooth</string>
+    <string name="carlink_home_say_not_visible">Phones can’t see this screen yet</string>
+    <string name="carlink_home_make_visible">Make visible</string>
+    <string name="carlink_home_say_pairing">Confirm the code on the phone and here</string>
+    <string name="carlink_home_say_kind">Which kind is it?</string>
+    <string name="carlink_home_added_iphone">iPhone</string>
+    <string name="carlink_home_added_android">Android</string>
+    <string name="carlink_home_settings_updating">Settings, downloading an update</string>
 </resources>

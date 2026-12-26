@@ -179,7 +179,7 @@ research note, not only by a green build.
 `Release` workflow runs `scripts/release.sh X.Y.Z --tagged --publish` with the key and the CarPlay
 identity from the `release` environment's secrets (`docs/RELEASING.md`). Locally the script reads
 `~/.carlink-private/` and stops at `dist/` without `--publish`. The updater (`app/.../update/`, UI-free, and
-`ui/update/UpdateDialog.kt`) reads GitHub's `releases/latest`, only in the release package signed
+`ui/update/UpdateSheet.kt`) reads GitHub's `releases/latest`, only in the release package signed
 with the pinned key, never during a session, and installs only after the SHA-256, package/version
 and signer checks pass. A release carries only the universal `CarLink-X.Y.Z.apk` (the user's
 decision, 2026-12-22: CarLink targets BYD cars; it is the asset every copy's updater knows, never

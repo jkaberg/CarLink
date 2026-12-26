@@ -142,12 +142,11 @@ import kotlinx.coroutines.withContext
  * skipped or refused becomes Home's "Finish setup" card ([SetupStep.DONE] as [start] opens just that list).
  *
  * Runs at launch until finished or skipped once ([CarLinkViewModel.setupNeeded]); Settings › General ›
- * Set up again re-runs it, and Home's "Pair a phone" opens it at [SetupStep.PAIR].
+ * Set up again re-runs it.
  */
 @Composable
 fun SetupScreen(vm: CarLinkViewModel, start: SetupStep, onExit: () -> Unit) {
     val context = LocalContext.current
-    val pairOnly = start == SetupStep.PAIR
     val finishOnly = start == SetupStep.DONE
     var step by rememberSaveable { mutableStateOf(start) }
     var cable by rememberSaveable { mutableStateOf(false) }
@@ -259,13 +258,11 @@ fun SetupScreen(vm: CarLinkViewModel, start: SetupStep, onExit: () -> Unit) {
     val fixProblem = com.carlink.app.ui.home.rememberProblemFix(vm)
     val exit = {
         vm.finishSetup()
-        if (finishOnly) vm.dismissFinishCard() else if (!pairOnly) vm.endSetupWizard()
+        if (finishOnly) vm.dismissFinishCard() else vm.endSetupWizard()
         onExit()
     }
     val actions = object : SetupActions {
         override fun next() {
-            // Pairing from Home returns to Home; first-time setup walks on.
-            if (pairOnly) return exit()
             if (step == SetupStep.DEVICE) vm.setDeviceType(deviceType)
             step = SetupFlow.next(step)
         }
@@ -347,7 +344,6 @@ fun SetupScreen(vm: CarLinkViewModel, start: SetupStep, onExit: () -> Unit) {
 
     val device = DeviceType.valueOf(deviceType)
     val ui = SetupUi(
-        pairOnly = pairOnly,
         step = step,
         permissions = permissions,
         carBrand = vehicle.brand,
@@ -376,7 +372,7 @@ fun SetupScreen(vm: CarLinkViewModel, start: SetupStep, onExit: () -> Unit) {
     val session = sessionOf(ui)
     LaunchedEffect(step, found != null, session?.stage, cable) {
         val to = SetupFlow.advance(step, phoneOrCable = found != null || session != null,
-            connected = session?.stage == LinkStage.CONNECTED, pairOnly = pairOnly || finishOnly)
+            connected = session?.stage == LinkStage.CONNECTED, stay = finishOnly)
         if (to != step) step = to
     }
     LaunchedEffect(reads, step) {
@@ -476,10 +472,10 @@ private fun SetupTopBar(ui: SetupUi, actions: SetupActions, margin: Dp) {
             CarLinkMark(Modifier.size(if (isCar) 34.dp else 24.dp))
             Spacer(Modifier.width(if (isCar) 16.dp else 12.dp))
             if (CarLinkTokens.layout.widthDp >= (if (isCar) 560.dp else 360.dp)) {
-                Text(stringResource(if (ui.pairOnly) R.string.carlink_home_pair_action else R.string.carlink_setup_title),
+                Text(stringResource(R.string.carlink_setup_title),
                     Modifier.semantics { heading() }, style = flowText(flowSizes.label, androidx.compose.ui.text.font.FontWeight.Medium),
                     color = c.fg, maxLines = 1)
-                if (chapter != null && !ui.pairOnly && wide) {
+                if (chapter != null && wide) {
                     Spacer(Modifier.width(12.dp))
                     Text(stringResource(R.string.carlink_setup_step_of, chapter.ordinal + 1, Chapter.entries.size),
                         style = flowText(flowSizes.label), color = c.dim, maxLines = 1)
@@ -487,7 +483,7 @@ private fun SetupTopBar(ui: SetupUi, actions: SetupActions, margin: Dp) {
             }
             Spacer(Modifier.weight(1f))
             // What was chosen so far, as a plain badge ("Hyundai · Car"): never a logo.
-            if (wide && !ui.pairOnly && ui.step.ordinal > SetupStep.DEVICE.ordinal) {
+            if (wide && ui.step.ordinal > SetupStep.DEVICE.ordinal) {
                 val brand = (ui.carBrand ?: ui.detectedBrand)?.takeIf { ui.deviceType.hasBrand }?.let { carBrandLabel(it) }
                 Text(if (brand != null) stringResource(R.string.carlink_setup_badge, brand, stringResource(ui.deviceType.label))
                     else stringResource(ui.deviceType.label), style = flowText(flowSizes.label), color = c.dim, maxLines = 1)
@@ -499,7 +495,7 @@ private fun SetupTopBar(ui: SetupUi, actions: SetupActions, margin: Dp) {
                 com.carlink.app.ui.premium.RoundGlassIconButton(R.drawable.carlink_ic_close, stringResource(R.string.carlink_setup_close), actions::exit)
             }
         }
-        if (chapter != null && !ui.pairOnly && !ui.finishOnly) ChapterBar(chapter)
+        if (chapter != null && !ui.finishOnly) ChapterBar(chapter)
     }
 }
 
@@ -584,7 +580,7 @@ private fun copyOf(ui: SetupUi): Copy {
 }
 
 /** A vendor projection app is on and the driver has not answered the warning yet. */
-private fun showOtherAppWarning(ui: SetupUi) = ui.otherApps.isNotEmpty() && !ui.otherAppsAcknowledged && !ui.cable && !ui.pairOnly
+private fun showOtherAppWarning(ui: SetupUi) = ui.otherApps.isNotEmpty() && !ui.otherAppsAcknowledged && !ui.cable
 
 @Composable
 private fun pairCopy(ui: SetupUi): Copy {
@@ -677,7 +673,7 @@ private fun StepControls(ui: SetupUi, actions: SetupActions) {
             SetupStep.DONE -> DoneControls(ui, actions, first)
         }
         // Back scrolls with the controls, so it never covers them; Hello, Done and Home's one-screen pairing have none.
-        if (ui.step != SetupStep.HELLO && ui.step != SetupStep.DONE && !ui.pairOnly) {
+        if (ui.step != SetupStep.HELLO && ui.step != SetupStep.DONE) {
             GlassButton(stringResource(R.string.carlink_setup_back), actions::back, icon = R.drawable.carlink_ic_arrow_back)
         }
     }
@@ -867,8 +863,7 @@ private fun PairControls(ui: SetupUi, actions: SetupActions, first: Modifier) {
             GlassButton(stringResource(R.string.carlink_setup_pair_cable), { actions.useCable(true) }, icon = R.drawable.carlink_ic_usb)
         }
         if (ui.noPhoneYet && ui.phone == null) GlassButton(stringResource(R.string.carlink_setup_pair_other), actions::otherPhone)
-        if (ui.pairOnly) GlassButton(stringResource(R.string.carlink_home_cancel), actions::exit, icon = R.drawable.carlink_ic_close)
-        else GlassButton(stringResource(R.string.carlink_setup_pair_skip), actions::exit)
+        GlassButton(stringResource(R.string.carlink_setup_pair_skip), actions::exit)
     }
     if (!ui.cable && ui.phone == null && ui.knownPhones.isNotEmpty()) KnownPhones(ui.knownPhones, actions)
 }

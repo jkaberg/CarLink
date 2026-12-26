@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import com.carlink.core.core.Engine
+import com.carlink.core.core.PhoneKind
 import com.carlink.core.core.LinkProblem
 import com.carlink.core.core.LinkStage
 import com.carlink.core.core.LinkState
@@ -27,7 +28,9 @@ import com.carlink.app.ui.diagnostics.previewLink
 import com.carlink.app.ui.diagnostics.previewLog
 import com.carlink.core.connection.DETAIL_PHONE_NOT_ANSWERING
 import com.carlink.app.ui.NetworkPreview
+import com.carlink.app.ui.home.AddingPhone
 import com.carlink.app.ui.home.HomeContent
+import com.carlink.core.connection.PairingSession
 import com.carlink.app.ui.home.PhonesSheet
 import com.carlink.core.settings.AdvancedSettings
 import com.carlink.core.settings.SettingsCategory
@@ -98,6 +101,13 @@ private fun homeEntries(): List<GalleryEntry> = with(HomeFakes) { listOf(
         HomeContent(ui, actions)
         com.carlink.app.ui.home.HelpSheet(ui, actions, com.carlink.app.ui.home.HomeLocal(), onDismiss = {})
     },
+    // Adding a phone, on the Add card.
+    home("add-waiting") { HomeContent(ui(phones = listOf(iphone, pixel)).copy(adding = AddingPhone(PairingSession.State.Waiting("Redmi Pad Pro 5G"))), actions) },
+    home("add-first-phone") { HomeContent(ui(phones = emptyList(), defaultPhone = null).copy(adding = AddingPhone(PairingSession.State.Waiting("DiLink-4821"))), actions) },
+    home("add-four-phones") { HomeContent(ui(phones = five.take(4)).copy(adding = AddingPhone(PairingSession.State.Waiting("Redmi Pad Pro 5G"), late = true)), actions) },
+    home("add-not-visible") { HomeContent(ui(phones = listOf(iphone, pixel)).copy(adding = AddingPhone(PairingSession.State.Waiting("DiLink-4821"), visible = false)), actions) },
+    home("add-which-kind") { HomeContent(ui(phones = listOf(iphone, pixel)).copy(adding = AddingPhone(PairingSession.State.Paired("11:22:33:44:55:66", "Kim’s phone", PhoneKind.UNKNOWN))), actions) },
+    home("add-bluetooth-off") { HomeContent(ui(phones = listOf(iphone, pixel)).copy(adding = AddingPhone(PairingSession.State.BluetoothOff)), actions) },
     home("ready-four-phones") { HomeContent(ui(phones = five.take(4)), actions) },
     home("ready-no-phone") { HomeContent(ui(phones = emptyList(), network = null), actions) },
     // The everyday state: a card per known phone.

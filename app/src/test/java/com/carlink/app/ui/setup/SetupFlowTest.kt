@@ -30,20 +30,20 @@ class SetupFlowTest {
         assertEquals(SetupStep.DONE, SetupFlow.next(SetupStep.DONE))
         assertEquals(SetupStep.PHONE, SetupFlow.back(SetupStep.ALLOW, SetupStep.HELLO))
         assertNull(SetupFlow.back(SetupStep.HELLO, SetupStep.HELLO))
-        // Opened at Pair (Home's "Pair a phone"), or at the finish-up list: Back leaves.
+        // Opened at a later step, such as the finish-up list: Back leaves.
         assertNull(SetupFlow.back(SetupStep.PAIR, SetupStep.PAIR))
         assertNull(SetupFlow.back(SetupStep.DONE, SetupStep.DONE))
     }
 
     @Test fun pairingHandsOverByItself() {
-        assertEquals(SetupStep.CONNECT, SetupFlow.advance(SetupStep.PAIR, phoneOrCable = true, connected = false, pairOnly = false))
+        assertEquals(SetupStep.CONNECT, SetupFlow.advance(SetupStep.PAIR, phoneOrCable = true, connected = false, stay = false))
         assertEquals(SetupStep.PAIR, SetupFlow.advance(SetupStep.PAIR, false, false, false))
         assertEquals(SetupStep.DONE, SetupFlow.advance(SetupStep.CONNECT, true, true, false))
         // "Use another phone" drops back to pairing.
         assertEquals(SetupStep.PAIR, SetupFlow.advance(SetupStep.CONNECT, false, false, false))
         assertEquals(SetupStep.CONNECT, SetupFlow.advance(SetupStep.CONNECT, true, false, false))
-        // Home's "Pair a phone" is one screen.
-        assertEquals(SetupStep.PAIR, SetupFlow.advance(SetupStep.PAIR, true, true, pairOnly = true))
+        // The finish-up list, opened alone.
+        assertEquals(SetupStep.PAIR, SetupFlow.advance(SetupStep.PAIR, true, true, stay = true))
         // Nothing else moves by itself.
         for (s in listOf(SetupStep.HELLO, SetupStep.DEVICE, SetupStep.PHONE, SetupStep.ALLOW, SetupStep.DONE)) {
             assertEquals(s, SetupFlow.advance(s, true, true, false))
