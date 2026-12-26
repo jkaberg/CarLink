@@ -46,7 +46,9 @@ import com.carlink.app.diagnostics.ConnectionLog
 import com.carlink.app.diagnostics.GitHubIssueReport
 import com.carlink.app.diagnostics.IssueReporter
 import com.carlink.app.ui.CarLinkViewModel
-import com.carlink.app.ui.components.CarSheet
+import com.carlink.app.ui.premium.GlassSheet
+import com.carlink.app.ui.premium.SheetHeader
+import com.carlink.app.ui.settings.GroupHeader
 import com.carlink.app.ui.components.QrCode
 import com.carlink.app.ui.premium.GlassButton
 import com.carlink.app.ui.premium.IonButton
@@ -180,13 +182,16 @@ internal fun IssueConfirmSheet(
     val scheme = MaterialTheme.colorScheme
     val dimens = CarLinkTokens.dimens
     val context = LocalContext.current
-    CarSheet(stringResource(R.string.carlink_report_title), onDismiss = onCancel, scrollable = false) {
+    // Full height from the start: the report is still being put together when it opens.
+    GlassSheet(onCancel, fill = true) {
+        SheetHeader(stringResource(R.string.carlink_report_title))
+        Spacer(Modifier.height(dimens.targetGap))
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
             // Said first: an old version's report is often fixed already (#78-#80 came from 1.0.13 with 1.0.16 out).
             if (newerVersion != null) {
                 Note(R.drawable.carlink_ic_system_update, stringResource(R.string.carlink_report_update_first, newerVersion, installedVersion))
                 Spacer(Modifier.height(10.dp))
-                IonButton(stringResource(R.string.carlink_report_update_action, newerVersion), onUpdate, icon = R.drawable.carlink_ic_download)
+                IonButton(stringResource(R.string.carlink_report_update_action, newerVersion), onUpdate)
                 Spacer(Modifier.height(if (isCar) 20.dp else 14.dp))
             }
             if (sentAtMillis != null) {
@@ -216,11 +221,11 @@ internal fun IssueConfirmSheet(
             // With an update or an earlier send to point at, opening GitHub is the secondary choice.
             val openLabel = stringResource(if (sentAtMillis != null) R.string.carlink_report_open_again else R.string.carlink_report_open)
             if (newerVersion != null || sentAtMillis != null) {
-                GlassButton(openLabel, { if (report != null) onOpen() }, icon = R.drawable.carlink_ic_open_in_new)
+                GlassButton(openLabel, { if (report != null) onOpen() })
             } else {
-                IonButton(openLabel, { if (report != null) onOpen() }, icon = R.drawable.carlink_ic_open_in_new)
+                IonButton(openLabel, { if (report != null) onOpen() })
             }
-            GlassButton(stringResource(R.string.carlink_diag_log_copy), onCopyLog, icon = R.drawable.carlink_ic_content_copy)
+            GlassButton(stringResource(R.string.carlink_diag_log_copy), onCopyLog)
         }
     }
 }
@@ -238,8 +243,7 @@ private fun Note(@DrawableRes icon: Int, text: String) {
 @Composable
 private fun ColumnScope.Included(report: GitHubIssueReport.Report) {
     val scheme = MaterialTheme.colorScheme
-    val tertiary = CarLinkTokens.colors.onSurfaceTertiary
-    Text(stringResource(R.string.carlink_report_included).uppercase(), style = MaterialTheme.typography.labelSmall, color = tertiary)
+    GroupHeader(stringResource(R.string.carlink_report_included))
     Spacer(Modifier.height(8.dp))
     val labels = listOf(
         "title" to R.string.carlink_report_field_title, "version" to R.string.carlink_report_field_version,
@@ -291,7 +295,9 @@ private fun FieldRow(label: String, value: String) {
 internal fun IssueQrSheet(report: GitHubIssueReport.Report, onShareLog: () -> Unit, onCopyLog: () -> Unit, onDone: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val dimens = CarLinkTokens.dimens
-    CarSheet(stringResource(R.string.carlink_report_qr_title), onDismiss = onDone) {
+    GlassSheet(onDone) {
+        SheetHeader(stringResource(R.string.carlink_report_qr_title))
+        Spacer(Modifier.height(dimens.targetGap))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val qr = minOf(maxWidth, if (isCar) 360.dp else 300.dp)
             Column(Modifier.fillMaxWidth()) {
@@ -304,9 +310,9 @@ internal fun IssueQrSheet(report: GitHubIssueReport.Report, onShareLog: () -> Un
                     color = scheme.onSurfaceVariant)
                 Spacer(Modifier.height(if (isCar) 20.dp else 14.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(dimens.targetGap), verticalArrangement = Arrangement.spacedBy(dimens.targetGap)) {
-                    IonButton(stringResource(R.string.carlink_diag_log_share), onShareLog, icon = R.drawable.carlink_ic_ios_share)
-                    GlassButton(stringResource(R.string.carlink_diag_log_copy), onCopyLog, icon = R.drawable.carlink_ic_content_copy)
-                    GlassButton(stringResource(R.string.carlink_report_done), onDone, icon = R.drawable.carlink_ic_check)
+                    IonButton(stringResource(R.string.carlink_diag_log_share), onShareLog)
+                    GlassButton(stringResource(R.string.carlink_diag_log_copy), onCopyLog)
+                    GlassButton(stringResource(R.string.carlink_report_done), onDone)
                 }
             }
         }

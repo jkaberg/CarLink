@@ -1,7 +1,6 @@
 package com.carlink.app.ui.components
 
 import androidx.compose.foundation.border
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.carlink.app.ui.theme.CarLinkTokens
 
 /**
- * The D-pad/rotary focus ring: a stroke ([color], `primary` by default) drawn
+ * The D-pad/rotary focus ring: a stroke ([color], the text colour by default) drawn
  * while the element after this modifier, or one of its children, has focus. With a [gap] the ring
  * sits that far outside the element (Home's Concept E ring); a parent must not clip it. Touch
  * never focuses clickables, so the ring stays hidden for touch.
@@ -29,7 +28,7 @@ import com.carlink.app.ui.theme.CarLinkTokens
 fun Modifier.focusRing(shape: Shape, color: Color? = null, gap: Dp = 0.dp): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     val width = CarLinkTokens.dimens.focusRing
-    val ring = color ?: if (com.carlink.app.ui.flow.LocalFlow.current) com.carlink.app.ui.flow.flowColors.fg else MaterialTheme.colorScheme.primary
+    val ring = color ?: com.carlink.app.ui.flow.flowColors.fg
     onFocusChanged { focused = it.hasFocus }
         .then(when {
             !focused -> Modifier

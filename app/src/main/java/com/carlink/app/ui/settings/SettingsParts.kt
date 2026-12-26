@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -161,9 +163,13 @@ internal fun SettingsRow(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     role: Role? = null,
+    /** One of several: chosen or not, instead of a plain tap. */
+    selected: Boolean? = null,
     /** Shown on its own line when the row is narrow, otherwise trailing. */
     value: String? = null,
     tags: (@Composable () -> Unit)? = null,
+    /** What [description] can turn into while the row is shown: it keeps room for the longest, so rows below stay put. */
+    descriptions: List<String> = emptyList(),
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val c = flowColors
@@ -174,7 +180,11 @@ internal fun SettingsRow(
         Row(
             Modifier.fillMaxWidth()
                 .heightIn(min = if (description == null && value == null) s.row * 0.84f else s.row)
-                .then(if (onClick != null) Modifier.flowFocus().clickable(enabled = enabled, role = role, onClick = onClick) else Modifier)
+                .then(when {
+                    onClick == null -> Modifier
+                    selected != null -> Modifier.flowFocus().selectable(selected, enabled, role, onClick = onClick)
+                    else -> Modifier.flowFocus().clickable(enabled = enabled, role = role, onClick = onClick)
+                })
                 .padding(horizontal = rowPadding, vertical = if (isCar) 14.dp else 9.dp)
                 .semantics(mergeDescendants = true) {}
                 .alpha(if (enabled) 1f else 0.5f),
@@ -187,7 +197,10 @@ internal fun SettingsRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = flowText(s.body), color = c.fg)
                 if (value != null && narrow) Text(value, style = flowText(s.label), color = c.dim, maxLines = 2)
-                if (description != null) Text(description, style = flowText(s.label), color = c.dim)
+                if (description != null) Box {
+                    descriptions.forEach { Text(it, Modifier.alpha(0f).clearAndSetSemantics {}, style = flowText(s.label)) }
+                    Text(description, style = flowText(s.label), color = c.dim)
+                }
                 if (tags != null) {
                     Spacer(Modifier.height(4.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { tags() }
@@ -227,6 +240,15 @@ internal fun LinkRow(title: String, onClick: () -> Unit, description: String? = 
                      external: Boolean = false, value: String? = null) {
     SettingsRow(title, description = description, icon = icon, onClick = onClick, role = Role.Button, value = value) {
         Chevron(if (external) R.drawable.carlink_ic_open_in_new else R.drawable.carlink_ic_chevron_right)
+    }
+}
+
+/** One of a list to choose from; the whole row picks it. */
+@Composable
+internal fun RadioRow(title: String, selected: Boolean, onSelect: () -> Unit, description: String? = null, @DrawableRes icon: Int? = null) {
+    SettingsRow(title, description = description, icon = icon, onClick = onSelect, role = Role.RadioButton, selected = selected) {
+        Icon(painterResource(if (selected) R.drawable.carlink_ic_radio_button_checked else R.drawable.carlink_ic_radio_button_unchecked),
+            null, Modifier.size(flowSizes.icon), tint = if (selected) flowColors.accText else flowColors.faint)
     }
 }
 

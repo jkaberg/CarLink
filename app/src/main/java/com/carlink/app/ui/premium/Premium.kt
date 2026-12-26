@@ -1,22 +1,17 @@
 package com.carlink.app.ui.premium
 
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,107 +24,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.carlink.app.ui.flow.ButtonStyle
+import com.carlink.app.ui.flow.FlowButton
+import com.carlink.app.ui.flow.flowSizes
+import com.carlink.app.ui.flow.flowText
 import com.carlink.app.ui.theme.CarLinkTokens
+import com.carlink.app.ui.theme.UiProfile
 import com.carlink.app.ui.theme.LocalLiteRendering
-import com.carlink.app.ui.theme.LocalReduceMotion
-import java.util.Locale
-import kotlin.random.Random
-
-/**
- * Graphite and Ion materials. Three materials only:
- * Atmosphere (background), Glass (cards, chips) and solid Ion (the primary button). No runtime
- * blur and no shadows: head-unit GPUs are mid-range, so depth comes from light and tone.
- */
-
-/**
- * Full-bleed canvas: one soft key light (top-start by default), an optional state glow, and
- * noise against banding. In lite rendering it is the background colour alone: the full-screen
- * gradients and the grain are the most expensive thing CarLink draws on a weak GPU.
- */
-@Composable
-fun Atmosphere(modifier: Modifier = Modifier, glow: Color = Color.Transparent, glowCenter: Offset = Offset(0.72f, 0.55f),
-               lightCenter: Offset = Offset(0.08f, -0.1f),
-               content: @Composable BoxScope.() -> Unit) {
-    val colors = CarLinkTokens.colors
-    val base = MaterialTheme.colorScheme.background
-    // Concept E is a flat ground; lite rendering drops the gradients for the GPU's sake.
-    if (LocalLiteRendering.current || com.carlink.app.ui.flow.LocalFlow.current) {
-        Box(modifier.background(base), content = content)
-        return
-    }
-    val animatedGlow = animateColorAsState(glow, tween(if (LocalReduceMotion.current) 0 else 600), label = "glow")
-    val noise = rememberNoise()
-    Box(
-        modifier
-            .background(base)
-            .atmosphere(colors.atmosphereLight, colors.atmosphereFill, animatedGlow, glowCenter, lightCenter, noise),
-        content = content,
-    )
-}
-
-/**
- * The brushes are built once per size (drawWithCache) instead of on every draw, and the glow is
- * read inside the cache block, so its 600 ms change rebuilds them without recomposing the screen.
- */
-private fun Modifier.atmosphere(light: Color, fill: Color, glowState: State<Color>, glowCenter: Offset,
-                                lightCenter: Offset, noise: ImageBitmap) =
-    drawWithCache {
-        val diagonal = kotlin.math.hypot(size.width, size.height)
-        // The single key light, like a cabin light on graphite.
-        val key = Brush.radialGradient(listOf(light, light.copy(alpha = 0f)),
-            center = Offset(size.width * lightCenter.x, size.height * lightCenter.y), radius = diagonal * 0.75f)
-        // A broad, faint fill from the bottom-end for depth.
-        val depth = Brush.radialGradient(listOf(fill.copy(alpha = 0.7f), fill.copy(alpha = 0f)),
-            center = Offset(size.width, size.height * 1.1f), radius = diagonal * 0.6f)
-        val glow = glowState.value
-        // The state's light behind the focal object; three stops so it falls off softly, not as a disc.
-        val stateLight = if (glow.alpha > 0f) {
-            val strength = glow.alpha * 0.45f
-            Brush.radialGradient(
-                0f to glow.copy(alpha = strength), 0.45f to glow.copy(alpha = strength * 0.4f), 1f to glow.copy(alpha = 0f),
-                center = Offset(size.width * glowCenter.x, size.height * glowCenter.y),
-                radius = size.minDimension * 0.62f)
-        } else null
-        val grain = ShaderBrush(ImageShader(noise, TileMode.Repeated, TileMode.Repeated))
-        onDrawBehind {
-            drawRect(key)
-            drawRect(depth)
-            stateLight?.let { drawRect(it) }
-            drawRect(grain, alpha = 0.035f)
-        }
-    }
-
-@Composable
-private fun rememberNoise(): ImageBitmap = remember {
-    val size = 128
-    val random = Random(7)
-    val pixels = IntArray(size * size) {
-        val v = random.nextInt(256)
-        (0xFF shl 24) or (v shl 16) or (v shl 8) or v
-    }
-    android.graphics.Bitmap.createBitmap(pixels, size, size, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
-}
 
 /** Glass: a faint white fill with a top-lit 1dp edge (white 16% → 4%). */
 @Composable
@@ -167,45 +80,20 @@ fun glassBorder(width: Dp = 1.dp): BorderStroke {
     else BorderStroke(width, Brush.verticalGradient(listOf(colors.glassStrokeTop, colors.glassStrokeBottom)))
 }
 
-/** Tracked-caps label for glass chip headers only ("CONNECTION", "NETWORK"); never a sentence. */
+/** The quiet label of a group, in sentence case ("Start", "Wireless"). */
 @Composable
 fun Eyebrow(text: String, modifier: Modifier = Modifier, color: Color = CarLinkTokens.colors.onSurfaceTertiary) {
-    // Concept E labels groups in quiet sentence case ("Start", "Wireless").
-    if (com.carlink.app.ui.flow.LocalFlow.current) {
-        return Text(text, modifier, style = com.carlink.app.ui.flow.flowText(com.carlink.app.ui.flow.flowSizes.label), color = color, maxLines = 1)
-    }
-    Text(text.uppercase(Locale.ROOT), modifier, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
+    Text(text, modifier, style = flowText(flowSizes.label), color = color, maxLines = 1)
 }
 
-/**
- * A cabin tell-tale: a lit dot and a short tracked label in the state's colour ("CONNECTED",
- * "NEEDS ATTENTION"). [pill] seats it on a faint tinted capsule; dense layouts drop the capsule.
- */
+/** A state in a line: a small dot and the word, in the state's colour. */
 @Composable
-fun TellTale(text: String, color: Color, modifier: Modifier = Modifier, pill: Boolean = true) {
-    val car = CarLinkTokens.profile == com.carlink.app.ui.theme.UiProfile.CAR
-    val dot = if (car) 10.dp else 8.dp
-    // Concept E's state line: a small dot and the word in sentence case, as Home's hero shows it.
-    if (com.carlink.app.ui.flow.LocalFlow.current) {
-        return Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(dot).background(color, CircleShape))
-            Spacer(Modifier.width(if (car) 12.dp else 8.dp))
-            Text(text, style = com.carlink.app.ui.flow.flowText(com.carlink.app.ui.flow.flowSizes.label), color = color, maxLines = 1)
-        }
-    }
-    Row(
-        modifier.then(if (pill) Modifier.clip(PillShape).background(color.copy(alpha = 0.12f))
-            .border(1.dp, color.copy(alpha = 0.30f), PillShape)
-            .padding(horizontal = if (car) 18.dp else 12.dp, vertical = if (car) 8.dp else 5.dp) else Modifier),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // The dot is "lit": a solid core with a soft halo, like an indicator lamp.
-        Box(Modifier.size(dot).drawBehind {
-            drawCircle(color.copy(alpha = 0.28f), radius = size.minDimension)
-            drawCircle(color)
-        })
-        Spacer(Modifier.width(if (car) 14.dp else 10.dp))
-        Text(text.uppercase(Locale.ROOT), style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
+fun TellTale(text: String, color: Color, modifier: Modifier = Modifier) {
+    val car = CarLinkTokens.profile == UiProfile.CAR
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(if (car) 10.dp else 8.dp).background(color, CircleShape))
+        Spacer(Modifier.width(if (car) 12.dp else 8.dp))
+        Text(text, style = flowText(flowSizes.label), color = color, maxLines = 1)
     }
 }
 
@@ -226,44 +114,10 @@ fun IconTile(@DrawableRes icon: Int, modifier: Modifier = Modifier, tint: Color?
     }
 }
 
-/**
- * Solid Ion pill: the one primary action of a state. A top-lit sheen and a hairline highlight
- * make it read as a lit control rather than a flat Material pill.
- */
+/** The one primary action of a state. */
 @Composable
-fun IonButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null) {
-    if (com.carlink.app.ui.flow.LocalFlow.current) {
-        return com.carlink.app.ui.flow.FlowButton(text, com.carlink.app.ui.flow.ButtonStyle.SOLID, onClick, modifier, compact = true)
-    }
-    val dimens = CarLinkTokens.dimens
-    val scheme = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val lite = LocalLiteRendering.current
-    Row(
-        modifier
-            .defaultMinSize(minHeight = dimens.primaryButton, minWidth = dimens.primaryButton * 2.6f)
-            .clip(CircleShape)
-            .background(scheme.primary)
-            .then(if (lite) Modifier.drawBehind { if (pressed) drawRect(Color.Black.copy(alpha = 0.12f)) } else Modifier
-                .drawBehind {
-                    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (pressed) 0f else 0.20f), Color.Transparent),
-                        endY = size.height * 0.6f))
-                    if (pressed) drawRect(Color.Black.copy(alpha = 0.12f))
-                }
-                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0f))), CircleShape))
-            .clickable(interaction, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
-            .padding(horizontal = dimens.gutter * 1.5f, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        if (icon != null) {
-            Icon(painterResource(icon), null, Modifier.size(dimens.iconSecondary), tint = scheme.onPrimary)
-            Spacer(Modifier.width(14.dp))
-        }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = scheme.onPrimary, maxLines = 2)
-    }
-}
+fun IonButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    FlowButton(text, ButtonStyle.SOLID, onClick, modifier, compact = true)
 
 /** A round glass icon button (Back, Settings, Close) at the minimum touch size. */
 @Composable
@@ -275,33 +129,7 @@ fun RoundGlassIconButton(@DrawableRes icon: Int, contentDescription: String, onC
     }
 }
 
-/** Glass pill: secondary actions (Cancel, Disconnect, Use a cable). */
+/** Secondary actions (Cancel, Disconnect, Use a cable). */
 @Composable
-fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null) {
-    if (com.carlink.app.ui.flow.LocalFlow.current) {
-        return com.carlink.app.ui.flow.FlowButton(text, com.carlink.app.ui.flow.ButtonStyle.GHOST, onClick, modifier, compact = true)
-    }
-    val dimens = CarLinkTokens.dimens
-    GlassCard(modifier.defaultMinSize(minHeight = dimens.secondaryButton), shape = CircleShape, onClick = onClick,
-        contentPadding = PaddingValues(horizontal = dimens.gutter * 1.25f, vertical = 10.dp)) {
-        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                Icon(painterResource(icon), null, Modifier.size(dimens.iconTertiary + 4.dp), tint = MaterialTheme.colorScheme.onSurface)
-                Spacer(Modifier.width(10.dp))
-            }
-            Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
-        }
-    }
-}
-
-/** A round glass disc with an icon, used on the phone's screen and for compact heroes. */
-@Composable
-fun GlyphDisc(@DrawableRes icon: Int, tint: Color, size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(CircleShape).background(tint.copy(alpha = 0.16f))
-        .border(1.dp, tint.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), null, Modifier.size(size * 0.5f), tint = tint)
-    }
-}
-
-/** Wraps a [RoundedCornerShape] large enough to read as a pill at any height. */
-val PillShape = RoundedCornerShape(50)
+fun GlassButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    FlowButton(text, ButtonStyle.GHOST, onClick, modifier, compact = true)

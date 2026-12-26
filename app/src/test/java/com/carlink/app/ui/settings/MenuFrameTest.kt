@@ -24,6 +24,11 @@ import com.carlink.app.ui.theme.ThemeMode
 import com.carlink.app.ui.theme.UiProfile
 import com.carlink.core.core.LinkStage
 import com.carlink.core.core.LinkState
+import androidx.compose.ui.test.assertIsDisplayed
+import com.carlink.app.ui.about.AboutContent
+import com.carlink.app.ui.about.previewFacts
+import com.carlink.app.ui.about.previewUpdates
+import com.carlink.app.update.UpdateState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -95,5 +100,24 @@ class MenuFrameTest {
         rule.onNodeWithText("Settings").performClick()
         rule.waitForIdle()
         assertEquals(null, page)
+    }
+
+    /** About's rows while an update check runs and answers, in a narrow split window. */
+    @Test @Config(qualifiers = "w480dp-h1600dp-port-mdpi") fun aboutStaysWhileItChecks() {
+        var state by mutableStateOf<UpdateState>(UpdateState.Idle)
+        rule.setContent { CarLinkTheme(UiProfile.CAR, ThemeMode.DARK) { AboutContent(previewFacts, updates = previewUpdates.copy(state = state)) } }
+        val rows = listOf("Automatically check for updates", "Get test versions")
+        val before = rows.map(::bounds)
+        listOf(UpdateState.Checking, UpdateState.UpToDate, UpdateState.CheckFailed(rateLimited = true), UpdateState.CheckFailed(rateLimited = false)).forEach {
+            state = it
+            rule.mainClock.advanceTimeBy(500)
+            assertEquals("$it", before, rows.map(::bounds))
+        }
+    }
+
+    @Test @Config(qualifiers = "w860dp-h400dp-land-mdpi") fun theChosenPageIsInViewOnAShortWindow() {
+        rule.setContent { CarLinkTheme(UiProfile.HANDHELD, ThemeMode.DARK) { MenuFrame(MenuPage.ABOUT, {}, {}, null, {}) { _, _, _ -> } } }
+        rule.waitForIdle()
+        rule.onNodeWithText("About").assertIsDisplayed()
     }
 }

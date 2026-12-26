@@ -4,7 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import com.carlink.app.R
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -37,7 +43,12 @@ import com.carlink.app.ui.theme.UiProfile
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GlassSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) = com.carlink.app.ui.flow.FlowMaterial {
+fun GlassSheet(
+    onDismiss: () -> Unit,
+    /** Full height from the start, with [content] scrolling itself: for reading, and for what is still loading when it opens. */
+    fill: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) = com.carlink.app.ui.flow.FlowMaterial {
     val dimens = CarLinkTokens.dimens
     val car = CarLinkTokens.profile == UiProfile.CAR
     val scheme = MaterialTheme.colorScheme
@@ -60,7 +71,7 @@ fun GlassSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Uni
         },
     ) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            Modifier.then(if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth().verticalScroll(rememberScrollState()))
                 .padding(horizontal = if (car) dimens.screenMargin else dimens.gutter * 1.5f)
                 .navigationBarsPadding().padding(bottom = dimens.gutter * 1.5f),
             content = content,
@@ -68,12 +79,18 @@ fun GlassSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Uni
     }
 }
 
-/** A sheet's title and its one-line explanation. */
+/** A sheet's title and its one-line explanation; with [onBack], a page of the sheet that leads back to its first one. */
 @Composable
-fun SheetHeader(title: String, body: String? = null) {
+fun SheetHeader(title: String, body: String? = null, onBack: (() -> Unit)? = null) {
     val car = CarLinkTokens.profile == UiProfile.CAR
-    Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.semantics { heading() })
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) {
+            RoundGlassIconButton(R.drawable.carlink_ic_arrow_back, stringResource(R.string.carlink_back), onBack)
+            Spacer(Modifier.width(CarLinkTokens.dimens.targetGap))
+        }
+        Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() })
+    }
     if (body != null) {
         Spacer(Modifier.height(if (car) 8.dp else 4.dp))
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

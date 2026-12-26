@@ -32,12 +32,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -129,6 +132,13 @@ private fun Menu(selected: MenuPage?, onPage: (MenuPage) -> Unit, onBack: () -> 
     val inputMode = LocalInputModeManager.current.inputMode
     // Wheel and D-pad start on the selected page; touch never shows a ring.
     LaunchedEffect(inputMode) { if (selected != null && inputMode == InputMode.Keyboard) runCatching { first.requestFocus() } }
+    // On a short window the chosen page's row may be below the fold.
+    val chosen = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected) {
+        // Laid out first: before that there is nowhere to scroll to.
+        withFrameNanos {}
+        if (selected != null) chosen.bringIntoView()
+    }
     Column(modifier.focusRestorer().focusGroup()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = s.gap),
             verticalArrangement = Arrangement.spacedBy(if (isCar) 6.dp else 4.dp)) {
@@ -137,7 +147,7 @@ private fun Menu(selected: MenuPage?, onPage: (MenuPage) -> Unit, onBack: () -> 
                 if (page == MenuPage.CONNECTION) Spacer(Modifier.height(s.gap * 0.5f))
                 if (page == MenuPage.DIAGNOSTICS) Hairline()
                 RailTile(stringResource(page.title), page.icon, page == selected, { onPage(page) },
-                    if (page == selected) Modifier.focusRequester(first) else Modifier,
+                    if (page == selected) Modifier.bringIntoViewRequester(chosen).focusRequester(first) else Modifier,
                     trailingIcon = R.drawable.carlink_ic_chevron_right.takeIf { selected == null })
             }
         }

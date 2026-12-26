@@ -2,6 +2,8 @@ package com.carlink.app.ui.about
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -33,12 +35,14 @@ import androidx.compose.ui.unit.dp
 import com.carlink.app.R
 import com.carlink.app.diagnostics.AppInfo
 import com.carlink.app.ui.components.CarLinkMark
-import com.carlink.app.ui.components.CarSheet
-import com.carlink.app.ui.components.CreditItem
+import com.carlink.app.ui.premium.GlassSheet
+import com.carlink.app.ui.premium.SheetHeader
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.carlink.app.ui.components.QrPanel
 import com.carlink.app.ui.components.ltr
 import com.carlink.app.ui.settings.GroupDivider
-import com.carlink.app.ui.settings.GroupHeader
 import com.carlink.app.ui.settings.LinkRow
 import com.carlink.app.ui.settings.RowGlyph
 import com.carlink.app.ui.settings.SettingsRow
@@ -175,22 +179,21 @@ internal fun AboutContent(
 
     when (sheet) {
         AboutSheet.NONE -> Unit
-        AboutSheet.CREDITS -> CarSheet(stringResource(R.string.carlink_about_credits), onDismiss = { sheet = AboutSheet.NONE }) {
+        AboutSheet.CREDITS -> GlassSheet({ sheet = AboutSheet.NONE }) {
+            SheetHeader(stringResource(R.string.carlink_about_credits))
+            Spacer(Modifier.height(flowSizes.gap))
             CreditsContent()
         }
-        AboutSheet.LICENSES -> {
-            val close = { sheet = AboutSheet.NONE; licenseText = null }
+        // One sheet for the list and each text, so opening a text only changes what it holds.
+        AboutSheet.LICENSES -> GlassSheet({ sheet = AboutSheet.NONE; licenseText = null }, fill = true) {
             val path = licenseText
-            if (path == null) {
-                CarSheet(stringResource(R.string.carlink_about_licenses), onDismiss = close) {
-                    LicensesContent(onRead = { licenseText = it })
-                }
-            } else {
-                CarSheet(licenseTitle(path), onDismiss = close, onBack = { licenseText = null }, showBackArrow = true,
-                    scrollable = false) {
-                    LicenseText(path)
-                }
-            }
+            BackHandler(path != null) { licenseText = null }
+            SheetHeader(path?.let { licenseTitle(it) } ?: stringResource(R.string.carlink_about_licenses),
+                onBack = if (path != null) {{ licenseText = null }} else null)
+            Spacer(Modifier.height(flowSizes.gap))
+            if (path == null) Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                LicensesContent(onRead = { licenseText = it })
+            } else LicenseText(path)
         }
     }
 }
@@ -283,14 +286,20 @@ private fun UpdatesCard(facts: AboutFacts, updates: AboutUpdatesUi, actions: Abo
         SettingsRow(
             stringResource(R.string.carlink_about_check_updates),
             description = description,
+            descriptions = if (updates.supported) listOf(lastChecked, stringResource(R.string.carlink_about_updates_checking),
+                stringResource(R.string.carlink_about_updates_downloading, 100), stringResource(R.string.carlink_about_updates_rate_limited),
+                stringResource(R.string.carlink_about_updates_failed), stringResource(R.string.carlink_about_updates_up_to_date)) else emptyList(),
             icon = R.drawable.carlink_ic_refresh,
             // Never greyed while it checks: only its line and the spinner change.
             enabled = updates.supported,
             onClick = { if (state !is UpdateState.Checking) actions.checkNow() },
             role = androidx.compose.ui.semantics.Role.Button,
-            trailing = if (state is UpdateState.Checking) {
-                { CircularProgressIndicator(Modifier.size(CarLinkTokens.dimens.iconTertiary + 4.dp), color = flowColors.acc, strokeWidth = 3.dp) }
-            } else null,
+            // Its place is kept while there is nothing to wait for.
+            trailing = {
+                Box(Modifier.size(CarLinkTokens.dimens.iconTertiary + 4.dp)) {
+                    if (state is UpdateState.Checking) CircularProgressIndicator(Modifier.fillMaxSize(), color = flowColors.acc, strokeWidth = 3.dp)
+                }
+            },
         )
         GroupDivider()
         SwitchRow(stringResource(R.string.carlink_about_auto_updates), updates.autoCheck && updates.supported, actions::setAutoCheck,
@@ -362,33 +371,31 @@ private fun ColumnScope.LicensesContent(onRead: (String) -> Unit) {
         GroupDivider()
         LinkRow(stringResource(R.string.carlink_about_read_bydmate), { onRead(AppInfo.BYDMATE_ASSET) }, icon = R.drawable.carlink_ic_description)
     }
-    Spacer(Modifier.height(CarLinkTokens.dimens.gutter))
-    GroupHeader(stringResource(R.string.carlink_about_components))
-    Spacer(Modifier.height(4.dp))
-    CreditItem(stringResource(R.string.carlink_about_lic_diplay_name), stringResource(R.string.carlink_about_lic_diplay))
-    CreditItem(stringResource(R.string.carlink_about_lic_diauto_name), stringResource(R.string.carlink_about_lic_diauto))
-    CreditItem(stringResource(R.string.carlink_about_lic_bydmate_name), stringResource(R.string.carlink_about_lic_bydmate))
-    CreditItem(stringResource(R.string.carlink_about_lic_ffmpeg_name), stringResource(R.string.carlink_about_lic_ffmpeg))
-    CreditItem(stringResource(R.string.carlink_about_lic_libusb_name), stringResource(R.string.carlink_about_lic_libusb))
-    CreditItem(stringResource(R.string.carlink_about_lic_speex_name), stringResource(R.string.carlink_about_lic_speex))
-    CreditItem(stringResource(R.string.carlink_about_lic_bc_name), stringResource(R.string.carlink_about_lic_bc))
-    CreditItem(stringResource(R.string.carlink_about_lic_protobuf_name), stringResource(R.string.carlink_about_lic_protobuf))
-    CreditItem(stringResource(R.string.carlink_about_lic_glide_name), stringResource(R.string.carlink_about_lic_glide))
-    CreditItem(stringResource(R.string.carlink_about_lic_slf4j_name), stringResource(R.string.carlink_about_lic_slf4j))
-    CreditItem(stringResource(R.string.carlink_about_lic_apache_name), stringResource(R.string.carlink_about_lic_apache))
-    Spacer(Modifier.height(8.dp))
+    SettingsGroup(stringResource(R.string.carlink_about_components)) {
+        SettingsRow(stringResource(R.string.carlink_about_lic_diplay_name), description = stringResource(R.string.carlink_about_lic_diplay))
+        SettingsRow(stringResource(R.string.carlink_about_lic_diauto_name), description = stringResource(R.string.carlink_about_lic_diauto))
+        SettingsRow(stringResource(R.string.carlink_about_lic_bydmate_name), description = stringResource(R.string.carlink_about_lic_bydmate))
+        SettingsRow(stringResource(R.string.carlink_about_lic_ffmpeg_name), description = stringResource(R.string.carlink_about_lic_ffmpeg))
+        SettingsRow(stringResource(R.string.carlink_about_lic_libusb_name), description = stringResource(R.string.carlink_about_lic_libusb))
+        SettingsRow(stringResource(R.string.carlink_about_lic_speex_name), description = stringResource(R.string.carlink_about_lic_speex))
+        SettingsRow(stringResource(R.string.carlink_about_lic_bc_name), description = stringResource(R.string.carlink_about_lic_bc))
+        SettingsRow(stringResource(R.string.carlink_about_lic_protobuf_name), description = stringResource(R.string.carlink_about_lic_protobuf))
+        SettingsRow(stringResource(R.string.carlink_about_lic_glide_name), description = stringResource(R.string.carlink_about_lic_glide))
+        SettingsRow(stringResource(R.string.carlink_about_lic_slf4j_name), description = stringResource(R.string.carlink_about_lic_slf4j))
+        SettingsRow(stringResource(R.string.carlink_about_lic_apache_name), description = stringResource(R.string.carlink_about_lic_apache))
+    }
     Text(stringResource(R.string.carlink_about_lic_others), style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
 private fun ColumnScope.CreditsContent() {
-    CreditItem(stringResource(R.string.carlink_about_lic_diplay_name), stringResource(R.string.carlink_about_credit_diplay))
-    CreditItem(stringResource(R.string.carlink_about_lic_diauto_name), stringResource(R.string.carlink_about_credit_diauto))
-    CreditItem(stringResource(R.string.carlink_about_credit_openheadunit_name), stringResource(R.string.carlink_about_credit_openheadunit))
-    CreditItem(stringResource(R.string.carlink_about_credit_headunit_name), stringResource(R.string.carlink_about_credit_headunit))
-    CreditItem(stringResource(R.string.carlink_about_credit_bydmate_name), stringResource(R.string.carlink_about_credit_bydmate))
-    CreditItem(stringResource(R.string.carlink_about_credit_symbols_name), stringResource(R.string.carlink_about_credit_symbols))
+    SettingsRow(stringResource(R.string.carlink_about_lic_diplay_name), description = stringResource(R.string.carlink_about_credit_diplay))
+    SettingsRow(stringResource(R.string.carlink_about_lic_diauto_name), description = stringResource(R.string.carlink_about_credit_diauto))
+    SettingsRow(stringResource(R.string.carlink_about_credit_openheadunit_name), description = stringResource(R.string.carlink_about_credit_openheadunit))
+    SettingsRow(stringResource(R.string.carlink_about_credit_headunit_name), description = stringResource(R.string.carlink_about_credit_headunit))
+    SettingsRow(stringResource(R.string.carlink_about_credit_bydmate_name), description = stringResource(R.string.carlink_about_credit_bydmate))
+    SettingsRow(stringResource(R.string.carlink_about_credit_symbols_name), description = stringResource(R.string.carlink_about_credit_symbols))
 }
 
 @Composable

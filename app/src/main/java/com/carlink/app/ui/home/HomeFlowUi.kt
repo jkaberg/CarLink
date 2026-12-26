@@ -808,7 +808,7 @@ private fun failureAction(action: FailureAction, ui: HomeUi, actions: HomeAction
     val problem = ui.home.link.problem
     val context = LocalContext.current
     return when (action) {
-        FailureAction.ONE_TAP_FIX -> oneTapFix(problem)?.let { (label, _) -> CardAction(stringResource(label)) { problem?.let(actions::fix) } }
+        FailureAction.ONE_TAP_FIX -> oneTapFix(problem)?.let { label -> CardAction(stringResource(label)) { problem?.let(actions::fix) } }
         FailureAction.USE_DIRECT -> CardAction(stringResource(R.string.carlink_home_fix_use_direct)) {
             // Refused / never reached: the fix also connects again.
             if (problem in WIFI_RETRY_PROBLEMS && problem != null) actions.fix(problem)

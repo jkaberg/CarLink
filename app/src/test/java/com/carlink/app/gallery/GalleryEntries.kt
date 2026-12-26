@@ -256,6 +256,11 @@ private fun homeEntries(): List<GalleryEntry> = with(HomeFakes) { listOf(
     home("failed-engine") {
         HomeContent(ui(link = failed(LinkProblem.ENGINE, engine = Engine.ANDROID_AUTO), phones = listOf(pixel, iphone)), actions)
     },
+    // Which Bluetooth phones use, on a stereo with its own Bluetooth module.
+    home("sheet-bluetooth", opensWindow = true) {
+        HomeContent(ui(phones = listOf(iphone, pixel)), actions)
+        com.carlink.app.ui.home.BluetoothSheet(useAndroid = true, onPick = {}, onSettings = {}, onDismiss = {})
+    },
     home("sheet-phones", opensWindow = true) {
         val ui = ui(phones = listOf(iphone, pixel, unknown))
         HomeContent(ui, actions)

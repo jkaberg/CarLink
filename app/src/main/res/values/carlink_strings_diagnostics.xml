@@ -281,7 +281,6 @@
     <string name="carlink_about_trademarks">CarPlay is a trademark of Apple Inc. Android Auto is a trademark of Google LLC. CarLink is not affiliated with or endorsed by Apple or Google.</string>
     <string name="carlink_about_not_certified">The CarPlay engine (DiPlay) is not an Apple-certified product.</string>
     <string name="carlink_about_byd">BYD and DiLink belong to their owner. CarLink is not affiliated with or endorsed by BYD.</string>
-    <string name="carlink_about_close">Close</string>
 
     <!-- Licenses sheet -->
     <string name="carlink_about_licenses_intro">CarLink combines the DiPlay CarPlay engine (GNU GPL v3) and the DiAuto Android Auto engine (GNU AGPL v3). The combined work is distributed under the GNU Affero General Public License, version 3. You may copy, change and share it under those terms. It comes with no warranty.</string>

@@ -22,48 +22,30 @@ import androidx.compose.ui.unit.sp
 @Immutable
 data class CarLinkDimens(
     val minTouch: Dp,
-    val primaryButton: Dp,
-    val secondaryButton: Dp,
-    val buttonRadius: Dp,
-    val rowOneLine: Dp,
-    val rowTwoLine: Dp,
-    val phoneRow: Dp,
-    val railItem: Dp,
-    val railWidth: Dp,
     val topBar: Dp,
     val screenMargin: Dp,
     val compactMargin: Dp,
     val gutter: Dp,
     val targetGap: Dp,
-    val cardPadding: Dp,
-    val iconPrimary: Dp,
     val iconSecondary: Dp,
     val iconTertiary: Dp,
-    val avatarHero: Dp,
     val avatarRow: Dp,
-    val statusChip: Dp,
     val focusRing: Dp,
-    val sideSheetWidth: Dp,
-    val contentMaxWidth: Dp,
 ) {
     companion object {
         val Car = CarLinkDimens(
-            minTouch = 76.dp, primaryButton = 96.dp, secondaryButton = 76.dp, buttonRadius = 48.dp,
-            rowOneLine = 88.dp, rowTwoLine = 112.dp, phoneRow = 112.dp, railItem = 88.dp, railWidth = 400.dp,
+            minTouch = 76.dp,
             topBar = 88.dp, screenMargin = 48.dp, compactMargin = 24.dp, gutter = 24.dp, targetGap = 16.dp,
-            cardPadding = 40.dp, iconPrimary = 44.dp, iconSecondary = 36.dp, iconTertiary = 24.dp,
-            avatarHero = 76.dp, avatarRow = 56.dp, statusChip = 48.dp, focusRing = 4.dp,
-            sideSheetWidth = 560.dp, contentMaxWidth = 960.dp,
+            iconSecondary = 36.dp, iconTertiary = 24.dp,
+            avatarRow = 56.dp, focusRing = 4.dp,
         )
 
         /** Material 3 phone/tablet sizes: 48dp targets, still generous for a mounted screen. */
         val Handheld = CarLinkDimens(
-            minTouch = 48.dp, primaryButton = 56.dp, secondaryButton = 48.dp, buttonRadius = 28.dp,
-            rowOneLine = 64.dp, rowTwoLine = 80.dp, phoneRow = 76.dp, railItem = 56.dp, railWidth = 300.dp,
+            minTouch = 48.dp,
             topBar = 64.dp, screenMargin = 24.dp, compactMargin = 16.dp, gutter = 16.dp, targetGap = 8.dp,
-            cardPadding = 24.dp, iconPrimary = 32.dp, iconSecondary = 24.dp, iconTertiary = 18.dp,
-            avatarHero = 64.dp, avatarRow = 44.dp, statusChip = 32.dp, focusRing = 3.dp,
-            sideSheetWidth = 400.dp, contentMaxWidth = 840.dp,
+            iconSecondary = 24.dp, iconTertiary = 18.dp,
+            avatarRow = 44.dp, focusRing = 3.dp,
         )
     }
 }

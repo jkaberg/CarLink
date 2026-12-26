@@ -20,16 +20,8 @@ data class CarLinkExtColors(
     val success: Color,
     /** "Caution": applies next connection, Lab frame. */
     val warning: Color,
-    val warningContainer: Color,
-    val onWarningContainer: Color,
     val engineCarPlay: Color,
     val engineAndroidAuto: Color,
-    /** Letterbox and projection hand-off. */
-    val bgDeep: Color,
-    /** The single soft light source of the background atmosphere. */
-    val atmosphereLight: Color,
-    /** A second, fainter light that gives the canvas depth. */
-    val atmosphereFill: Color,
     val glassFill: Color,
     val glassFillPressed: Color,
     val glassStrokeTop: Color,
@@ -60,10 +52,8 @@ internal object CarLinkDark {
     )
     val ext = CarLinkExtColors(
         onSurfaceTertiary = Color(0xFF8A95A3), success = Color(0xFF7EE2A8),
-        warning = Color(0xFFFFB547), warningContainer = Color(0xFF3A2A0E), onWarningContainer = Color(0xFFFFE3B8),
+        warning = Color(0xFFFFB547),
         engineCarPlay = Color(0xFFEEF2F6), engineAndroidAuto = Color(0xFF9DB8FF),
-        bgDeep = Color(0xFF07090D),
-        atmosphereLight = Color(0xFF16324A), atmosphereFill = Color(0xFF111A26),
         glassFill = Color(0x0FFFFFFF), glassFillPressed = Color(0x1AFFFFFF),
         glassStrokeTop = Color(0x29FFFFFF), glassStrokeBottom = Color(0x0AFFFFFF), hairline = Color(0x1AFFFFFF),
     )
@@ -91,10 +81,8 @@ internal object CarLinkLight {
     )
     val ext = CarLinkExtColors(
         onSurfaceTertiary = Color(0xFF5A6470), success = Color(0xFF18703F),
-        warning = Color(0xFF965A00), warningContainer = Color(0xFFFFE3B8), onWarningContainer = Color(0xFF2B1700),
+        warning = Color(0xFF965A00),
         engineCarPlay = Color(0xFF0D1117), engineAndroidAuto = Color(0xFF2F5BD0),
-        bgDeep = Color(0xFF07090D),
-        atmosphereLight = Color(0xFFF3EEE6), atmosphereFill = Color(0xFFDDE2E8),
         glassFill = Color(0x9EFFFFFF), glassFillPressed = Color(0xC7FFFFFF),
         // Day glass is lit from above and seated by a faint graphite edge below, so white cards
         // keep their outline on the pale canvas without shadows.
