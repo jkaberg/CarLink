@@ -242,4 +242,12 @@ class AaSessionSettingsTest {
         assertEquals(false, values().values[key])
         assertEquals(true, values(base.copy(ambientMusicRhythm = true)).values[key])
     }
+
+    /** Enhanced voice replaces the platform's microphone effects rather than stacking on them. */
+    @Test fun enhancedVoiceTurnsThePlatformEffectsOff() {
+        val v = values(base.copy(voiceProcessing = true, enhancedVoice = true)).values
+        assertEquals(true, v[AaSessionSettings.ENHANCED_VOICE_KEY])
+        assertEquals(false, v["mic-echo-canceler"]); assertEquals(false, v["mic-noise-suppressor"]); assertEquals(false, v["mic-auto-gain-control"])
+        assertEquals(false, values().values[AaSessionSettings.ENHANCED_VOICE_KEY])
+    }
 }

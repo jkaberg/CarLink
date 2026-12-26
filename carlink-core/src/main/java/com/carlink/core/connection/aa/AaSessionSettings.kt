@@ -173,9 +173,12 @@ object AaSessionSettings {
             // The old "AAC audio" Lab switch; the aa-aac-media-audio experiment decides alone now.
             put("use-aac-audio", false)
             // Voice processing: the microphone effects of Android Auto's own mic (one switch with CarPlay's call filters).
-            put("mic-echo-canceler", settings.voiceProcessing)
-            put("mic-noise-suppressor", settings.voiceProcessing)
-            put("mic-auto-gain-control", settings.voiceProcessing)
+            // Enhanced voice replaces them (AaVoice), so the platform's are off rather than stacked under it.
+            val platformEffects = settings.voiceProcessing && !settings.enhancedVoice
+            put("mic-echo-canceler", platformEffects)
+            put("mic-noise-suppressor", platformEffects)
+            put("mic-auto-gain-control", platformEffects)
+            put(ENHANCED_VOICE_KEY, settings.enhancedVoice)
             // Audio focus: Phone leads keeps the phone's audio on top (static focus, others always paused), Car leads
             // never pauses the car's own audio, Automatic is DiAuto's own rule (PlaybackFocusPolicy).
             put("static-audio-focus", settings.audioFocus == AudioFocusMode.PHONE)
@@ -352,6 +355,8 @@ object AaSessionSettings {
 
     /** DiAuto preferences read by CarLink's hooks in ":aa" (AaEngineHooks): microphone gain in dB, resume music. */
     const val MIC_GAIN_KEY = "carlink-mic-gain-db"
+    /** Enhanced voice on Android Auto's microphone, read by AaVoice in ":aa" at each microphone read. */
+    const val ENHANCED_VOICE_KEY = "carlink-enhanced-voice"
     const val MEDIA_BOOST_KEY = "carlink-media-boost-db"
     /** The physical key code learned as [WheelAction.CARLINK], read in ":aa" at each key press; 0 when none. */
     const val CONTROLS_KEY = "carlink-controls-key"

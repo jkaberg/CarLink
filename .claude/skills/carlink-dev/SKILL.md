@@ -115,7 +115,7 @@ The hooks CarLink sets (where):
 | DiAuto `HostIntegration` | `homeActivity`, `appName`, `serviceChannelName`, `mediaSessionTag`, `toastHandler`, `openCarScreen` (car tile → Settings) | `CarLinkApplication.brandEngines` |
 | | `stickyService`, `restartOnTaskRemoved`, `claimHiddenBottomStrip`, `hostOwnsUsbSwitch`, `onEngineEvent`, `usbOnlySession`, `automaticDensityDpi`, `keepWifiDirectGroupOnStop`, `turningHighResStream` | `connection/aa/AaEngineHooks` (and `AaCommandHandler` per session) |
 | | `chromeStyler`, `exitMenuHomeLabel` | `engine/EngineChrome` |
-| | `microphonePcm` (microphone level), `playbackPcm` (level boosts, soft clip), `onPhonePlaying` (resume music) | `connection/aa/AaEngineHooks` |
+| | `microphonePcm` (Enhanced voice, then the microphone level), `playbackPcm` (level boosts, soft clip, then Enhanced voice's echo reference), `onPhonePlaying` (resume music) | `connection/aa/AaEngineHooks` (Enhanced voice: `connection/aa/AaVoice`) |
 | | `trackStream` (directions on the music stream while the mode stays IN_CALL after a hands-free call and can be neither reset nor taken over, #128; only with "Separate audio streams") | `connection/aa/CallModeGuard` (installed by `AaEngineHooks`) |
 | | `onLearnMediaButton` (wheel Learn during Android Auto, #81) | `settings/WheelMediaLearning` (installed by `AaEngineHooks`) |
 | | `hostKey` (the learned CarLink controls wheel button opens the floating switcher, not the phone; asked by the projection's key dispatch and by `CommManager.sendKey`, so broadcast and media keys too) | `switcher/ProjectionVisibility.installInEngineProcess` (`:aa`) |
@@ -126,7 +126,7 @@ The hooks CarLink sets (where):
 | | `hasSession`, `stopSession`, `retryNow`, `selectPhone`, `selectedPhoneAddress`, `authenticationError`, `homeIntent` (calls) | `CarPlayAdapter`, `CarPlayPreflight`, `CarPlayWaitingView` |
 | | `liveSizeWidthsMm`; `setInterfaceSizeLive` (call: the size as a smaller view area, false = reconnect) | `CarPlaySettingsPolicy.apply` (presets + the saved width, per session); `switcher/SwitcherController` |
 | | `palette`, `chromeStyler`, `menuItems` | `engine/EngineChrome` |
-| DiPlay `HostAudio` | `playbackPcm` (Sound levels), `microphonePcm`, `duckMediaForPrompts` (#83), `legacyStreamTypes` (directions on the media stream when the navigation volume is off) | `CarPlaySettingsPolicy.apply` (also writes upstream's `call_media_output` for "Call audio plays as: Media") |
+| DiPlay `HostAudio` | `playbackPcm` (Sound levels), `microphonePcm`, `duckMediaForPrompts` (#83), `legacyStreamTypes` (directions on the media stream when the navigation volume is off), `callVoiceProcessor` (Enhanced voice, `voice/EnhancedVoice`, docs/ENHANCED_VOICE.md) | `CarPlaySettingsPolicy.apply` (also writes upstream's `call_media_output` for "Call audio plays as: Media") |
 | DiPlay `CarPlayHostIntegration` | `keyRemap`, `knobKeys` (learned wheel buttons, incl. navigation) | `CarPlaySettingsPolicy.apply` |
 | | `hostKey` (the learned CarLink controls wheel button opens the floating switcher, not CarPlay; asked by the CarPlay screen's key dispatch and by its media session's buttons; first drops a press the stereo also broadcast, `WheelKeyBroadcasts.duplicateOnCarPlay`) | `switcher/SwitcherController.install` |
 | DiPlay `CarPlayController` / `CarPlayHostIntegration` | `onPhonePlaying` / `pressPlay` (resume music, `connection/ResumeMusic`) | `CarPlayAdapter.install` |

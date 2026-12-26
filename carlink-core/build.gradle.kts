@@ -17,6 +17,16 @@ android {
         missingDimensionStrategy("distribution", "github")
     }
 
+    // Enhanced voice's native pipeline (src/main/cpp, docs/ENHANCED_VOICE.md): JNI, GTCRN and the prebuilt
+    // WebRTC audio processing library it links (packaged with it as an imported library).
+    ndkVersion = "28.2.13676358"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

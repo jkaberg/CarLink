@@ -21,6 +21,7 @@ The index of CarLink's documentation: what each page covers and who it is for. S
 | [INTEGRATION.md](INTEGRATION.md) | Reusing the backend: the `:carlink-core` library, `CarLinkCore.install`, the host interface, a minimal launcher |
 | [RELEASING.md](RELEASING.md) | Versions, the signing key, `scripts/release.sh`, and what the in-app updater checks |
 | [VENDOR_CHANGES.md](VENDOR_CHANGES.md) | Every change made inside the vendored DiPlay and DiAuto engines, and how to audit them |
+| [ENHANCED_VOICE.md](ENHANCED_VOICE.md) | The optional microphone pipeline (WebRTC AEC3, GTCRN noise removal): what runs on which engine, latency, log lines, tests |
 | [LOW_END_PERFORMANCE.md](LOW_END_PERFORMANCE.md) | Measurements and rules for cheap head units: lite rendering, deferred start-up, smaller APK |
 | [perf/EVALUATE.md](perf/EVALUATE.md) | Which log line proves each 1.1.0 change works or regresses, with good and bad values; what a release build records, its cost and log volume; `analyze.py --verdicts` |
 | [perf/LEDGER.md](perf/LEDGER.md) | The performance loop: KPIs per device class, experiments (A/B, kill switch), backlog, field tests. `scripts/perf/analyze.py` reads its logs; it is a dev tool, not part of the app |

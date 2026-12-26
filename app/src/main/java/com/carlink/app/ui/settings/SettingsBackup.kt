@@ -75,6 +75,7 @@ object SettingsBackup {
         Field(UNIFIED, "video_while_parked", Type.BOOL),
         Field(UNIFIED, "safe_picture", Type.STRING, names<SafePicture>()),
         Field(UNIFIED, "voice_processing", Type.BOOL),
+        Field(UNIFIED, "enhanced_voice", Type.BOOL),
         Field(UNIFIED, "audio_focus", Type.STRING, names<AudioFocusMode>()),
         Field(UNIFIED, "wifi_direct_band", Type.STRING, names<WifiDirectBand>()),
         Field(UNIFIED, "pause_home_wifi", Type.BOOL),

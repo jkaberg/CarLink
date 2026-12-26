@@ -48,6 +48,8 @@ data class CarPlayEngineSettings(
     val hevcSoftwareDecoder: Boolean = false,
     /** Call echo cancellation and the clearer-voice filter together (Voice processing). */
     val voiceProcessing: Boolean = false,
+    /** CarLink's own call microphone pipeline in place of DiPlay's Speex canceller (Enhanced voice). */
+    val enhancedVoice: Boolean = false,
     /** DiPlay takes audio focus (Audio focus: Phone leads). */
     val audioFocus: Boolean = false,
     /**
@@ -234,6 +236,7 @@ object CarPlaySettingsPolicy {
             widthPhysicalMm = widthMm,
             hideBottomBar = !settings.keepsBottomBar,
             voiceProcessing = settings.voiceProcessing,
+            enhancedVoice = settings.enhancedVoice,
             audioFocus = settings.audioFocus == AudioFocusMode.PHONE,
             wifiP2pChannel = when (settings.wifiDirectBand) {
                 WifiDirectBand.AUTOMATIC -> 0
@@ -348,8 +351,11 @@ object CarPlaySettingsPolicy {
         if (AirPlayPersistence.loadHevcSoftwareDecoderEnabled(context) != values.hevcSoftwareDecoder) {
             AirPlayPersistence.saveHevcSoftwareDecoderEnabled(context, values.hevcSoftwareDecoder)
         }
-        if (AirPlayPersistence.loadCallEchoCancellation(context) != values.voiceProcessing) {
-            AirPlayPersistence.saveCallEchoCancellation(context, values.voiceProcessing)
+        // Enhanced voice needs DiPlay's call echo cancellation on: that is where DiPlay keeps the far end's audio
+        // (EchoReference), turns the platform's AEC and noise filter off, and asks for a canceller.
+        val callEcho = values.voiceProcessing || values.enhancedVoice
+        if (AirPlayPersistence.loadCallEchoCancellation(context) != callEcho) {
+            AirPlayPersistence.saveCallEchoCancellation(context, callEcho)
         }
         if (AirPlayPersistence.loadCallVoiceFilter(context) != values.voiceProcessing) {
             AirPlayPersistence.saveCallVoiceFilter(context, values.voiceProcessing)
@@ -419,6 +425,7 @@ object CarPlaySettingsPolicy {
         // Read by each new audio stream and microphone; null hooks leave DiPlay's audio untouched.
         HostAudio.playbackPcm = AudioLevels.carPlayPlayback(values.mediaLevelDb, values.navigationLevelDb, values.callLevelDb)
         HostAudio.microphonePcm = AudioLevels.pcmGain(values.micGainDb)
+        HostAudio.callVoiceProcessor = com.carlink.core.voice.EnhancedVoice.carPlayHook(values.enhancedVoice)
         HostAudio.duckMediaForPrompts = values.duckMusicForDirections
         HostAudio.legacyStreamTypes = values.legacyStreamTypes
         resumeMusic = values.resumeMusic

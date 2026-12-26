@@ -649,6 +649,9 @@ private fun LazyListScope.carLinkAdvanced(page: SettingsCategory, ui: SettingsUi
                 GroupDivider()
                 SwitchRow(stringResource(R.string.carlink_settings_voice_processing), u.voiceProcessing,
                     { on -> actions.update { it.copy(voiceProcessing = on) } }, description = stringResource(R.string.carlink_settings_voice_processing_detail))
+                GroupDivider()
+                SwitchRow(stringResource(R.string.carlink_settings_enhanced_voice), u.enhancedVoice,
+                    { on -> actions.update { it.copy(enhancedVoice = on) } }, description = stringResource(R.string.carlink_settings_enhanced_voice_detail))
             }
         }
         SettingsCategory.CAR -> item("advanced-carlink-car") {

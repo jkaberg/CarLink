@@ -81,6 +81,12 @@ data class UnifiedSettings(
     val safePicture: SafePicture = SafePicture.OFF,
     /** Clean up the voice on calls and for the assistant (echo cancellation, noise filter): both engines, off by default. */
     val voiceProcessing: Boolean = false,
+    /**
+     * Enhanced voice (docs/ENHANCED_VOICE.md): CarLink's own microphone pipeline (WebRTC AEC3 and GTCRN neural noise
+     * removal) for CarPlay calls and Android Auto's assistant, in place of the engines' and the platform's effects.
+     * Optional and off by default until it is proven in cars.
+     */
+    val enhancedVoice: Boolean = false,
     /** Who leads when the car's own audio and the phone's both want to play ([AudioFocusMode]). */
     val audioFocus: AudioFocusMode = AudioFocusMode.AUTOMATIC,
     /** Wi-Fi Direct's radio band for both engines ([WifiDirectBand]). */
@@ -214,6 +220,7 @@ class UnifiedSettingsStore(context: Context) {
         chargingPlugs = com.carlink.core.ev.EvPlugs.fromName(prefs.getString("charging_plugs", null)),
         safePicture = enumOr(prefs.getString("safe_picture", null), SafePicture.OFF),
         voiceProcessing = prefs.getBoolean("voice_processing", false),
+        enhancedVoice = prefs.getBoolean("enhanced_voice", false),
         audioFocus = enumOr(prefs.getString("audio_focus", null), AudioFocusMode.AUTOMATIC),
         wifiDirectBand = enumOr(prefs.getString("wifi_direct_band", null), WifiDirectBand.AUTOMATIC),
         pauseHomeWifi = if (prefs.contains("pause_home_wifi")) prefs.getBoolean("pause_home_wifi", false) else null,
@@ -267,6 +274,7 @@ class UnifiedSettingsStore(context: Context) {
             .putString("charging_plugs", settings.chargingPlugs.name)
             .putString("safe_picture", settings.safePicture.name)
             .putBoolean("voice_processing", settings.voiceProcessing)
+            .putBoolean("enhanced_voice", settings.enhancedVoice)
             .putString("audio_focus", settings.audioFocus.name)
             .putString("wifi_direct_band", settings.wifiDirectBand.name)
             .apply { settings.pauseHomeWifi?.let { putBoolean("pause_home_wifi", it) } ?: remove("pause_home_wifi") }

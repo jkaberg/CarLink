@@ -60,6 +60,7 @@ object AaEngineHooks {
         }
         // The microphone gain chosen in CarLink (AudioLevels.MIC_DB), read at each microphone read.
         HostIntegration.microphonePcm = { data, length ->
+            AaVoice.onMicrophone(prefs, data, length) // Enhanced voice first, the level after it
             val db = prefs.getInt(AaSessionSettings.MIC_GAIN_KEY, 0)
             if (db != 0) AudioLevels.scalePcm16(data, 0, length, AudioLevels.linear(db))
         }
@@ -71,6 +72,7 @@ object AaEngineHooks {
             val db = prefs.getInt(if (channel == Channel.ID_AUD) AaSessionSettings.MEDIA_BOOST_KEY else AaSessionSettings.NAVIGATION_BOOST_KEY, 0)
             if (db > 0) AudioLevels.scalePcm16(data, 0, length, AudioLevels.linear(db))
             if (channel == Channel.ID_AUD) rhythm.onMediaPcm(data, length)
+            AaVoice.onPlayback(channel, data, length) // Enhanced voice's echo reference: what the speaker plays
         }
         // Directions on the call stream after a hands-free call left the mode stuck in a call (CallModeGuard).
         HostIntegration.trackStream = CallModeGuard::trackStream

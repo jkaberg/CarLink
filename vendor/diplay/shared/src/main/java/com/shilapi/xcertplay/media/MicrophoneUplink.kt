@@ -35,7 +35,8 @@ internal class MicrophoneUplink(
     /** The call's far-end audio; when set, telephony capture runs DiPlay's own echo canceller. */
     private val echoReference: EchoReference? = null,
     private val echoCancellerFactory: (Int, Int, Int) -> CallEchoCanceller? = { frame, rate, tail ->
-        SpeexEchoCanceller.create(frame, rate, tail)
+        HostAudio.callVoiceProcessor?.invoke(frame, rate)?.let { HostCallEchoCanceller(it, frame) } // CarLink
+            ?: SpeexEchoCanceller.create(frame, rate, tail)
     },
     private val opusEncoderFactory: (Int) -> MicrophoneOpusEncoder? = { bitrate ->
         MicrophoneOpusEncoders.create(

@@ -120,6 +120,19 @@ class CarPlaySettingsTest {
         assertFalse(CarPlaySettingsPolicy.resumeMusic)
     }
 
+    /** Enhanced voice turns DiPlay's call echo cancellation on (its far-end reference) and hands it CarLink's canceller. */
+    @Test fun enhancedVoiceReplacesDiPlaysCanceller() {
+        CarPlaySettingsPolicy.apply(app, map(UnifiedSettings(enhancedVoice = true)))
+        assertNotNull(HostAudio.callVoiceProcessor)
+        assertTrue(AirPlayPersistence.loadCallEchoCancellation(app))
+        assertFalse(AirPlayPersistence.loadCallVoiceFilter(app)) // the playback filter stays with Voice processing
+        // No native library under Robolectric: the hook answers null and DiPlay keeps Speex.
+        assertNull(HostAudio.callVoiceProcessor?.invoke(160, 16000))
+        CarPlaySettingsPolicy.apply(app, map())
+        assertNull(HostAudio.callVoiceProcessor)
+        assertFalse(AirPlayPersistence.loadCallEchoCancellation(app))
+    }
+
     /** The live size areas: every preset, the saved width and its neighbours 5 and 10 % either way. */
     @Test fun liveSizeAreasIncludeTheSavedWidth() {
         AirPlayPersistence.saveWidthPhysicalMm(app, 165)

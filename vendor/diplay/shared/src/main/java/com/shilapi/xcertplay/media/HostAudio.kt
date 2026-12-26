@@ -31,4 +31,32 @@ object HostAudio {
     @Volatile
     @JvmStatic
     var duckMediaForPrompts: Boolean = false
+
+    /**
+     * Replaces DiPlay's own call echo canceller (Speex) with the host's (CarLink: Enhanced voice). Asked with the
+     * call microphone's frame size in samples and its rate whenever DiPlay would build its canceller; null, or a
+     * null answer, keeps DiPlay's own.
+     */
+    @Volatile
+    @JvmStatic
+    var callVoiceProcessor: ((frameSamples: Int, sampleRate: Int) -> HostVoiceProcessor?)? = null
+}
+
+/** CarLink: a call microphone processor supplied by the host app through [HostAudio.callVoiceProcessor]. */
+interface HostVoiceProcessor : java.io.Closeable {
+    /**
+     * Processes one PCM16LE call microphone [frame] in place, with [reference], what the speaker played over the
+     * same window (as DiPlay hands its own canceller). False leaves the frame alone and DiPlay falls back to the
+     * platform echo canceller for the rest of the call.
+     */
+    fun process(frame: ByteArray, reference: ShortArray): Boolean
+}
+
+/** Runs a [HostVoiceProcessor] where DiPlay expects its own [CallEchoCanceller]. */
+internal class HostCallEchoCanceller(
+    private val processor: HostVoiceProcessor,
+    override val frameSamples: Int,
+) : CallEchoCanceller {
+    override fun process(frame: ByteArray, reference: ShortArray): Boolean = processor.process(frame, reference)
+    override fun close() = processor.close()
 }
