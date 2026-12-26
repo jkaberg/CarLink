@@ -86,9 +86,9 @@ data class ConnectionPrefs(
     val androidAutoCanRunCar: Boolean = false,
 )
 
-/** Home's "Run Android Auto on this screen": the switch is on, Android Auto is here, and Home is idle. */
-fun ConnectionPrefs.offersAndroidAutoOnScreen(idle: Boolean): Boolean =
-    androidAutoOnScreen && androidAutoInstalled && androidAutoCanRunCar && idle
+/** Home's "Run Android Auto on this screen": the switch is on and Android Auto is here. Its card stays while something runs, so the others keep their places. */
+val ConnectionPrefs.offersAndroidAutoOnScreen: Boolean get() =
+    androidAutoOnScreen && androidAutoInstalled && androidAutoCanRunCar
 
 /** The wireless path the next session would use, for Home's Network chip. */
 data class NetworkPreview(
@@ -435,6 +435,9 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
 
     /** The screen in front (CarLinkApp writes it): an update offer waits off Setup, Settings and Diagnostics. */
     val route = MutableStateFlow(Route.HOME)
+
+    /** Home's Add card waits for a new phone ([com.carlink.app.ui.home.addPhone]). No known phone is called meanwhile. */
+    val addingPhone = MutableStateFlow(false)
 
     /** Bring the running engine's projection back to the front. */
     fun returnToProjection() {

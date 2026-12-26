@@ -1,24 +1,20 @@
 package com.carlink.app.ui.about
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,29 +33,35 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.carlink.app.R
-import androidx.compose.foundation.clickable
-import com.carlink.app.ui.components.focusRing
 import com.carlink.app.diagnostics.AppInfo
 import com.carlink.app.ui.components.CarLinkMark
-import com.carlink.app.ui.components.CarSheet
-import com.carlink.app.ui.components.CreditItem
+import com.carlink.app.ui.premium.GlassSheet
+import com.carlink.app.ui.premium.SheetHeader
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.carlink.app.ui.components.QrPanel
 import com.carlink.app.ui.components.ltr
-import com.carlink.app.ui.premium.PremiumScreen
-import com.carlink.app.ui.settings.GlassGroup
 import com.carlink.app.ui.settings.GroupDivider
-import com.carlink.app.ui.settings.GroupHeader
 import com.carlink.app.ui.settings.LinkRow
 import com.carlink.app.ui.settings.RowGlyph
 import com.carlink.app.ui.settings.SettingsRow
-import com.carlink.app.ui.settings.Tag
 import com.carlink.app.ui.settings.isCar
 import com.carlink.app.ui.settings.rowPadding
 import com.carlink.app.ui.theme.CarLinkTheme
 import com.carlink.app.ui.theme.CarLinkTokens
 import com.carlink.app.ui.theme.UiProfile
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.carlink.app.ui.flow.flowColors
+import com.carlink.app.ui.flow.flowSizes
+import com.carlink.app.ui.flow.flowText
+import com.carlink.app.ui.settings.MenuFrame
+import com.carlink.app.ui.settings.MenuPage
+import com.carlink.app.ui.settings.MenuPane
+import com.carlink.app.ui.settings.SettingsGroup
 import com.carlink.app.ui.settings.SwitchRow
 import com.carlink.app.update.UpdateState
+import com.carlink.app.update.progress
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,12 +106,11 @@ internal data class AboutFacts(
 )
 
 /**
- * About: identity, versions, this device, licenses and credits, and the source as QR codes
- * (links are never typed in a car), on the same atmosphere and glass as Home and Settings.
- * Wide windows: identity and source on the start side, the information cards on the end side.
+ * About, a page of the menu: identity, updates, versions, this device, licenses and credits, and the
+ * source as QR codes (links are never typed in a car).
  */
 @Composable
-fun AboutScreen(onBack: () -> Unit, labUnlocked: Boolean = true, onUnlockLab: () -> Unit = {}) {
+internal fun AboutPane(modifier: Modifier, toMenu: (() -> Unit)?, labUnlocked: Boolean, onUnlockLab: () -> Unit) {
     val context = LocalContext.current
     val facts = remember {
         val (w, h) = AppInfo.screenPixels(context)
@@ -131,7 +132,7 @@ fun AboutScreen(onBack: () -> Unit, labUnlocked: Boolean = true, onUnlockLab: ()
     val testVersions by updater.testVersions.collectAsStateWithLifecycle()
     val actions = remember(updater) {
         object : AboutUpdateActions {
-            override fun checkNow() = updater.checkNow()
+            override fun checkNow() { if (updater.state.value.progress != null) updater.progressOpen.value = true else updater.checkNow() }
             override fun setAutoCheck(enabled: Boolean) = updater.setAutoCheck(enabled)
             override fun setTestVersions(enabled: Boolean) = updater.setTestVersions(enabled)
         }
@@ -140,7 +141,7 @@ fun AboutScreen(onBack: () -> Unit, labUnlocked: Boolean = true, onUnlockLab: ()
     DisposableEffect(updater) {
         onDispose { if (updater.state.value is UpdateState.UpToDate || updater.state.value is UpdateState.CheckFailed) updater.dismiss() }
     }
-    AboutContent(facts, onBack,
+    AboutContent(facts, modifier, toMenu,
         updates = AboutUpdatesUi(updater.supported, state, autoCheck, lastCheck, System.currentTimeMillis(), testVersions),
         updateActions = actions, labUnlocked = labUnlocked, onUnlockLab = onUnlockLab)
 }
@@ -148,14 +149,15 @@ fun AboutScreen(onBack: () -> Unit, labUnlocked: Boolean = true, onUnlockLab: ()
 @Composable
 internal fun AboutContent(
     facts: AboutFacts,
-    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    toMenu: (() -> Unit)? = null,
     initialSheet: AboutSheet = AboutSheet.NONE,
     updates: AboutUpdatesUi = previewUpdates,
     updateActions: AboutUpdateActions = NoUpdateActions,
     labUnlocked: Boolean = true,
     onUnlockLab: () -> Unit = {},
+    initialItem: Int = 0,
 ) {
-    val dimens = CarLinkTokens.dimens
     // Seven taps on the version unlock Lab (USER_GUIDE.md); it was a row in Settings › General.
     var versionTaps by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val version = VersionTaps(if (labUnlocked) 0 else versionTaps) {
@@ -166,65 +168,32 @@ internal fun AboutContent(
     val openLicenses = { sheet = AboutSheet.LICENSES }
     val openCredits = { sheet = AboutSheet.CREDITS }
 
-    PremiumScreen(stringResource(R.string.carlink_about_title), onBack = onBack) { margin ->
-        val gap = if (isCar) 24.dp else 16.dp
-        val twoPane = maxWidth >= 840.dp && maxHeight >= 420.dp
-        if (twoPane) {
-            Row(Modifier.fillMaxSize().padding(horizontal = margin)) {
-                Column(
-                    Modifier.weight(0.42f).fillMaxHeight().verticalScroll(rememberScrollState())
-                        .padding(top = 8.dp, bottom = dimens.gutter),
-                    verticalArrangement = Arrangement.spacedBy(gap * 1.5f),
-                ) {
-                    Identity(facts, stacked = true, version)
-                    SourceCard()
-                }
-                Spacer(Modifier.width(dimens.gutter * 1.5f))
-                Column(
-                    Modifier.weight(0.58f).fillMaxHeight().verticalScroll(rememberScrollState())
-                        .padding(top = 8.dp, bottom = dimens.gutter),
-                    verticalArrangement = Arrangement.spacedBy(gap),
-                ) {
-                    UpdatesCard(facts, updates, updateActions)
-                    InfoCards(facts, openLicenses, openCredits)
-                }
-            }
-        } else {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Column(
-                    Modifier.widthIn(max = dimens.contentMaxWidth).fillMaxHeight().verticalScroll(rememberScrollState())
-                        .padding(horizontal = margin).padding(top = 8.dp, bottom = dimens.gutter * 2),
-                    verticalArrangement = Arrangement.spacedBy(gap),
-                ) {
-                    Identity(facts, stacked = false, version)
-                    Spacer(Modifier.height(4.dp))
-                    UpdatesCard(facts, updates, updateActions)
-                    InfoCards(facts, openLicenses, openCredits, withLegal = false)
-                    SourceCard()
-                    LegalCard()
-                }
-            }
-        }
+    MenuPane(stringResource(R.string.carlink_about_title), modifier, toMenu?.let { stringResource(R.string.carlink_settings_title) to it },
+        rememberLazyListState(initialItem)) {
+        item("identity") { Identity(facts, version) }
+        item("updates") { UpdatesCard(facts, updates, updateActions) }
+        item("info") { InfoCards(facts, openLicenses, openCredits) }
+        item("source") { SourceCard() }
+        item("legal") { LegalCard() }
     }
 
     when (sheet) {
         AboutSheet.NONE -> Unit
-        AboutSheet.CREDITS -> CarSheet(stringResource(R.string.carlink_about_credits), onDismiss = { sheet = AboutSheet.NONE }) {
+        AboutSheet.CREDITS -> GlassSheet({ sheet = AboutSheet.NONE }) {
+            SheetHeader(stringResource(R.string.carlink_about_credits))
+            Spacer(Modifier.height(flowSizes.gap))
             CreditsContent()
         }
-        AboutSheet.LICENSES -> {
-            val close = { sheet = AboutSheet.NONE; licenseText = null }
+        // One sheet for the list and each text, so opening a text only changes what it holds.
+        AboutSheet.LICENSES -> GlassSheet({ sheet = AboutSheet.NONE; licenseText = null }, fill = true) {
             val path = licenseText
-            if (path == null) {
-                CarSheet(stringResource(R.string.carlink_about_licenses), onDismiss = close) {
-                    LicensesContent(onRead = { licenseText = it })
-                }
-            } else {
-                CarSheet(licenseTitle(path), onDismiss = close, onBack = { licenseText = null }, showBackArrow = true,
-                    scrollable = false) {
-                    LicenseText(path)
-                }
-            }
+            BackHandler(path != null) { licenseText = null }
+            SheetHeader(path?.let { licenseTitle(it) } ?: stringResource(R.string.carlink_about_licenses),
+                onBack = if (path != null) {{ licenseText = null }} else null)
+            Spacer(Modifier.height(flowSizes.gap))
+            if (path == null) Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                LicensesContent(onRead = { licenseText = it })
+            } else LicenseText(path)
         }
     }
 }
@@ -234,56 +203,32 @@ internal fun AboutContent(
 /** Taps counted on the version so far (0 once Lab is unlocked), and what one more tap does. */
 private class VersionTaps(val taps: Int, val onTap: () -> Unit)
 
-/** The mark, the name, what it does, and the version as a tag (seven taps on it unlock Lab). */
+/** The mark, the name and what it does, then the version (seven taps on it unlock Lab). */
 @Composable
-private fun Identity(facts: AboutFacts, stacked: Boolean, taps: VersionTaps) {
-    val scheme = MaterialTheme.colorScheme
-    val version = ltr(stringResource(R.string.carlink_about_version_value, facts.versionName, facts.versionCode))
-    val versionTag = @Composable {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.focusRing(androidx.compose.foundation.shape.CircleShape, gap = com.carlink.app.ui.flow.flowSizes.focusGap)
-                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = taps.onTap)) {
-                Tag(stringResource(R.string.carlink_about_version_tag, version), scheme.onSurfaceVariant, R.drawable.carlink_ic_info)
-            }
-            if (taps.taps >= 2) {
-                val remaining = com.carlink.app.ui.settings.LAB_TAPS - taps.taps
-                Text(androidx.compose.ui.res.pluralStringResource(R.plurals.carlink_settings_lab_taps, remaining, remaining),
-                    style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-            }
-        }
-    }
-    if (stacked) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).semantics(mergeDescendants = true) {}) {
-            CarLinkMark(Modifier.size(if (isCar) 120.dp else 80.dp))
-            Spacer(Modifier.height(if (isCar) 20.dp else 12.dp))
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displayMedium, color = scheme.onSurface,
-                modifier = Modifier.semantics { heading() })
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.carlink_about_tagline), style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
-            Spacer(Modifier.height(if (isCar) 24.dp else 16.dp))
-            versionTag()
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).semantics(mergeDescendants = true) {},
+private fun Identity(facts: AboutFacts, taps: VersionTaps) {
+    val c = flowColors
+    val s = flowSizes
+    Column(Modifier.fillMaxWidth().padding(bottom = s.gap * 2)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = rowPadding, vertical = s.gap).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically) {
-            CarLinkMark(Modifier.size(if (isCar) 96.dp else 64.dp))
-            Spacer(Modifier.width(if (isCar) 28.dp else 18.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall, color = scheme.onSurface,
-                    modifier = Modifier.semantics { heading() })
-                Text(stringResource(R.string.carlink_about_tagline), style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant)
-                Spacer(Modifier.height(10.dp))
-                versionTag()
+            CarLinkMark(Modifier.size(if (isCar) 96.dp else 56.dp))
+            Spacer(Modifier.width(s.gap))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.app_name), style = flowText(s.heading), color = c.fg, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.carlink_about_tagline), style = flowText(s.label), color = c.dim)
             }
         }
+        val remaining = com.carlink.app.ui.settings.LAB_TAPS - taps.taps
+        SettingsRow(stringResource(R.string.carlink_about_version), onClick = taps.onTap,
+            value = if (taps.taps >= 2) androidx.compose.ui.res.pluralStringResource(R.plurals.carlink_settings_lab_taps, remaining, remaining)
+                else ltr(stringResource(R.string.carlink_about_version_value, facts.versionName, facts.versionCode)))
     }
 }
 
 @Composable
 private fun SourceCard() {
     val qrSize = if (CarLinkTokens.profile == UiProfile.CAR) 200.dp else 148.dp
-    GlassGroup(header = { GroupHeader(stringResource(R.string.carlink_about_source), icon = R.drawable.carlink_ic_qr_code_2) }) {
+    SettingsGroup(stringResource(R.string.carlink_about_source)) {
         Column(Modifier.fillMaxWidth().padding(start = rowPadding, end = rowPadding, top = 6.dp, bottom = rowPadding)) {
             Text(stringResource(R.string.carlink_about_source_body), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -311,8 +256,6 @@ private fun SourceCard() {
 /** "Check for updates" with the answer under it, and the automatic-check switch. */
 @Composable
 private fun UpdatesCard(facts: AboutFacts, updates: AboutUpdatesUi, actions: AboutUpdateActions) {
-    val colors = CarLinkTokens.colors
-    val scheme = MaterialTheme.colorScheme
     val state = updates.state
     val version = ltr(facts.versionName)
     val lastChecked = when {
@@ -331,32 +274,32 @@ private fun UpdatesCard(facts: AboutFacts, updates: AboutUpdatesUi, actions: Abo
     val description = when {
         !updates.supported -> stringResource(R.string.carlink_about_updates_unsupported)
         state is UpdateState.Checking -> stringResource(R.string.carlink_about_updates_checking)
+        // A tap opens its sheet, with Cancel.
+        state.progress != null -> stringResource(R.string.carlink_about_updates_downloading, ((state.progress ?: 0f).coerceAtLeast(0f) * 100).toInt())
         state is UpdateState.CheckFailed -> stringResource(
             if (state.rateLimited) R.string.carlink_about_updates_rate_limited else R.string.carlink_about_updates_failed)
+        state is UpdateState.UpToDate -> stringResource(R.string.carlink_about_updates_up_to_date)
+        available != null -> stringResource(R.string.carlink_about_updates_available, ltr(available.version.toString()))
         else -> lastChecked
     }
-    GlassGroup(header = { GroupHeader(stringResource(R.string.carlink_about_updates), icon = R.drawable.carlink_ic_system_update) }) {
+    SettingsGroup(stringResource(R.string.carlink_about_updates)) {
         SettingsRow(
             stringResource(R.string.carlink_about_check_updates),
             description = description,
+            descriptions = if (updates.supported) listOf(lastChecked, stringResource(R.string.carlink_about_updates_checking),
+                stringResource(R.string.carlink_about_updates_downloading, 100), stringResource(R.string.carlink_about_updates_rate_limited),
+                stringResource(R.string.carlink_about_updates_failed), stringResource(R.string.carlink_about_updates_up_to_date)) else emptyList(),
             icon = R.drawable.carlink_ic_refresh,
-            enabled = updates.supported && state !is UpdateState.Checking,
-            onClick = actions::checkNow,
+            // Never greyed while it checks: only its line and the spinner change.
+            enabled = updates.supported,
+            onClick = { if (state !is UpdateState.Checking) actions.checkNow() },
             role = androidx.compose.ui.semantics.Role.Button,
-            tags = when {
-                !updates.supported -> null
-                state is UpdateState.UpToDate -> {
-                    { Tag(stringResource(R.string.carlink_about_updates_up_to_date), colors.success, R.drawable.carlink_ic_check_circle) }
+            // Its place is kept while there is nothing to wait for.
+            trailing = {
+                Box(Modifier.size(CarLinkTokens.dimens.iconTertiary + 4.dp)) {
+                    if (state is UpdateState.Checking) CircularProgressIndicator(Modifier.fillMaxSize(), color = flowColors.acc, strokeWidth = 3.dp)
                 }
-                available != null -> {
-                    { Tag(stringResource(R.string.carlink_about_updates_available, ltr(available.version.toString())), scheme.primary,
-                        R.drawable.carlink_ic_download) }
-                }
-                else -> null
             },
-            trailing = if (state is UpdateState.Checking) {
-                { CircularProgressIndicator(Modifier.size(CarLinkTokens.dimens.iconTertiary + 4.dp), color = scheme.primary, strokeWidth = 3.dp) }
-            } else null,
         )
         GroupDivider()
         SwitchRow(stringResource(R.string.carlink_about_auto_updates), updates.autoCheck && updates.supported, actions::setAutoCheck,
@@ -378,32 +321,31 @@ private fun relativeTime(time: Long, now: Long): String =
 // ---- Information --------------------------------------------------------------------------
 
 @Composable
-private fun InfoCards(facts: AboutFacts, onLicenses: () -> Unit, onCredits: () -> Unit, withLegal: Boolean = true) {
-    GlassGroup(header = { GroupHeader(stringResource(R.string.carlink_about_engines)) }) {
+private fun InfoCards(facts: AboutFacts, onLicenses: () -> Unit, onCredits: () -> Unit) {
+    SettingsGroup(stringResource(R.string.carlink_about_engines)) {
         SettingsRow(stringResource(R.string.carlink_about_carplay_engine), icon = R.drawable.carlink_ic_phone_iphone,
             description = stringResource(R.string.carlink_about_carplay_engine_value, ltr(facts.carPlayEngine)))
         GroupDivider()
         SettingsRow(stringResource(R.string.carlink_about_aa_engine), icon = R.drawable.carlink_ic_android,
             description = stringResource(R.string.carlink_about_aa_engine_value, ltr(facts.androidAutoEngine)))
     }
-    GlassGroup(header = { GroupHeader(stringResource(R.string.carlink_about_device)) }) {
+    SettingsGroup(stringResource(R.string.carlink_about_device)) {
         SettingsRow(stringResource(R.string.carlink_about_device_name, ltr(facts.manufacturer), ltr(facts.model)),
             icon = R.drawable.carlink_ic_devices,
             description = stringResource(R.string.carlink_about_device_system, ltr(facts.androidRelease), ltr(facts.screen)))
     }
-    GlassGroup(header = { GroupHeader(stringResource(R.string.carlink_about_open_source)) }) {
+    SettingsGroup(stringResource(R.string.carlink_about_open_source)) {
         LinkRow(stringResource(R.string.carlink_about_licenses), onLicenses, stringResource(R.string.carlink_about_licenses_body),
             R.drawable.carlink_ic_gavel)
         GroupDivider()
         LinkRow(stringResource(R.string.carlink_about_credits), onCredits, stringResource(R.string.carlink_about_credits_body),
             R.drawable.carlink_ic_groups)
     }
-    if (withLegal) LegalCard()
 }
 
 @Composable
 private fun LegalCard() {
-    GlassGroup(header = { GroupHeader(stringResource(R.string.carlink_about_legal)) }) {
+    SettingsGroup(stringResource(R.string.carlink_about_legal)) {
         Column(Modifier.fillMaxWidth().padding(start = rowPadding, end = rowPadding, top = 8.dp, bottom = rowPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             listOf(R.string.carlink_about_trademarks, R.string.carlink_about_not_certified, R.string.carlink_about_byd).forEach {
@@ -422,40 +364,38 @@ private fun ColumnScope.LicensesContent(onRead: (String) -> Unit) {
     Text(stringResource(R.string.carlink_about_licenses_source), style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(CarLinkTokens.dimens.gutter))
-    GlassGroup(header = { GroupHeader(stringResource(R.string.carlink_about_full_texts)) }) {
+    SettingsGroup(stringResource(R.string.carlink_about_full_texts)) {
         LinkRow(stringResource(R.string.carlink_about_read_agpl), { onRead(AppInfo.AGPL_ASSET) }, icon = R.drawable.carlink_ic_description)
         GroupDivider()
         LinkRow(stringResource(R.string.carlink_about_read_gpl), { onRead(AppInfo.GPL_ASSET) }, icon = R.drawable.carlink_ic_description)
         GroupDivider()
         LinkRow(stringResource(R.string.carlink_about_read_bydmate), { onRead(AppInfo.BYDMATE_ASSET) }, icon = R.drawable.carlink_ic_description)
     }
-    Spacer(Modifier.height(CarLinkTokens.dimens.gutter))
-    GroupHeader(stringResource(R.string.carlink_about_components))
-    Spacer(Modifier.height(4.dp))
-    CreditItem(stringResource(R.string.carlink_about_lic_diplay_name), stringResource(R.string.carlink_about_lic_diplay))
-    CreditItem(stringResource(R.string.carlink_about_lic_diauto_name), stringResource(R.string.carlink_about_lic_diauto))
-    CreditItem(stringResource(R.string.carlink_about_lic_bydmate_name), stringResource(R.string.carlink_about_lic_bydmate))
-    CreditItem(stringResource(R.string.carlink_about_lic_ffmpeg_name), stringResource(R.string.carlink_about_lic_ffmpeg))
-    CreditItem(stringResource(R.string.carlink_about_lic_libusb_name), stringResource(R.string.carlink_about_lic_libusb))
-    CreditItem(stringResource(R.string.carlink_about_lic_speex_name), stringResource(R.string.carlink_about_lic_speex))
-    CreditItem(stringResource(R.string.carlink_about_lic_bc_name), stringResource(R.string.carlink_about_lic_bc))
-    CreditItem(stringResource(R.string.carlink_about_lic_protobuf_name), stringResource(R.string.carlink_about_lic_protobuf))
-    CreditItem(stringResource(R.string.carlink_about_lic_glide_name), stringResource(R.string.carlink_about_lic_glide))
-    CreditItem(stringResource(R.string.carlink_about_lic_slf4j_name), stringResource(R.string.carlink_about_lic_slf4j))
-    CreditItem(stringResource(R.string.carlink_about_lic_apache_name), stringResource(R.string.carlink_about_lic_apache))
-    Spacer(Modifier.height(8.dp))
+    SettingsGroup(stringResource(R.string.carlink_about_components)) {
+        SettingsRow(stringResource(R.string.carlink_about_lic_diplay_name), description = stringResource(R.string.carlink_about_lic_diplay))
+        SettingsRow(stringResource(R.string.carlink_about_lic_diauto_name), description = stringResource(R.string.carlink_about_lic_diauto))
+        SettingsRow(stringResource(R.string.carlink_about_lic_bydmate_name), description = stringResource(R.string.carlink_about_lic_bydmate))
+        SettingsRow(stringResource(R.string.carlink_about_lic_ffmpeg_name), description = stringResource(R.string.carlink_about_lic_ffmpeg))
+        SettingsRow(stringResource(R.string.carlink_about_lic_libusb_name), description = stringResource(R.string.carlink_about_lic_libusb))
+        SettingsRow(stringResource(R.string.carlink_about_lic_speex_name), description = stringResource(R.string.carlink_about_lic_speex))
+        SettingsRow(stringResource(R.string.carlink_about_lic_bc_name), description = stringResource(R.string.carlink_about_lic_bc))
+        SettingsRow(stringResource(R.string.carlink_about_lic_protobuf_name), description = stringResource(R.string.carlink_about_lic_protobuf))
+        SettingsRow(stringResource(R.string.carlink_about_lic_glide_name), description = stringResource(R.string.carlink_about_lic_glide))
+        SettingsRow(stringResource(R.string.carlink_about_lic_slf4j_name), description = stringResource(R.string.carlink_about_lic_slf4j))
+        SettingsRow(stringResource(R.string.carlink_about_lic_apache_name), description = stringResource(R.string.carlink_about_lic_apache))
+    }
     Text(stringResource(R.string.carlink_about_lic_others), style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
 private fun ColumnScope.CreditsContent() {
-    CreditItem(stringResource(R.string.carlink_about_lic_diplay_name), stringResource(R.string.carlink_about_credit_diplay))
-    CreditItem(stringResource(R.string.carlink_about_lic_diauto_name), stringResource(R.string.carlink_about_credit_diauto))
-    CreditItem(stringResource(R.string.carlink_about_credit_openheadunit_name), stringResource(R.string.carlink_about_credit_openheadunit))
-    CreditItem(stringResource(R.string.carlink_about_credit_headunit_name), stringResource(R.string.carlink_about_credit_headunit))
-    CreditItem(stringResource(R.string.carlink_about_credit_bydmate_name), stringResource(R.string.carlink_about_credit_bydmate))
-    CreditItem(stringResource(R.string.carlink_about_credit_symbols_name), stringResource(R.string.carlink_about_credit_symbols))
+    SettingsRow(stringResource(R.string.carlink_about_lic_diplay_name), description = stringResource(R.string.carlink_about_credit_diplay))
+    SettingsRow(stringResource(R.string.carlink_about_lic_diauto_name), description = stringResource(R.string.carlink_about_credit_diauto))
+    SettingsRow(stringResource(R.string.carlink_about_credit_openheadunit_name), description = stringResource(R.string.carlink_about_credit_openheadunit))
+    SettingsRow(stringResource(R.string.carlink_about_credit_headunit_name), description = stringResource(R.string.carlink_about_credit_headunit))
+    SettingsRow(stringResource(R.string.carlink_about_credit_bydmate_name), description = stringResource(R.string.carlink_about_credit_bydmate))
+    SettingsRow(stringResource(R.string.carlink_about_credit_symbols_name), description = stringResource(R.string.carlink_about_credit_symbols))
 }
 
 @Composable
@@ -500,11 +440,11 @@ internal val previewUpdates = AboutUpdatesUi(supported = true, state = UpdateSta
 @Preview(name = "Car landscape", widthDp = 1440, heightDp = 810)
 @Composable
 private fun AboutCarPreview() {
-    CarLinkTheme(profile = UiProfile.CAR) { AboutContent(previewFacts, {}) }
+    CarLinkTheme(profile = UiProfile.CAR) { MenuFrame(MenuPage.ABOUT, {}, {}, null, {}) { _, modifier, toMenu -> AboutContent(previewFacts, modifier, toMenu) } }
 }
 
 @Preview(name = "Phone portrait", widthDp = 400, heightDp = 860)
 @Composable
 private fun AboutPhonePreview() {
-    CarLinkTheme(profile = UiProfile.HANDHELD) { AboutContent(previewFacts, {}) }
+    CarLinkTheme(profile = UiProfile.HANDHELD) { MenuFrame(MenuPage.ABOUT, {}, {}, null, {}) { _, modifier, toMenu -> AboutContent(previewFacts, modifier, toMenu) } }
 }

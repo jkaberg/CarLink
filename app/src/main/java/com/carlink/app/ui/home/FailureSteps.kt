@@ -1,35 +1,19 @@
 package com.carlink.app.ui.home
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import com.carlink.app.R
+import com.carlink.app.ui.components.AskDialog
+import com.carlink.app.ui.settings.RadioRow
 import com.carlink.app.ui.components.isolate
-import com.carlink.app.ui.premium.GlassButton
-import com.carlink.app.ui.premium.IonButton
-import com.carlink.app.ui.theme.CarLinkTokens
 import com.carlink.core.core.LinkProblem
 import com.carlink.core.core.LinkStage
 import com.carlink.core.core.LinkState
@@ -73,41 +57,21 @@ internal fun offersRepair(link: LinkState): Boolean =
  * there is more than one. [initial] is preselected (the phone that just failed).
  */
 @Composable
-internal fun ForgetRepairDialog(phones: List<PairedPhone>, initial: PairedPhone?, onConfirm: (PairedPhone) -> Unit,
-                                onDismiss: () -> Unit) = com.carlink.app.ui.flow.FlowMaterial {
-    val scheme = MaterialTheme.colorScheme
-    val dimens = CarLinkTokens.dimens
+internal fun ForgetRepairDialog(phones: List<PairedPhone>, initial: PairedPhone?, onConfirm: (PairedPhone) -> Unit, onDismiss: () -> Unit) {
     var chosen by rememberSaveable { mutableStateOf((initial ?: phones.firstOrNull())?.address) }
     val phone = phones.firstOrNull { it.address == chosen } ?: initial
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(phone?.let { stringResource(R.string.carlink_repair_title, isolate(it.name)) }
-            ?: stringResource(R.string.carlink_repair_action)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(dimens.targetGap)) {
-                Text(stringResource(R.string.carlink_repair_body), color = scheme.onSurfaceVariant)
-                if (phones.size > 1) {
-                    Column(Modifier.selectableGroup()) {
-                        phones.forEach { p ->
-                            val selected = p.address == chosen
-                            Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) { chosen = p.address }
-                                .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(painterResource(if (selected) R.drawable.carlink_ic_radio_button_checked
-                                    else R.drawable.carlink_ic_radio_button_unchecked), null, Modifier.size(dimens.iconSecondary),
-                                    tint = if (selected) scheme.primary else scheme.onSurfaceVariant)
-                                Spacer(Modifier.width(dimens.targetGap))
-                                Text(isolate(p.name), style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-                            }
-                        }
-                    }
-                }
+    AskDialog(
+        // With a list to pick from, the list names the phone: a title that changed with it could wrap differently.
+        title = phone?.takeIf { phones.size <= 1 }?.let { stringResource(R.string.carlink_repair_title, isolate(it.name)) }
+            ?: stringResource(R.string.carlink_repair_action),
+        body = stringResource(R.string.carlink_repair_body),
+        confirm = stringResource(R.string.carlink_repair_confirm), onConfirm = { phone?.let(onConfirm) },
+        onDismiss = onDismiss, decline = stringResource(R.string.carlink_home_cancel),
+        content = if (phones.size > 1) {{
+            Column(Modifier.selectableGroup()) {
+                phones.forEach { p -> RadioRow(isolate(p.name), p.address == chosen, { chosen = p.address }) }
             }
-        },
-        confirmButton = {
-            IonButton(stringResource(R.string.carlink_repair_confirm), { phone?.let(onConfirm) }, icon = R.drawable.carlink_ic_bluetooth)
-        },
-        dismissButton = { GlassButton(stringResource(R.string.carlink_home_cancel), onDismiss) },
-        containerColor = scheme.surfaceContainerHigh,
+        }} else null,
     )
 }
 

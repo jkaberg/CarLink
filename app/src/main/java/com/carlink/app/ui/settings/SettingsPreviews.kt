@@ -13,7 +13,6 @@ import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.Control
 import com.carlink.core.settings.DayNight
 import com.carlink.core.settings.Picture
-import com.carlink.core.settings.SettingsCategory
 import com.carlink.core.settings.UnifiedSettings
 import com.carlink.core.settings.WifiDetails
 
@@ -72,7 +71,7 @@ object SettingsPreviewActions : SettingsActions
 @Composable
 private fun SettingsCarPreview() {
     CarLinkTheme(profile = UiProfile.CAR, themeMode = ThemeMode.DARK) {
-        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, startCategory = SettingsCategory.CONNECTION)
+        SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.CONNECTION)
     }
 }
 
@@ -81,7 +80,7 @@ private fun SettingsCarPreview() {
 private fun SettingsAdvancedPreview() {
     CarLinkTheme(profile = UiProfile.CAR, themeMode = ThemeMode.DARK) {
         SettingsContent(settingsPreviewUi(showAdvanced = true, lab = true), SettingsPreviewActions, onBack = {},
-            startCategory = SettingsCategory.DISPLAY)
+            page = MenuPage.DISPLAY)
     }
 }
 

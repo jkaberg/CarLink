@@ -151,7 +151,9 @@ object Checks {
             results += permission(app, CheckId.BLUETOOTH_PERMISSION, CheckStatus.FAIL,
                 Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
         }
-        if (inputs.bluetooth == BluetoothAvailability.READY) results += pairedPhones(inputs.phones)
+        // Listed either way, so Diagnostics' rows never change in number: the list is unknown while Bluetooth is off.
+        results += if (inputs.bluetooth == BluetoothAvailability.READY) pairedPhones(inputs.phones)
+            else CheckResult(CheckId.PAIRED_PHONES, CheckStatus.INFO)
         results += autoConnect(inputs)
         if (Manifest.permission.ACCESS_FINE_LOCATION in requested) {
             results += permission(app, CheckId.LOCATION_PERMISSION, CheckStatus.WARN,
@@ -281,19 +283,29 @@ object Checks {
         else -> CheckResult(CheckId.WIFI_DIRECT, CheckStatus.PASS)
     }
 
-    /** Problems first (fail, warn), then notes, then passes; the order inside a group is kept. */
-    fun sorted(results: List<CheckResult>): List<CheckResult> = results.sortedBy { it.status.rank() }
+    /**
+     * The checks [evaluate] will answer on this stereo, in the order Diagnostics lists them. Known at
+     * once, so every row is there while its answer is still being worked out.
+     */
+    fun ids(context: Context): List<CheckId> {
+        val requested = requestedPermissions(context.applicationContext)
+        fun asks(sdk: Int, permission: String) = Build.VERSION.SDK_INT >= sdk && permission in requested
+        return CheckId.entries.filter { id ->
+            when (id) {
+                CheckId.BLUETOOTH_PERMISSION -> asks(31, Manifest.permission.BLUETOOTH_CONNECT)
+                CheckId.LOCATION_PERMISSION -> asks(0, Manifest.permission.ACCESS_FINE_LOCATION)
+                CheckId.NEARBY_WIFI_PERMISSION -> asks(33, Manifest.permission.NEARBY_WIFI_DEVICES)
+                CheckId.MICROPHONE_PERMISSION -> asks(0, Manifest.permission.RECORD_AUDIO)
+                CheckId.NOTIFICATIONS_PERMISSION -> asks(33, Manifest.permission.POST_NOTIFICATIONS)
+                CheckId.UNISOC_USB -> unisocUsb(Build.HARDWARE.orEmpty()) != null
+                else -> true
+            }
+        }
+    }
 
     /** Number of checks that need attention (fail or warn). */
     fun problemCount(results: List<CheckResult>): Int =
         results.count { it.status == CheckStatus.FAIL || it.status == CheckStatus.WARN }
-
-    private fun CheckStatus.rank() = when (this) {
-        CheckStatus.FAIL -> 0
-        CheckStatus.WARN -> 1
-        CheckStatus.INFO -> 2
-        CheckStatus.PASS -> 3
-    }
 
     /**
      * DiPlay's local authentication (DiPlayBootstrap) copies `offline-mfi/identity.pk8` and

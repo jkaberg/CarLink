@@ -1,6 +1,5 @@
 package com.carlink.app.ui.home
 
-import com.carlink.core.core.LinkProblem
 import com.carlink.core.settings.WirelessPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -24,9 +23,10 @@ class HomeFlowTest {
         fun layout(count: Int, width: Int = 1440, height: Int = 810) =
             cardLayout(androidx.compose.ui.unit.Dp(width.toFloat()), androidx.compose.ui.unit.Dp(height.toFloat()), sizes, car = true, count = count)
         assertEquals(420f, layout(2)!!.width.value, 0.5f)
-        assertTrue(layout(2)!!.roomToAdd)
-        for (count in 1..4) assertTrue("$count phones", layout(count)!!.fits)
-        assertTrue("4 phones take the Add card's place", !layout(4)!!.roomToAdd)
+        for (count in 0..4) with(layout(count)!!) {
+            assertTrue("$count phones", fits)
+            assertTrue("$count phones and the Add card fit", start * 2 + (width + gap) * count + addWidth <= androidx.compose.ui.unit.Dp(1441f))
+        }
         for (count in 5..8) with(layout(count)!!) {
             assertTrue("$count phones scroll", !fits)
             val seen = (1440f - start.value) / (width + gap).value
@@ -36,6 +36,7 @@ class HomeFlowTest {
         val window = androidx.compose.ui.unit.Dp(1440f)
         assertEquals("a phone that shows does not move the shelf", 0f, five.scrollFor(3, window).start.value, 0f)
         assertTrue("the fifth does", five.scrollFor(4, window).start.value > 0f)
+        assertTrue("the Add card, last on the shelf", five.scrollFor(5, window).start > five.scrollFor(4, window).start)
         assertEquals("upright: rows", null, layout(2, 600, 900))
     }
 
@@ -67,20 +68,5 @@ class HomeFlowTest {
         assertTrue(sessionPhone(wireless, phone("AA:01")))
         assertTrue("two phones called iPhone", !sessionPhone(wireless, phone("AA:02")))
         assertTrue("a cable has no address", sessionPhone(wireless.copy(phoneAddress = null), phone("AA:02")))
-    }
-
-    @Test fun theHeroGetsTheFixAndTryAgainThePanelTheRest() {
-        val (hero, panel) = splitFailureActions(failureActions(LinkProblem.CAR_HOTSPOT_OFF, WirelessPath.CAR_HOTSPOT,
-            wifiDirectHere = true, canRepair = false))
-        assertEquals(listOf(FailureAction.ONE_TAP_FIX, FailureAction.RETRY, FailureAction.DISMISS), hero)
-        assertEquals(listOf(FailureAction.USE_DIRECT, FailureAction.DIAGNOSTICS), panel)
-        // Nothing is lost between the two, and Diagnostics is always in the panel.
-        LinkProblem.entries.forEach { problem ->
-            listOf(true, false).forEach { repair ->
-                val all = failureActions(problem, WirelessPath.WIFI_DIRECT, true, repair)
-                val (h, p) = splitFailureActions(all)
-                assertTrue(problem.name, h.size in 2..3 && h.last() == FailureAction.DISMISS && FailureAction.DISMISS !in p && (h + p).toSet() == all.toSet() && FailureAction.DIAGNOSTICS in p)
-            }
-        }
     }
 }

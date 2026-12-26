@@ -136,15 +136,10 @@ leaves on Full). Unknown values (0 RAM, 0 cores, no ABIs) are not signals.
 
 | Element | Full | Lite |
 |---|---|---|
-| Atmosphere (Settings, Setup, Diagnostics, About) | key light, bottom fill, state glow (radial gradients), 128 px grain bitmap shader | the theme's background colour |
-| Home (Concept E, flat fills) | a soft halo around the connection line's active stop | no halo |
 | Glass cards, chips, sheets' cards, switcher panel and prompt | top-lit gradient hairline | solid hairline in the middle tone |
-| Ion (primary) button | top sheen and gradient rim | solid Ion; pressed state kept |
-| Active-step pulse (the progress line Setup uses) | animated every vsync | the same motion in 3 steps per cycle |
 | Transitions (screen changes, sheets, day/night) | unchanged | unchanged |
 
-The stepped animations use `derivedStateOf` over the running animation, so nothing is
-invalidated between steps and no frame is drawn. "Remove animations" still stops them entirely.
+"Remove animations" stops the connecting animation entirely.
 
 Gallery: `docs/screenshots/*/*_headunit-1024x600_dark.webp` (full) and
 `*_headunit-1024x600-lite_{dark,light}.webp` (lite), for Ready, the Same Wi-Fi password card, Connecting,
@@ -395,8 +390,7 @@ compresses a little worse); `baseline.prof` 7.7 → 14.2 KB. The shipping arm-on
   need a device test). Tests: `LowEndSignalsTest`, `RenderingPolicyTest`.
 - **Compose**: the dial's charge and the progress line's pulse are `State`s read in the draw phase
   (`loopingState`), so an animation frame redraws one layer instead of recomposing both
-  composables; the Atmosphere builds its four brushes and the grain shader once per size
-  (`drawWithCache`) and reads the state glow there. Pixel-identical in the gallery (Home in Full
+  composables. Pixel-identical in the gallery (Home in Full
   and Lite). `app/compose-stability.conf` declares `:carlink-core`'s immutable value classes
   (`LinkState`, `PairedPhone`, …) and read-only collections stable: `HomeState` and `HomeUi` are now
   stable (unstable classes in the app 30 → 22). `-Pcarlink.composeReports=true` writes the

@@ -4,36 +4,12 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,18 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.carlink.app.R
@@ -63,16 +29,11 @@ import com.carlink.app.diagnostics.CheckFix
 import com.carlink.app.diagnostics.Checks
 import com.carlink.app.ui.CarLinkViewModel
 import com.carlink.app.ui.Route
+import com.carlink.app.ui.about.AboutPane
+import com.carlink.app.ui.diagnostics.DiagnosticsPane
 import com.carlink.app.ui.flow.FlowMaterial
 import com.carlink.app.ui.flow.FlowSegmented
-import com.carlink.app.ui.flow.Hairline
-import com.carlink.app.ui.flow.flowColors
 import com.carlink.app.ui.flow.flowSizes
-import com.carlink.app.ui.flow.flowText
-import com.carlink.app.ui.premium.IonButton
-import com.carlink.app.ui.theme.CarMotion
-import com.carlink.app.ui.theme.LocalLiteRendering
-import com.carlink.app.ui.theme.LocalReduceMotion
 import com.carlink.app.ui.theme.ThemeMode
 import com.carlink.app.ui.theme.UiProfileMode
 import com.carlink.core.core.Engine
@@ -92,11 +53,11 @@ import kotlinx.coroutines.withContext
 
 /**
  * CarLink's Settings, entirely native: one set of Essentials for both engines, every engine
- * option under "Show advanced", and a hidden Lab.
+ * option under "Show advanced", and a hidden Lab. Diagnostics and About are pages of the same menu.
  * The engines' own settings screens are never opened.
  */
 @Composable
-fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -> Unit, startCategory: SettingsCategory? = null) {
+fun SettingsScreen(vm: CarLinkViewModel, page: MenuPage?, onPage: (MenuPage?) -> Unit, onBack: () -> Unit, navigate: (Route) -> Unit) {
     val unified by vm.unified.collectAsStateWithLifecycle()
     val connection by vm.connection.collectAsStateWithLifecycle()
     val display by vm.display.collectAsStateWithLifecycle()
@@ -269,7 +230,12 @@ fun SettingsScreen(vm: CarLinkViewModel, onBack: () -> Unit, navigate: (Route) -
         rootAvailable = rootAvailable,
         otherProjectionApps = otherApps?.apps.orEmpty(),
     )
-    SettingsContent(ui, actions, onBack, startCategory)
+    SettingsContent(ui, actions, onBack, page, onPage) { shown, modifier, toMenu ->
+        when (shown) {
+            MenuPage.DIAGNOSTICS -> DiagnosticsPane(vm, modifier, toMenu, openPage = onPage)
+            else -> AboutPane(modifier, toMenu, unified.labUnlocked, onUnlockLab = { vm.updateSettings { it.copy(labUnlocked = true) } })
+        }
+    }
     if (askPasswords) BackupPasswordsDialog(onChoose = { include ->
         askPasswords = false
         withPasswords = include
@@ -335,52 +301,37 @@ internal fun writeEngineValue(access: EngineAccess, setting: AdvancedSetting, va
 
 
 /**
- * Stateless Settings, used by the screen, previews and the screenshot gallery (Concept E).
+ * Stateless Settings, used by the screen, previews and the screenshot gallery: the menu's frame
+ * ([MenuFrame]) with a category's page in it. Each category ends in an "Advanced" entry that opens
+ * its engine settings with a CarPlay | Android Auto tab. [other] draws Diagnostics and About.
  *
- * Wide windows (≥720dp: head unit, tablet, phone landscape) show an icon rail (Back, the
- * categories, then Diagnostics and About) beside the selected category's lazy list. Narrow
- * windows show the rail as a list, then drill in; Back returns to the list first. Each page ends
- * in an "Advanced" entry that opens its engine settings with a CarPlay | Android Auto tab.
- *
- * [initialAdvanced] opens the start category's Advanced view on that engine (gallery, previews).
+ * [initialAdvanced] opens the page's Advanced view on that engine (gallery, previews).
  */
 @Composable
-fun SettingsContent(
+internal fun SettingsContent(
     ui: SettingsUi,
     actions: SettingsActions,
     onBack: () -> Unit,
-    startCategory: SettingsCategory? = null,
+    page: MenuPage? = null,
+    onPage: (MenuPage?) -> Unit = {},
     initialSheet: String? = null,
     initialAdvanced: Engine? = null,
-    /** The start page's first visible list item (the gallery shows groups below the fold). */
+    /** The page's first visible list item (the gallery shows groups below the fold). */
     initialItem: Int = 0,
+    other: @Composable (MenuPage, Modifier, (() -> Unit)?) -> Unit = { _, _, _ -> },
 ) = FlowMaterial {
-    var selected by rememberSaveable(startCategory) { mutableStateOf(startCategory?.onScreen) }
     var sheet by rememberSaveable { mutableStateOf(initialSheet) }
-    // The Advanced view open on the selected page, and the engine its tab shows.
-    var advanced by rememberSaveable(selected) { mutableStateOf(initialAdvanced != null && selected == startCategory?.onScreen) }
+    // The Advanced view open on the page, and the engine its tab shows.
+    var advanced by rememberSaveable(page) { mutableStateOf(initialAdvanced != null) }
     var engine by rememberSaveable { mutableStateOf(initialAdvanced ?: liveEngineOf(ui) ?: Engine.CARPLAY) }
     LaunchedEffect(advanced) { actions.engineRowsVisible(advanced) }
-    BackHandler(enabled = advanced) { advanced = false }
 
-    val pane: @Composable (SettingsCategory, Modifier, (() -> Unit)?) -> Unit = { category, modifier, backToList ->
+    MenuFrame(page, onPage, onBack, ui.liveEngine, actions::returnToProjection) { shown, modifier, toMenu ->
+        val category = shown.category ?: return@MenuFrame other(shown, modifier, toMenu)
         val engines = advancedEngines(category, ui.unified.labUnlocked)
-        val shownEngine = if (engine in engines) engine else engines.firstOrNull()
         SettingsPane(category, advanced, ui, actions, modifier, openSheet = { sheet = it }, openAdvanced = { advanced = true },
-            closeAdvanced = { advanced = false }, engines = engines, engine = shownEngine, onEngine = { engine = it },
-            backToList = backToList, initialItem = if (category == startCategory?.onScreen) initialItem else 0)
-    }
-    Box(Modifier.fillMaxSize().background(flowColors.bg)) {
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            val wide = maxWidth >= 720.dp
-            BackHandler(enabled = !wide && selected != null && !advanced) { selected = null }
-            if (wide) {
-                WideSettings(selected ?: SettingsCategory.CONNECTION, ui, actions, onSelect = { selected = it }, onBack = onBack,
-                    pane = pane, maxWidth = maxWidth)
-            } else {
-                NarrowSettings(selected, ui, actions, onSelect = { selected = it }, onBack = onBack, pane = pane)
-            }
-        }
+            closeAdvanced = { advanced = false }, engines = engines, engine = if (engine in engines) engine else engines.firstOrNull(),
+            onEngine = { engine = it }, toMenu = toMenu, initialItem = initialItem)
     }
     SettingsSheetHost(sheet, ui, actions, onDismiss = { sheet = null })
 }
@@ -391,132 +342,29 @@ private fun liveEngineOf(ui: SettingsUi): Engine? = when (ui.liveEngine) {
     else -> Engine.ANDROID_AUTO
 }
 
-@Composable
-private fun WideSettings(
-    selected: SettingsCategory, ui: SettingsUi, actions: SettingsActions, onSelect: (SettingsCategory) -> Unit, onBack: () -> Unit,
-    pane: @Composable (SettingsCategory, Modifier, (() -> Unit)?) -> Unit, maxWidth: Dp,
-) {
-    val c = flowColors
-    val s = flowSizes
-    val railWidth = (if (isCar) 360.dp else 250.dp).coerceAtMost(maxWidth * 0.3f)
-    val first = remember { FocusRequester() }
-    val inputMode = LocalInputModeManager.current.inputMode
-    // Wheel and D-pad start on the selected category; touch never shows a ring.
-    LaunchedEffect(inputMode) { if (inputMode == InputMode.Keyboard) runCatching { first.requestFocus() } }
-    Row(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.width(railWidth).fillMaxHeight().focusRestorer().focusGroup().verticalScroll(rememberScrollState())
-                .padding(start = s.margin * 0.5f, end = s.gap, top = s.gap, bottom = s.gap),
-            verticalArrangement = Arrangement.spacedBy(if (isCar) 6.dp else 4.dp),
-        ) {
-            RailTile(stringResource(R.string.carlink_settings_title), R.drawable.carlink_ic_arrow_back, false, onBack)
-            ui.liveEngine?.let { live ->
-                IonButton(stringResource(R.string.carlink_home_return, live), actions::returnToProjection, Modifier.fillMaxWidth().padding(vertical = 6.dp))
-            }
-            Spacer(Modifier.height(s.gap * 0.5f))
-            categoryOrder.forEach { category ->
-                RailTile(stringResource(category.title), category.icon, category == selected, { onSelect(category) },
-                    if (category == selected) Modifier.focusRequester(first) else Modifier)
-            }
-            Spacer(Modifier.height(s.gap))
-            Hairline()
-            Spacer(Modifier.height(s.gap * 0.5f))
-            RailFooter(actions)
-        }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
-        CategorySwap(selected, Modifier.weight(1f).fillMaxHeight()) { category -> pane(category, Modifier.fillMaxSize(), null) }
-    }
-}
-
-/** Diagnostics and About at the foot of the rail (the board's dock has them too). */
-@Composable
-private fun RailFooter(actions: SettingsActions) {
-    RailTile(stringResource(R.string.carlink_settings_diagnostics), R.drawable.carlink_ic_monitor_heart, false,
-        { actions.navigate(Route.DIAGNOSTICS) })
-    RailTile(stringResource(R.string.carlink_settings_about), R.drawable.carlink_ic_info, false, { actions.navigate(Route.ABOUT) })
-}
-
-@Composable
-private fun NarrowSettings(
-    selected: SettingsCategory?, ui: SettingsUi, actions: SettingsActions, onSelect: (SettingsCategory?) -> Unit, onBack: () -> Unit,
-    pane: @Composable (SettingsCategory, Modifier, (() -> Unit)?) -> Unit,
-) {
-    val s = flowSizes
-    CategorySwap(selected, Modifier.fillMaxSize()) { category ->
-        if (category == null) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = s.margin * 0.6f, vertical = s.gap),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                RailTile(stringResource(R.string.carlink_settings_title), R.drawable.carlink_ic_arrow_back, false, onBack)
-                ui.liveEngine?.let { live ->
-                    IonButton(stringResource(R.string.carlink_home_return, live), actions::returnToProjection, Modifier.fillMaxWidth().padding(vertical = 6.dp))
-                }
-                Spacer(Modifier.height(s.gap * 0.5f))
-                categoryOrder.forEach { item ->
-                    RailTile(stringResource(item.title), item.icon, false, { onSelect(item) }, trailingIcon = R.drawable.carlink_ic_chevron_right)
-                }
-                Spacer(Modifier.height(s.gap))
-                Hairline()
-                Spacer(Modifier.height(s.gap * 0.5f))
-                RailFooter(actions)
-            }
-        } else {
-            pane(category, Modifier.fillMaxSize()) { onSelect(null) }
-        }
-    }
-}
-
-/** Swaps the pane: a short fade, none on lite rendering or with "Remove animations". */
-@Composable
-private fun <T> CategorySwap(target: T, modifier: Modifier, content: @Composable (T) -> Unit) {
-    val still = LocalReduceMotion.current || LocalLiteRendering.current
-    AnimatedContent(target, modifier, transitionSpec = {
-        if (still) EnterTransition.None togetherWith ExitTransition.None
-        else fadeIn(tween(CarMotion.SHORT)) togetherWith fadeOut(tween(CarMotion.SHORT / 2))
-    }, label = "settings-pane") { content(it) }
-}
-
-/** One category: its title (or the way back from Advanced), then its groups as a lazy list. */
+/** One category: its title (or the way back from Advanced), then its groups. */
 @Composable
 private fun SettingsPane(
     category: SettingsCategory, advanced: Boolean, ui: SettingsUi, actions: SettingsActions, modifier: Modifier,
     openSheet: (String) -> Unit, openAdvanced: () -> Unit, closeAdvanced: () -> Unit,
-    engines: List<Engine>, engine: Engine?, onEngine: (Engine) -> Unit,
-    /** Narrow windows: the way back to the category list (touch-only screens have no other). */
-    backToList: (() -> Unit)?,
-    initialItem: Int = 0,
+    engines: List<Engine>, engine: Engine?, onEngine: (Engine) -> Unit, toMenu: (() -> Unit)?, initialItem: Int,
 ) {
-    val c = flowColors
     val s = flowSizes
-    // Room for the focus ring around rows: the list clips at its edges.
-    LazyColumn(
-        modifier.focusRestorer().focusGroup(),
-        state = rememberLazyListState(initialItem),
-        contentPadding = PaddingValues(start = s.margin * 0.6f, end = s.endMargin, top = s.gap, bottom = s.gap * 2),
-    ) {
-        item("title") {
-            Column(Modifier.padding(bottom = s.gap)) {
-                if (advanced) {
-                    SettingsRow(stringResource(category.title), onClick = closeAdvanced, role = Role.Button, icon = R.drawable.carlink_ic_arrow_back)
-                    Text(stringResource(if (category.onScreen == SettingsCategory.DISPLAY) R.string.carlink_settings_picture_more
-                        else R.string.carlink_settings_advanced), style = flowText(s.heading), color = c.fg,
-                        modifier = Modifier.padding(start = rowPadding, top = s.gap * 0.5f).semantics { heading() })
-                    if (engines.size > 1 && engine != null) {
-                        Spacer(Modifier.height(s.gap))
-                        Box(Modifier.padding(horizontal = rowPadding)) {
-                            FlowSegmented(engines.map { it to com.carlink.app.ui.components.engineName(it) }, engine, onEngine)
-                        }
-                    }
-                } else if (backToList != null) {
-                    SettingsRow(stringResource(R.string.carlink_settings_title), onClick = backToList, role = Role.Button,
-                        icon = R.drawable.carlink_ic_arrow_back)
-                    Text(stringResource(category.title), style = flowText(s.heading), color = c.fg,
-                        modifier = Modifier.padding(start = rowPadding, top = s.gap * 0.5f).semantics { heading() })
-                } else {
-                    Text(stringResource(category.title), style = flowText(s.heading), color = c.fg,
-                        modifier = Modifier.padding(start = rowPadding).semantics { heading() })
-                }
-            }
+    // Inside the frame's own Back: it closes the Advanced view before it leaves the page.
+    BackHandler(enabled = advanced, onBack = closeAdvanced)
+    val title = stringResource(when {
+        !advanced -> category.title
+        category.onScreen == SettingsCategory.DISPLAY -> R.string.carlink_settings_picture_more
+        else -> R.string.carlink_settings_advanced
+    })
+    val up = if (advanced) stringResource(category.title) to closeAdvanced else toMenu?.let { stringResource(R.string.carlink_settings_title) to it }
+    val tabs: (@Composable () -> Unit)? = if (advanced && engines.size > 1 && engine != null) ({
+        Spacer(Modifier.height(s.gap))
+        Box(Modifier.padding(horizontal = rowPadding)) {
+            FlowSegmented(engines.map { it to com.carlink.app.ui.components.engineName(it) }, engine, onEngine)
         }
+    }) else null
+    MenuPane(title, modifier, up, rememberLazyListState(initialItem), tabs) {
         if (advanced) advancedPage(category, engine, ui, actions, openSheet, engineTitle = engines.size < 2)
         else categoryPage(category, ui, actions, openSheet, openAdvanced)
     }

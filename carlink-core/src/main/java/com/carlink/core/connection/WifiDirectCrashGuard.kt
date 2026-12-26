@@ -66,9 +66,6 @@ object WifiDirectCrashGuard {
      */
     data class Marker(val zygotePid: Int, val elapsedMillis: Long, val bootId: String? = null, val bootWallMillis: Long = -1)
 
-    /** True when the system died under the attempt that left [marker]: see the class comment. */
-    fun systemDied(marker: Marker, now: Marker): Boolean = whyNotCounted(marker, now) == null
-
     /** Why [marker] is not a strike, in words for the log; null when the system died under its attempt. [now]: this start. */
     fun whyNotCounted(marker: Marker, now: Marker): String? = when {
         now.zygotePid <= 0 || marker.zygotePid <= 0 -> "the system's process id is unknown"

@@ -45,13 +45,11 @@ import com.carlink.app.ui.theme.CarLinkExtColors
 import com.carlink.app.ui.theme.LocalCarLinkColors
 
 /*
- * Concept E building blocks shared by Home, Settings, Setup, Diagnostics and About, and the scope
- * that puts the older Graphite components (GlassCard, IonButton, Material switches and dialogs)
- * into E's colours and type while those screens move over. The floating switcher uses them too; the
- * projection waiting view is outside it.
+ * Building blocks shared by every CarLink screen, and the scope that gives Material's own parts
+ * (sheets, dialogs, fields) the same colours and type.
  */
 
-/** True inside [FlowMaterial]: the Graphite components draw flat, in E's colours. */
+/** True inside [FlowMaterial], so nesting it costs nothing. */
 internal val LocalFlow = staticCompositionLocalOf { false }
 
 /** Material's colours, CarLink's extra colours and the type in Concept E for [content]. Nesting is free. */
@@ -79,7 +77,7 @@ internal fun FlowMaterial(content: @Composable () -> Unit) {
     )
     val ext = LocalCarLinkColors.current.copy(
         onSurfaceTertiary = c.dim, success = c.ok, warning = c.warn, engineCarPlay = c.fg, engineAndroidAuto = c.accText,
-        atmosphereLight = c.bg, atmosphereFill = c.bg, glassFill = c.panel, glassFillPressed = c.hi,
+        glassFill = c.panel, glassFillPressed = c.hi,
         // Dark panels need no edge; on the light canvas a hairline seats the white panel.
         glassStrokeTop = if (c.dark) Color.Transparent else c.line, glassStrokeBottom = if (c.dark) Color.Transparent else c.line,
         hairline = c.line,

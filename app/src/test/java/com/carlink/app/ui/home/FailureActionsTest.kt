@@ -32,12 +32,10 @@ class FailureActionsTest {
             }
     }
 
-    @Test fun whereTheStereoRestartedUnderWifiDirectThePanelOffersToTryItAgain() {
+    @Test fun whereTheStereoRestartedUnderWifiDirectHelpOffersToTryItAgain() {
         // No hotspot details on Automatic: without it, Diagnostics would be the only way back to Wi-Fi Direct.
-        val (hero, panel) = splitFailureActions(failureActions(LinkProblem.CAR_HOTSPOT_DETAILS_MISSING, WirelessPath.CAR_HOTSPOT, false, false,
-            directBlocked = true))
-        assertEquals(listOf(FailureAction.ENTER_WIFI, FailureAction.RETRY, FailureAction.DISMISS), hero)
-        assertEquals(listOf(FailureAction.DIAGNOSTICS, FailureAction.TRY_DIRECT_AGAIN), panel)
+        assertEquals(listOf(FailureAction.ENTER_WIFI, FailureAction.RETRY, FailureAction.DIAGNOSTICS, FailureAction.TRY_DIRECT_AGAIN, FailureAction.DISMISS),
+            failureActions(LinkProblem.CAR_HOTSPOT_DETAILS_MISSING, WirelessPath.CAR_HOTSPOT, false, false, directBlocked = true))
         assertTrue(FailureAction.TRY_DIRECT_AGAIN in failureActions(LinkProblem.PHONE_DID_NOT_JOIN, WirelessPath.CAR_HOTSPOT, false, false,
             directBlocked = true))
         assertFalse("never the lead", failureActions(LinkProblem.PHONE_DID_NOT_JOIN, WirelessPath.CAR_HOTSPOT, false, false,
@@ -56,10 +54,7 @@ class FailureActionsTest {
             for (repair in listOf(true, false)) {
                 val all = failureActions(problem, path, true, repair)
                 assertEquals("$problem", FailureAction.DISMISS, all.last())
-                val (hero, panel) = splitFailureActions(all)
-                assertEquals("$problem hero", FailureAction.DISMISS, hero.last())
-                assertTrue("$problem hero has a way forward too", hero.size >= 2)
-                assertFalse("$problem", FailureAction.DISMISS in panel)
+                assertTrue("$problem has a way forward too", all.first() != FailureAction.DISMISS)
             }
     }
 
@@ -68,15 +63,15 @@ class FailureActionsTest {
         assertEquals(FailureAction.USE_DIRECT, failureActions(LinkProblem.PHONE_DID_NOT_JOIN, WirelessPath.CAR_HOTSPOT, true, false).first())
     }
 
-    @Test fun onAnotherKnownNetworkTheHeroOffersItDirectAndBack() {
+    @Test fun onAnotherKnownNetworkItThenDirectLead() {
         val all = failureActions(LinkProblem.SAME_WIFI_NOT_JOINED, null, true, false, otherWifiKnown = true)
-        assertEquals(listOf(FailureAction.USE_CURRENT_WIFI, FailureAction.USE_DIRECT, FailureAction.DISMISS), splitFailureActions(all).first)
+        assertEquals(listOf(FailureAction.USE_CURRENT_WIFI, FailureAction.USE_DIRECT), all.take(2))
         assertFalse("trying again cannot help before a setting changes", FailureAction.RETRY in all)
         // Without a readable name the old generic actions apply.
         assertTrue(FailureAction.RETRY in failureActions(LinkProblem.SAME_WIFI_NOT_JOINED, null, true, false))
         // No Wi-Fi Direct here: the network, Android's Wi-Fi list, then Back.
-        assertEquals(listOf(FailureAction.USE_CURRENT_WIFI, FailureAction.ONE_TAP_FIX, FailureAction.DISMISS),
-            splitFailureActions(failureActions(LinkProblem.SAME_WIFI_NOT_JOINED, null, false, false, otherWifiKnown = true)).first)
+        assertEquals(listOf(FailureAction.USE_CURRENT_WIFI, FailureAction.ONE_TAP_FIX),
+            failureActions(LinkProblem.SAME_WIFI_NOT_JOINED, null, false, false, otherWifiKnown = true).take(2))
     }
 
     @Test fun theFixLeads() {
@@ -97,9 +92,8 @@ class FailureActionsTest {
     }
 
     @Test fun theStereoBlockedCardOffersThisScreensBluetoothOnlyThere() {
-        val (hero, panel) = splitFailureActions(failureActions(LinkProblem.EXTERNAL_BLUETOOTH, null, true, false))
-        assertEquals(listOf(FailureAction.CABLE_HELP, FailureAction.RETRY, FailureAction.DISMISS), hero)
-        assertEquals(listOf(FailureAction.SCREEN_BLUETOOTH, FailureAction.DIAGNOSTICS), panel)
+        assertEquals(listOf(FailureAction.CABLE_HELP, FailureAction.SCREEN_BLUETOOTH, FailureAction.RETRY, FailureAction.DIAGNOSTICS, FailureAction.DISMISS),
+            failureActions(LinkProblem.EXTERNAL_BLUETOOTH, null, true, false))
         for (problem in LinkProblem.entries - LinkProblem.EXTERNAL_BLUETOOTH)
             assertFalse("$problem", FailureAction.SCREEN_BLUETOOTH in failureActions(problem, null, true, true))
     }

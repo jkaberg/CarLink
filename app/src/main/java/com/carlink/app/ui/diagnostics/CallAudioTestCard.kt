@@ -2,14 +2,11 @@ package com.carlink.app.ui.diagnostics
 
 import android.Manifest
 import android.content.pm.PackageManager
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,10 +26,12 @@ import androidx.core.content.ContextCompat
 import com.carlink.app.R
 import com.carlink.app.diagnostics.CallAudioTest
 import com.carlink.app.ui.premium.GlassButton
-import com.carlink.app.ui.settings.GlassGroup
-import com.carlink.app.ui.settings.GroupHeader
-import com.carlink.app.ui.settings.RowGlyph
-import com.carlink.app.ui.settings.isCar
+import com.carlink.app.ui.settings.SettingsGroup
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextOverflow
+import com.carlink.app.ui.flow.flowColors
+import com.carlink.app.ui.flow.flowSizes
+import com.carlink.app.ui.flow.flowText
 import com.carlink.app.ui.settings.rowPadding
 import com.carlink.core.settings.UnifiedSettingsStore
 import kotlinx.coroutines.launch
@@ -45,23 +44,17 @@ internal fun CallAudioTestCard(sessionRunning: Boolean) {
     var running by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<Int?>(null) }
     var peak by remember { mutableStateOf(0) }
-    GlassGroup(header = { GroupHeader(stringResource(R.string.carlink_diag_call_test), icon = R.drawable.carlink_ic_mic) }) {
-        Row(Modifier.fillMaxWidth().padding(rowPadding), verticalAlignment = Alignment.CenterVertically) {
-            RowGlyph(R.drawable.carlink_ic_graphic_eq, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(if (isCar) 24.dp else 16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.carlink_diag_call_test_detail), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val shown = if (sessionRunning && !running) R.string.carlink_diag_call_test_busy else status
-                if (shown != null) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(if (shown == R.string.carlink_diag_call_test_result) stringResource(shown, peak) else stringResource(shown),
-                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                }
-            }
-            Spacer(Modifier.width(16.dp))
-            if (!running && !sessionRunning) GlassButton(stringResource(R.string.carlink_diag_call_test_start), onClick = {
+    val busy = running || sessionRunning
+    val said = if (sessionRunning && !running) R.string.carlink_diag_call_test_busy else status ?: R.string.carlink_diag_call_test_detail
+    SettingsGroup(stringResource(R.string.carlink_diag_call_test)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = rowPadding, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The line says what the test does, then how it goes; three lines are kept for either.
+            Text(if (said == R.string.carlink_diag_call_test_result) stringResource(said, peak) else stringResource(said),
+                Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = flowText(flowSizes.label), color = flowColors.dim,
+                minLines = 3, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(flowSizes.gap))
+            GlassButton(stringResource(R.string.carlink_diag_call_test_start), modifier = Modifier.alpha(if (busy) 0.5f else 1f), onClick = {
+                if (busy) return@GlassButton
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     status = R.string.carlink_diag_call_test_permission
                     return@GlassButton
@@ -85,7 +78,7 @@ internal fun CallAudioTestCard(sessionRunning: Boolean) {
                     }
                     running = false
                 }
-            }, icon = R.drawable.carlink_ic_mic)
+            })
         }
     }
 }

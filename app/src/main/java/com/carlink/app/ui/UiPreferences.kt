@@ -15,10 +15,6 @@ class UiPreferences(context: Context) : UpdatePrefs {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** For ":aa": reads again what the main process has written since (preferences are cached per process). */
-    @Suppress("DEPRECATION")
-    fun reloaded(): UiPreferences = apply { app.getSharedPreferences(PREFS, Context.MODE_MULTI_PROCESS) }
-
     /**
      * The floating switcher over CarPlay and Android Auto (needs "Display over other apps"). Off by
      * default on a constrained unit: a translucent window over the picture can make a 1-2 plane

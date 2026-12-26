@@ -37,6 +37,14 @@ val UpdateState.showsDialog: Boolean
     get() = this is UpdateState.Available || this is UpdateState.Downloading || this is UpdateState.Verifying ||
         this is UpdateState.NeedsPermission || this is UpdateState.Installing || this is UpdateState.Failed
 
+/** How far the download is (0 to 1), below 0 while that is unknown or the file is checked; null: neither. Home's cog shows it. */
+val UpdateState.progress: Float?
+    get() = when (this) {
+        is UpdateState.Downloading -> total?.takeIf { it > 0 }?.let { (bytes.toFloat() / it).coerceIn(0f, 1f) } ?: -1f
+        is UpdateState.Verifying -> -1f
+        else -> null
+    }
+
 /**
  * Why an update did not install. The downloaded file is deleted in every case but [keepsApk]: an
  * install that did not finish leaves the checked APK for [UpdateController.installManually].
@@ -100,6 +108,9 @@ class UpdateController(
 ) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
+
+    /** The driver opened the download's own sheet (About); otherwise it only shows as a ring on Home's cog. */
+    val progressOpen = MutableStateFlow(false)
 
     private val _autoCheck = MutableStateFlow(prefs.autoCheckUpdates)
     /** "Automatically check for updates". */
@@ -229,6 +240,7 @@ class UpdateController(
         } ?: return
         if (job?.isActive == true) return
         val file = File(downloadDir, ReleaseRepo.apkName(release.version))
+        progressOpen.value = false
         _state.value = UpdateState.Downloading(release, 0L, release.apkSize.takeIf { it > 0 })
         job = scope.launch {
             try {

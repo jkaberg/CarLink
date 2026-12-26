@@ -4,7 +4,6 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,10 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,27 +47,37 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.carlink.app.R
-import androidx.compose.foundation.focusGroup
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.carlink.app.ui.flow.ButtonStyle
+import com.carlink.app.ui.flow.FlowButton
+import com.carlink.app.ui.flow.FlowSegmented
+import com.carlink.app.ui.flow.flowColors
+import com.carlink.app.ui.flow.flowFocus
+import com.carlink.app.ui.flow.flowSizes
+import com.carlink.app.ui.flow.flowText
+import com.carlink.app.ui.premium.GlassSheet
+import com.carlink.app.ui.premium.SheetHeader
+import com.carlink.app.ui.settings.MenuFrame
+import com.carlink.app.ui.settings.MenuPage
+import com.carlink.app.ui.settings.MenuPane
+import com.carlink.app.ui.settings.SettingsGroup
 import com.carlink.core.core.Engine
 import com.carlink.core.core.LinkStage
 import com.carlink.core.core.LinkState
 import com.carlink.core.core.Transport
-import com.carlink.app.diagnostics.AppInfo
 import com.carlink.app.diagnostics.CarPlayAuthSource
 import com.carlink.app.diagnostics.CheckFix
 import com.carlink.app.diagnostics.CheckId
@@ -93,23 +99,14 @@ import com.carlink.app.ui.components.formatElapsed
 import com.carlink.app.ui.components.ltr
 import com.carlink.app.ui.components.transportName
 import com.carlink.app.ui.premium.GlassButton
-import com.carlink.app.ui.settings.SettingsRow
 import androidx.compose.ui.semantics.Role
-import com.carlink.app.ui.premium.GlassCard
-import com.carlink.app.ui.premium.GlyphDisc
-import com.carlink.app.ui.premium.PremiumScreen
-import com.carlink.app.ui.settings.GlassGroup
 import com.carlink.app.ui.settings.GroupDivider
-import com.carlink.app.ui.settings.GroupHeader
 import com.carlink.app.ui.settings.RowGlyph
-import com.carlink.app.ui.settings.SelectableGlass
-import com.carlink.app.ui.settings.Tag
 import com.carlink.app.ui.settings.isCar
 import com.carlink.app.ui.settings.rowPadding
 import com.carlink.app.ui.theme.CarLinkTheme
 import com.carlink.app.ui.theme.CarLinkTokens
 import com.carlink.app.ui.theme.UiProfile
-import com.carlink.app.ui.theme.WidthClass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -123,7 +120,7 @@ internal data class DiagnosticsUi(
     val link: LinkState,
     val connectedSince: Long?,
     val attemptStartedAt: Long?,
-    /** Null while the checks run. */
+    /** Null while the checks run; their rows ([checkIds]) are there already. */
     val checks: List<CheckResult>?,
     /** Newest first; null while the engine logs are read. */
     val log: List<LogLine>?,
@@ -131,6 +128,8 @@ internal data class DiagnosticsUi(
     val health: List<com.carlink.core.connection.PhoneHealth> = emptyList(),
     /** This device and each known phone, with the facts detected and where each came from. */
     val detected: List<DetectedDevice> = emptyList(),
+    /** Every check this stereo gets, in row order. */
+    val checkIds: List<CheckId> = CheckId.entries.filter { id -> checks == null || checks.any { it.id == id } },
 )
 
 internal interface DiagnosticsActions {
@@ -140,22 +139,21 @@ internal interface DiagnosticsActions {
     fun copyLog() {}
     /** "Report a problem on GitHub" ([rememberReportProblem]). */
     fun reportProblem() {}
-    fun back() {}
 }
 
 /** The connection-log filter chips. */
 internal enum class LogFilter(val source: LogSource?) { ALL(null), CARPLAY(LogSource.CARPLAY), ANDROID_AUTO(LogSource.ANDROID_AUTO), CARLINK(LogSource.CARLINK) }
 
 /**
- * Diagnostics: "why isn't it working" in one place. A summary, the live session, readiness
- * checks (re-run on every resume, e.g. back from a system settings page) and the connection log
- * of both engines and CarLink itself, all on CarLink's own canvas: nothing opens an engine screen.
+ * Diagnostics: "why isn't it working" in one place, as a page of the menu ([MenuFrame]). A summary,
+ * readiness checks (re-run on every resume, e.g. back from a system settings page), the live session
+ * and the connection log of both engines and CarLink itself; nothing opens an engine screen.
  *
- * Wide windows: summary, session and checks on the start side, the log filling the end side.
- * Narrow windows: one column; on COMPACT the checks come before the session.
+ * Every row is there from the first frame, in one order; answers fill in. What can grow (the phones'
+ * records and the detected facts) comes last, so nothing above it moves.
  */
 @Composable
-fun DiagnosticsScreen(vm: CarLinkViewModel, onBack: () -> Unit, openSettings: (SettingsCategory) -> Unit) {
+internal fun DiagnosticsPane(vm: CarLinkViewModel, modifier: Modifier, toMenu: (() -> Unit)?, openPage: (MenuPage) -> Unit) {
     val context = LocalContext.current
     val home by vm.home.collectAsStateWithLifecycle()
     val connection by vm.connection.collectAsStateWithLifecycle()
@@ -173,8 +171,9 @@ fun DiagnosticsScreen(vm: CarLinkViewModel, onBack: () -> Unit, openSettings: (S
         wirelessOnExternalBluetooth = connection.wirelessOnExternalBluetooth,
     )
     val checks by produceState<List<CheckResult>?>(null, inputs, resumes) {
-        value = withContext(Dispatchers.Default) { Checks.sorted(Checks.evaluate(context, inputs)) }
+        value = withContext(Dispatchers.Default) { Checks.evaluate(context, inputs) }
     }
+    val checkIds = remember { Checks.ids(context) }
     val log = rememberConnectionLog()
 
     // A permission is asked for once from here; after that (or when Android stops showing the
@@ -225,7 +224,7 @@ fun DiagnosticsScreen(vm: CarLinkViewModel, onBack: () -> Unit, openSettings: (S
                         permissionLauncher.launch(fix.permissions.toTypedArray())
                     }
             }
-            override fun openSettings(category: SettingsCategory) = openSettings(category)
+            override fun openSettings(category: SettingsCategory) = openPage(MenuPage.of(category))
             override fun shareLog() {
                 scope.launch { shareConnectionLog(context) }
             }
@@ -233,13 +232,12 @@ fun DiagnosticsScreen(vm: CarLinkViewModel, onBack: () -> Unit, openSettings: (S
                 scope.launch { copyConnectionLog(context) }
             }
             override fun reportProblem() = reportProblem()
-            override fun back() = onBack()
         }
     }
     val detected by produceState<List<DetectedDevice>>(emptyList(), health, home.phones, resumes) {
         value = withContext(Dispatchers.Default) { detectedDevices(context) }
     }
-    DiagnosticsContent(DiagnosticsUi(home.link, home.connectedSince, attemptStartedAt, checks, log, health, detected), actions)
+    DiagnosticsContent(DiagnosticsUi(home.link, home.connectedSince, attemptStartedAt, checks, log, health, detected, checkIds), actions, modifier, toMenu)
 }
 
 /**
@@ -270,216 +268,115 @@ private fun rememberConnectionLog(): List<LogLine>? {
 }
 
 @Composable
-internal fun DiagnosticsContent(ui: DiagnosticsUi, actions: DiagnosticsActions, initialFilter: LogFilter = LogFilter.ALL,
-                                initialPassedOpen: Boolean = false) = com.carlink.app.ui.flow.FlowMaterial {
-    val dimens = CarLinkTokens.dimens
-    val compact = CarLinkTokens.layout.width == WidthClass.COMPACT
+internal fun DiagnosticsContent(ui: DiagnosticsUi, actions: DiagnosticsActions, modifier: Modifier = Modifier, toMenu: (() -> Unit)? = null,
+                                initialFilter: LogFilter = LogFilter.ALL, initialItem: Int = 0) {
     var filter by rememberSaveable { mutableStateOf(initialFilter) }
-    PremiumScreen(stringResource(R.string.carlink_diag_title), onBack = actions::back) { margin ->
-        val gap = if (isCar) 24.dp else 16.dp
-        val twoPane = maxWidth >= 840.dp && maxHeight >= 420.dp
-        // What needs attention comes first (on a 1280×720 stereo it would otherwise sit below the
-        // fold under the session cards).
-        val checksFirst = (ui.checks?.let(Checks::problemCount) ?: 0) > 0
-        if (twoPane) {
-            Row(Modifier.fillMaxSize().padding(horizontal = margin)) {
-                Column(
-                    Modifier.weight(0.47f).fillMaxHeight().verticalScroll(rememberScrollState())
-                        .padding(top = 8.dp, bottom = dimens.gutter),
-                    verticalArrangement = Arrangement.spacedBy(gap),
-                ) {
-                    Summary(ui.checks, null)
-                    if (checksFirst) ChecksCard(ui.checks, actions, initialPassedOpen)
-                    SessionCard(ui)
-                    PhonesHealthCard(ui.health)
-                    DetectionCard(ui.detected)
-                    if (!checksFirst) ChecksCard(ui.checks, actions, initialPassedOpen)
-                    CallAudioTestCard(ui.link.stage != LinkStage.IDLE)
-                }
-                Spacer(Modifier.width(dimens.gutter * 1.5f))
-                LogPanel(ui.log, filter, { filter = it }, actions::shareLog, actions::copyLog, actions::reportProblem, takeFocus = true,
-                    modifier = Modifier.weight(0.53f).fillMaxHeight().padding(top = 8.dp, bottom = dimens.gutter))
-            }
-        } else {
-            val logHeight = (maxHeight * 0.8f).coerceIn(360.dp, 760.dp)
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Column(
-                    Modifier.widthIn(max = dimens.contentMaxWidth).fillMaxHeight().verticalScroll(rememberScrollState())
-                        .padding(horizontal = margin).padding(top = 8.dp, bottom = dimens.gutter * 2),
-                    verticalArrangement = Arrangement.spacedBy(gap),
-                ) {
-                    Summary(ui.checks, actions::reportProblem)
-                    if (compact || checksFirst) {
-                        ChecksCard(ui.checks, actions, initialPassedOpen); SessionCard(ui); PhonesHealthCard(ui.health); DetectionCard(ui.detected)
-                    } else {
-                        SessionCard(ui); PhonesHealthCard(ui.health); DetectionCard(ui.detected); ChecksCard(ui.checks, actions, initialPassedOpen)
-                    }
-                    CallAudioTestCard(ui.link.stage != LinkStage.IDLE)
-                    LogPanel(ui.log, filter, { filter = it }, actions::shareLog, actions::copyLog, actions::reportProblem, takeFocus = false, modifier = Modifier.fillMaxWidth().height(logHeight))
-                }
-            }
+    var open by rememberSaveable { mutableStateOf<CheckId?>(null) }
+    MenuPane(stringResource(R.string.carlink_diag_title), modifier, toMenu?.let { stringResource(R.string.carlink_settings_title) to it },
+        rememberLazyListState(initialItem)) {
+        item("summary") { Summary(ui.checks, actions::reportProblem) }
+        item("checks") { ChecksGroup(ui, actions) { open = it } }
+        item("session") { SessionGroup(ui) }
+        item("call-test") { CallAudioTestCard(ui.link.stage != LinkStage.IDLE) }
+        item("log") {
+            LogPanel(ui.log, filter, { filter = it }, actions, Modifier.fillParentMaxHeight(0.72f))
         }
+        item("phones") { PhonesHealthCard(ui.health) }
+        item("detected") { DetectionCard(ui.detected) }
     }
+    ui.checks?.firstOrNull { it.id == open }?.let { result -> CheckSheet(result, actions) { open = null } }
 }
 
 // ---- Summary ------------------------------------------------------------------------------
 
 /** The headline: are we ready? One glyph, one sentence, and "Report on GitHub" always in sight. */
 @Composable
-private fun Summary(checks: List<CheckResult>?, onReport: (() -> Unit)?) {
-    val colors = CarLinkTokens.colors
-    val scheme = MaterialTheme.colorScheme
+private fun Summary(checks: List<CheckResult>?, onReport: () -> Unit) {
+    val c = flowColors
+    val s = flowSizes
     val problems = checks?.let(Checks::problemCount)
     val failed = checks?.any { it.status == CheckStatus.FAIL } == true
     val (icon, tint) = when {
-        problems == null -> R.drawable.carlink_ic_sync to scheme.onSurfaceVariant
-        problems == 0 -> R.drawable.carlink_ic_check_circle_filled to colors.success
-        failed -> R.drawable.carlink_ic_error_filled to scheme.error
-        else -> R.drawable.carlink_ic_warning_filled to colors.warning
+        problems == null -> R.drawable.carlink_ic_sync to c.dim
+        problems == 0 -> R.drawable.carlink_ic_check_circle_filled to c.ok
+        failed -> R.drawable.carlink_ic_error_filled to c.err
+        else -> R.drawable.carlink_ic_warning_filled to c.warn
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically) {
-        com.carlink.app.ui.premium.IconTile(icon, tint = tint, size = if (isCar) 88.dp else 56.dp)
-        Spacer(Modifier.width(if (isCar) 28.dp else 18.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                when {
-                    problems == null -> stringResource(R.string.carlink_diag_checking)
-                    problems == 0 -> stringResource(R.string.carlink_diag_checks_all_passed)
-                    else -> pluralStringResource(R.plurals.carlink_diag_checks_problems, problems, problems)
-                },
-                style = MaterialTheme.typography.headlineMedium, color = scheme.onSurface, modifier = Modifier.semantics { heading() },
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.carlink_diag_summary_body), style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant)
-            if (onReport != null) {
-                Spacer(Modifier.height(if (isCar) 16.dp else 10.dp))
-                ReportButton(onReport, takeFocus = true)
+    Column(Modifier.fillMaxWidth().padding(horizontal = rowPadding).padding(bottom = s.gap * 2), verticalArrangement = Arrangement.spacedBy(s.gap)) {
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(icon), null, Modifier.size(s.icon * 1.4f), tint = tint)
+            Spacer(Modifier.width(s.gap))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when (problems) {
+                        null -> stringResource(R.string.carlink_diag_checking)
+                        0 -> stringResource(R.string.carlink_diag_checks_all_passed)
+                        else -> pluralStringResource(R.plurals.carlink_diag_checks_problems, problems, problems)
+                    },
+                    style = flowText(s.body), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(stringResource(R.string.carlink_diag_summary_body), style = flowText(s.label), color = c.dim)
             }
         }
+        GlassButton(stringResource(R.string.carlink_report_action), onReport)
     }
-}
-
-/** Report on GitHub; with [takeFocus], wheel and D-pad start on it, the screen's main action. */
-@Composable
-private fun ReportButton(onReport: () -> Unit, takeFocus: Boolean) {
-    val report = remember { androidx.compose.ui.focus.FocusRequester() }
-    val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode
-    LaunchedEffect(inputMode, takeFocus) {
-        if (takeFocus && inputMode == androidx.compose.ui.input.InputMode.Keyboard) runCatching { report.requestFocus() }
-    }
-    GlassButton(stringResource(R.string.carlink_report_action), onReport, Modifier.focusRequester(report), icon = R.drawable.carlink_ic_qr_code_2)
 }
 
 // ---- Live session -------------------------------------------------------------------------
 
+/** The session's facts: the same six tiles and the same detail line whether or not a phone is there. */
 @Composable
-private fun SessionCard(ui: DiagnosticsUi) {
+private fun SessionGroup(ui: DiagnosticsUi) {
     val link = ui.link
-    GlassGroup(header = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { GroupHeader(stringResource(R.string.carlink_diag_live_session), icon = R.drawable.carlink_ic_monitor_heart) }
-            if (link.stage != LinkStage.IDLE) StageTag(link.stage)
-        }
-    }) {
-        Column(Modifier.fillMaxWidth().padding(start = rowPadding, end = rowPadding, top = 12.dp, bottom = rowPadding)) {
-            if (link.stage == LinkStage.IDLE) IdleSession() else ActiveSession(ui)
-        }
-    }
-}
-
-@Composable
-private fun StageTag(stage: LinkStage) {
-    val colors = CarLinkTokens.colors
-    val scheme = MaterialTheme.colorScheme
-    // The same tell-tale as Home's: a lit dot in the state's colour.
-    val color = when (stage) {
-        LinkStage.CONNECTED -> colors.success
-        LinkStage.FAILED -> scheme.error
-        else -> scheme.primary
-    }
-    Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { com.carlink.app.ui.premium.TellTale(stageName(stage), color) }
-}
-
-@Composable
-private fun IdleSession() {
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        RowGlyph(R.drawable.carlink_ic_link_off, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(if (isCar) 24.dp else 16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.carlink_diag_idle_title), style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.carlink_diag_idle_body), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun ActiveSession(ui: DiagnosticsUi) {
-    val link = ui.link
-    val scheme = MaterialTheme.colorScheme
-    val unknown = stringResource(R.string.carlink_diag_not_known)
+    val c = flowColors
+    val none = stringResource(R.string.carlink_diag_none)
+    val idle = link.stage == LinkStage.IDLE
+    val connecting = link.stage == LinkStage.WAITING || link.stage == LinkStage.CONNECTING
     // Time on the clock: connected time once live, the attempt's time while it runs, none after a failure.
-    val (timerLabel, since) = when (link.stage) {
-        LinkStage.CONNECTED -> stringResource(R.string.carlink_diag_tile_connected_for) to ui.connectedSince
-        LinkStage.WAITING, LinkStage.CONNECTING -> stringResource(R.string.carlink_diag_tile_attempt) to ui.attemptStartedAt
-        else -> null to null
-    }
-    val elapsed = rememberElapsed(since)
-
-    Text(link.phoneName ?: stringResource(R.string.carlink_diag_phone_unnamed), style = MaterialTheme.typography.headlineMedium,
-        color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Spacer(Modifier.height(if (isCar) 20.dp else 14.dp))
-
-    data class Tile(val label: String, val value: String)
-    val tiles = buildList {
-        add(Tile(stringResource(R.string.carlink_diag_tile_engine), link.engine?.let { engineName(it) } ?: unknown))
-        add(Tile(stringResource(R.string.carlink_diag_tile_transport), link.transport?.let { transportName(it) } ?: unknown))
-        if (link.stepCount > 0 && (link.stage == LinkStage.WAITING || link.stage == LinkStage.CONNECTING)) {
-            add(Tile(stringResource(R.string.carlink_diag_tile_step),
-                stringResource(R.string.carlink_diag_step_value, link.step.coerceIn(1, link.stepCount), link.stepCount)))
-        }
-        if (timerLabel != null && elapsed != null) add(Tile(timerLabel, formatElapsed(elapsed)))
-    }
-    StatGrid(tiles.size, minTileWidth = if (isCar) 200.dp else 130.dp) { i, m ->
-        StatTile(tiles[i].label, tiles[i].value, m)
-    }
-
+    val elapsed = rememberElapsed(when {
+        link.stage == LinkStage.CONNECTED -> ui.connectedSince
+        connecting -> ui.attemptStartedAt
+        else -> null
+    })
+    val tiles = listOf(
+        R.string.carlink_diag_tile_status to stageName(link.stage),
+        R.string.carlink_diag_phone_unnamed to (link.phoneName?.takeUnless { idle } ?: none),
+        R.string.carlink_diag_tile_engine to (link.engine?.takeUnless { idle }?.let { engineName(it) } ?: none),
+        R.string.carlink_diag_tile_transport to (link.transport?.takeUnless { idle }?.let { transportName(it) } ?: none),
+        R.string.carlink_diag_tile_step to (if (connecting && link.stepCount > 0)
+            stringResource(R.string.carlink_diag_step_value, link.step.coerceIn(1, link.stepCount), link.stepCount) else none),
+        R.string.carlink_diag_tile_time to (elapsed?.let { formatElapsed(it) } ?: none),
+    )
     // The driver's wording of why it waits; a failure's own detail; never the internal "phone_not_answering" marker.
     val detail = com.carlink.app.ui.home.noticeText(link)
         ?: link.detail?.takeIf { it.isNotBlank() && it != com.carlink.core.connection.DETAIL_PHONE_NOT_ANSWERING }
-    if (detail != null) {
-        val failed = link.stage == LinkStage.FAILED
-        Spacer(Modifier.height(CarLinkTokens.dimens.targetGap))
-        StatTile(stringResource(if (failed) R.string.carlink_diag_tile_last_error else R.string.carlink_diag_tile_current_step),
-            detail, Modifier.fillMaxWidth(), tint = if (failed) scheme.error else null, maxLines = 6)
+    val failed = link.stage == LinkStage.FAILED
+    SettingsGroup(stringResource(R.string.carlink_diag_live_session)) {
+        Column(Modifier.fillMaxWidth().padding(rowPadding), verticalArrangement = Arrangement.spacedBy(CarLinkTokens.dimens.targetGap)) {
+            StatGrid(tiles.size, minTileWidth = if (isCar) 220.dp else 130.dp, maxColumns = 3) { i, m ->
+                StatTile(stringResource(tiles[i].first), tiles[i].second, m)
+            }
+            StatTile(stringResource(if (failed) R.string.carlink_diag_tile_last_error else R.string.carlink_diag_tile_detail),
+                detail ?: if (idle) stringResource(R.string.carlink_diag_idle_body) else none, Modifier.fillMaxWidth(),
+                tint = if (failed) c.err else null, lines = if (isCar) 2 else 3)
+        }
     }
 }
 
-/** A value on a lighter glass tile: label above, value in tabular figures. */
+/** A value on a quiet panel: its label above it. Always [lines] lines tall, however much there is to say. */
 @Composable
-internal fun StatTile(label: String, value: String, modifier: Modifier, tint: Color? = null, maxLines: Int = 2, labelLines: Int = 1) {
-    val scheme = MaterialTheme.colorScheme
+internal fun StatTile(label: String, value: String, modifier: Modifier, tint: Color? = null, lines: Int = 1) {
+    val c = flowColors
+    val s = flowSizes
     Column(
-        modifier.clip(MaterialTheme.shapes.medium).background(scheme.onSurface.copy(alpha = 0.05f))
-            .padding(horizontal = if (isCar) 24.dp else 16.dp, vertical = if (isCar) 18.dp else 12.dp)
+        modifier.background(c.panel, RoundedCornerShape(s.radius)).padding(horizontal = if (isCar) 20.dp else 14.dp, vertical = if (isCar) 14.dp else 10.dp)
             .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = CarLinkTokens.colors.onSurfaceTertiary, maxLines = labelLines,
+        Text(label, style = flowText(s.label), color = c.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = flowText(s.body).merge(TextStyle(fontFeatureSettings = "tnum")), color = tint ?: c.fg, minLines = lines, maxLines = lines,
             overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.Top) {
-            if (tint != null) {
-                Icon(painterResource(R.drawable.carlink_ic_error_filled), null, Modifier.padding(top = 2.dp).size(if (isCar) 28.dp else 18.dp),
-                    tint = tint)
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(value, style = MaterialTheme.typography.titleMedium.merge(TextStyle(fontFeatureSettings = "tnum")),
-                color = tint ?: scheme.onSurface, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-        }
     }
 }
 
@@ -508,143 +405,134 @@ private fun rememberElapsed(since: Long?): Long? {
 // ---- Checks -------------------------------------------------------------------------------
 
 @Composable
-private fun ChecksCard(checks: List<CheckResult>?, actions: DiagnosticsActions, initialPassedOpen: Boolean = false) {
-    GlassGroup(header = { GroupHeader(stringResource(R.string.carlink_diag_checks), icon = R.drawable.carlink_ic_check_circle) }) {
-        Spacer(Modifier.height(4.dp))
-        if (checks == null) {
-            Text(stringResource(R.string.carlink_diag_checking), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = rowPadding, end = rowPadding, bottom = rowPadding))
-            return@GlassGroup
-        }
-        // Problems and notes in full; the passes fold into one row that opens them.
-        val (passed, open) = checks.partition { it.status == CheckStatus.PASS }
-        var showPassed by rememberSaveable { mutableStateOf(initialPassedOpen) }
-        Checks.sorted(open).forEachIndexed { index, result ->
+private fun ChecksGroup(ui: DiagnosticsUi, actions: DiagnosticsActions, onOpen: (CheckId) -> Unit) {
+    SettingsGroup(stringResource(R.string.carlink_diag_checks)) {
+        ui.checkIds.forEachIndexed { index, id ->
             if (index > 0) GroupDivider()
-            CheckLine(result, actions)
+            CheckRow(id, ui.checks?.firstOrNull { it.id == id }, actions) { onOpen(id) }
         }
-        if (passed.isNotEmpty()) {
-            if (open.isNotEmpty()) GroupDivider()
-            SettingsRow(pluralStringResource(R.plurals.carlink_diag_checks_passed, passed.size, passed.size),
-                icon = R.drawable.carlink_ic_check_circle_filled, onClick = { showPassed = !showPassed }, role = Role.Button,
-                value = stringResource(if (showPassed) R.string.carlink_diag_checks_hide else R.string.carlink_diag_checks_show))
-            if (showPassed) passed.forEach { result ->
-                GroupDivider()
-                CheckLine(result, actions)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
     }
 }
 
 /**
- * One readiness check: status glyph (never color alone), title, supporting text, an optional
- * note, and at most one action. The text merges into one screen-reader node; the action stays
- * a separate target. On narrow cards the action moves under the text.
+ * One readiness check: what it looks at, then the answer ("Checking…" until there is one), with a
+ * glyph as well as a colour. One height for every answer; the rest of a long one opens in a sheet.
  */
 @Composable
-private fun CheckLine(result: CheckResult, actions: DiagnosticsActions) {
-    val text = checkText(result)
-    val scheme = MaterialTheme.colorScheme
-    // Automatic connection that is simply off is turned on in Settings, not by a system screen.
-    val settingsLink = result.id == CheckId.AUTO_CONNECT && result.status == CheckStatus.INFO
-    val label = text.fixLabel ?: if (settingsLink) stringResource(R.string.carlink_diag_open_settings) else null
-    val onAction: (() -> Unit)? = result.fix?.let { fix -> { actions.fix(fix) } }
-        ?: if (settingsLink) ({ actions.openSettings(SettingsCategory.CONNECTION) }) else null
-    val actionDescription = stringResource(R.string.carlink_diag_fix_a11y, text.title)
+private fun CheckRow(id: CheckId, result: CheckResult?, actions: DiagnosticsActions, onOpen: () -> Unit) {
+    val c = flowColors
+    val s = flowSizes
+    val name = checkName(id)
+    val text = result?.let { checkText(it) }
+    val fix = result?.let { checkFix(it, text?.fixLabel, actions) }
+    val more = text?.supporting != null || text?.note != null || fix != null
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val stack = maxWidth < if (isCar) 680.dp else 440.dp
-        val action: (@Composable (Modifier) -> Unit)? = if (label != null && onAction != null) {
-            { m -> GlassButton(label, onAction, m.semantics { contentDescription = actionDescription }) }
-        } else null
-        val glyph = if (isCar) 56.dp else 40.dp
-        Column(Modifier.fillMaxWidth().padding(horizontal = rowPadding, vertical = if (isCar) 18.dp else 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // The glyph lines up with the title, so long texts hang under it instead of centring on it.
-                Row(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.Top) {
-                    StatusGlyph(result.status, glyph)
-                    Spacer(Modifier.width(if (isCar) 24.dp else 16.dp))
-                    Column(Modifier.weight(1f).padding(top = if (isCar) 10.dp else 9.dp)) {
-                        Text(text.title, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-                        if (text.supporting != null) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(text.supporting, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-                        }
-                        if (text.note != null) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(text.note, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                if (action != null && !stack) {
-                    Spacer(Modifier.width(CarLinkTokens.dimens.targetGap))
-                    action(Modifier)
+        val wide = maxWidth >= 560.dp
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = s.row * 1.15f).flowFocus().clickable(enabled = more, role = Role.Button, onClick = onOpen)
+                .padding(horizontal = rowPadding, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                StatusGlyph(result?.status)
+                Spacer(Modifier.width(if (isCar) 18.dp else 12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(name, style = flowText(s.body), color = c.fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(text?.title ?: stringResource(R.string.carlink_diag_checking), style = flowText(s.label), maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, color = when (result?.status) {
+                            CheckStatus.FAIL -> c.err
+                            CheckStatus.WARN -> c.warn
+                            else -> c.dim
+                        })
                 }
             }
-            if (action != null && stack) {
-                Spacer(Modifier.height(12.dp))
-                action(Modifier.padding(start = glyph + if (isCar) 24.dp else 16.dp))
+            if (fix != null && wide) {
+                val description = stringResource(R.string.carlink_diag_fix_a11y, name)
+                Spacer(Modifier.width(s.gap))
+                GlassButton(fix.first, fix.second, Modifier.semantics { contentDescription = description })
             }
+            Spacer(Modifier.width(if (isCar) 16.dp else 12.dp))
+            // Its place is kept on rows with nothing more to say.
+            Icon(painterResource(R.drawable.carlink_ic_chevron_right), null, Modifier.size(s.icon * 0.93f), tint = if (more) c.faint else Color.Transparent)
         }
     }
 }
 
+/** What a check says in full, with its one way to put it right. */
 @Composable
-private fun StatusGlyph(status: CheckStatus, size: Dp) {
-    val colors = CarLinkTokens.colors
-    val scheme = MaterialTheme.colorScheme
+private fun CheckSheet(result: CheckResult, actions: DiagnosticsActions, onDismiss: () -> Unit) {
+    val s = flowSizes
+    val text = checkText(result)
+    val fix = checkFix(result, text.fixLabel, actions)
+    GlassSheet(onDismiss) {
+        SheetHeader(text.title, text.supporting)
+        if (text.note != null) {
+            Spacer(Modifier.height(s.gap))
+            Text(text.note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (fix != null) {
+            Spacer(Modifier.height(s.gap * 1.5f))
+            FlowButton(fix.first, ButtonStyle.SOLID, { onDismiss(); fix.second() }, compact = true)
+        }
+    }
+}
+
+/** A check's action and its label. Automatic connection that is simply off is turned on in Settings, not by a system screen. */
+@Composable
+private fun checkFix(result: CheckResult, label: String?, actions: DiagnosticsActions): Pair<String, () -> Unit>? {
+    val fix = result.fix
+    return when {
+        fix != null && label != null -> label to { actions.fix(fix) }
+        result.id == CheckId.AUTO_CONNECT && result.status == CheckStatus.INFO ->
+            stringResource(R.string.carlink_diag_open_settings) to { actions.openSettings(SettingsCategory.CONNECTION) }
+        else -> null
+    }
+}
+
+@Composable
+private fun StatusGlyph(status: CheckStatus?) {
+    val c = flowColors
     val (icon, tint, label) = when (status) {
-        CheckStatus.PASS -> Triple(R.drawable.carlink_ic_check_circle_filled, colors.success, R.string.carlink_diag_status_pass)
-        CheckStatus.WARN -> Triple(R.drawable.carlink_ic_warning_filled, colors.warning, R.string.carlink_diag_status_warn)
-        CheckStatus.FAIL -> Triple(R.drawable.carlink_ic_error_filled, scheme.error, R.string.carlink_diag_status_fail)
-        CheckStatus.INFO -> Triple(R.drawable.carlink_ic_info, scheme.onSurfaceVariant, R.string.carlink_diag_status_info)
+        CheckStatus.PASS -> Triple(R.drawable.carlink_ic_check_circle_filled, c.ok, R.string.carlink_diag_status_pass)
+        CheckStatus.WARN -> Triple(R.drawable.carlink_ic_warning_filled, c.warn, R.string.carlink_diag_status_warn)
+        CheckStatus.FAIL -> Triple(R.drawable.carlink_ic_error_filled, c.err, R.string.carlink_diag_status_fail)
+        CheckStatus.INFO -> Triple(R.drawable.carlink_ic_info, c.dim, R.string.carlink_diag_status_info)
+        null -> Triple(R.drawable.carlink_ic_sync, c.faint, null)
     }
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(tint.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), stringResource(label), Modifier.size(size * 0.55f), tint = tint)
-    }
+    Icon(painterResource(icon), label?.let { stringResource(it) }, Modifier.size(flowSizes.icon), tint = tint)
 }
 
 // ---- Connection log -----------------------------------------------------------------------
 
+/** The log in a panel of its own height: it scrolls inside it, so new lines never move the page. */
 @Composable
-private fun LogPanel(log: List<LogLine>?, filter: LogFilter, onFilter: (LogFilter) -> Unit, onShare: () -> Unit, onCopy: () -> Unit,
-                     onReport: () -> Unit, takeFocus: Boolean, modifier: Modifier) {
-    val scheme = MaterialTheme.colorScheme
+private fun LogPanel(log: List<LogLine>?, filter: LogFilter, onFilter: (LogFilter) -> Unit, actions: DiagnosticsActions, lines: Modifier) {
+    val c = flowColors
+    val s = flowSizes
     val shown = remember(log, filter) { log?.let { lines -> filter.source?.let { s -> lines.filter { it.source == s } } ?: lines } }
-    GlassCard(modifier, contentPadding = PaddingValues(0.dp)) {
-        Column(Modifier.fillMaxSize()) {
-            Column(Modifier.padding(start = rowPadding, end = rowPadding, top = if (isCar) 24.dp else 16.dp)) {
-                GroupHeader(stringResource(R.string.carlink_diag_log_title), icon = R.drawable.carlink_ic_terminal)
-                Spacer(Modifier.height(if (isCar) 4.dp else 2.dp))
-                Text(stringResource(R.string.carlink_diag_log_body), style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant)
-                Spacer(Modifier.height(if (isCar) 14.dp else 10.dp))
+    Column(Modifier.padding(bottom = s.gap * 2)) {
+        SettingsGroup(stringResource(R.string.carlink_diag_log_title)) {
+            Column(Modifier.padding(horizontal = rowPadding), verticalArrangement = Arrangement.spacedBy(s.gap)) {
+                Text(stringResource(R.string.carlink_diag_log_body), style = flowText(s.label), color = c.dim)
                 // Share log, Copy full log and Report on GitHub (drivers look for the report QR here, #103); they wrap on a narrow pane.
                 androidx.compose.foundation.layout.FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(CarLinkTokens.dimens.targetGap),
                     verticalArrangement = Arrangement.spacedBy(CarLinkTokens.dimens.targetGap)) {
-                    GlassButton(stringResource(R.string.carlink_diag_log_share), onShare, icon = R.drawable.carlink_ic_ios_share)
-                    GlassButton(stringResource(R.string.carlink_diag_log_copy), onCopy, icon = R.drawable.carlink_ic_content_copy)
-                    ReportButton(onReport, takeFocus)
+                    GlassButton(stringResource(R.string.carlink_diag_log_share), actions::shareLog)
+                    GlassButton(stringResource(R.string.carlink_diag_log_copy), actions::copyLog)
+                    GlassButton(stringResource(R.string.carlink_report_action), actions::reportProblem)
                 }
-                Spacer(Modifier.height(if (isCar) 18.dp else 12.dp))
+                FlowSegmented(LogFilter.entries.map { it to filterName(it) }, filter, onFilter)
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = rowPadding),
-                horizontalArrangement = Arrangement.spacedBy(if (isCar) 12.dp else 8.dp)) {
-                LogFilter.entries.forEach { f -> FilterPill(filterName(f), f == filter) { onFilter(f) } }
-            }
-            Spacer(Modifier.height(if (isCar) 16.dp else 10.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(scheme.onSurface.copy(alpha = 0.08f)))
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                when {
-                    shown == null -> LogMessage(R.drawable.carlink_ic_sync, stringResource(R.string.carlink_diag_log_loading), null)
-                    shown.isEmpty() -> LogMessage(R.drawable.carlink_ic_terminal,
-                        if (filter == LogFilter.ALL) stringResource(R.string.carlink_diag_log_empty_title)
-                        else stringResource(R.string.carlink_diag_log_empty_filtered, filterName(filter)),
-                        stringResource(R.string.carlink_diag_log_empty_body))
-                    else -> LogLines(shown)
-                }
+        }
+        Box(lines.fillMaxWidth().padding(horizontal = rowPadding).background(c.panel, RoundedCornerShape(s.radius))) {
+            when {
+                shown == null -> LogMessage(R.drawable.carlink_ic_sync, stringResource(R.string.carlink_diag_log_loading), null)
+                shown.isEmpty() -> LogMessage(R.drawable.carlink_ic_terminal,
+                    if (filter == LogFilter.ALL) stringResource(R.string.carlink_diag_log_empty_title)
+                    else stringResource(R.string.carlink_diag_log_empty_filtered, filterName(filter)),
+                    stringResource(R.string.carlink_diag_log_empty_body))
+                else -> LogLines(shown)
             }
         }
     }
@@ -656,17 +544,6 @@ private fun filterName(filter: LogFilter): String = when (filter) {
     LogFilter.CARPLAY -> engineName(Engine.CARPLAY)
     LogFilter.ANDROID_AUTO -> engineName(Engine.ANDROID_AUTO)
     LogFilter.CARLINK -> stringResource(R.string.app_name)
-}
-
-@Composable
-private fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    SelectableGlass(selected, onClick, Modifier.heightIn(min = CarLinkTokens.dimens.minTouch), shape = CircleShape) {
-        Box(Modifier.heightIn(min = CarLinkTokens.dimens.minTouch).padding(horizontal = if (isCar) 22.dp else 16.dp),
-            contentAlignment = Alignment.Center) {
-            Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) scheme.primary else scheme.onSurface, maxLines = 1)
-        }
-    }
 }
 
 @Composable
@@ -762,7 +639,7 @@ internal fun previewStereoChecks(likely: Boolean = true): List<CheckResult> {
         adapter = com.carlink.core.detect.AdapterFacts(present = true, enabled = true, addressReal = !likely),
         bondedCount = 1, knownPhones = emptyList(),
     )
-    return Checks.sorted(listOf(
+    return listOf(
         CheckResult(CheckId.CARPLAY_AUTHENTICATION, CheckStatus.PASS, authSource = CarPlayAuthSource.BUNDLED),
         CheckResult(CheckId.BLUETOOTH, CheckStatus.PASS),
         Checks.stereoBluetooth(report, overridden = false),
@@ -771,7 +648,7 @@ internal fun previewStereoChecks(likely: Boolean = true): List<CheckResult> {
         CheckResult(CheckId.USB_HOST, CheckStatus.PASS),
         CheckResult(CheckId.H264_DECODER, CheckStatus.PASS, decoder = DecoderInfo("OMX.sprd.h264.decoder", 1920, 1088)),
         CheckResult(CheckId.WIFI_DIRECT, CheckStatus.PASS),
-    ))
+    )
 }
 
 internal val previewLink = LinkState(LinkStage.CONNECTING, Engine.CARPLAY, Transport.WIRELESS, "Sara’s iPhone", 3, 5,
@@ -794,7 +671,9 @@ private object PreviewActions : DiagnosticsActions
 @Composable
 private fun DiagnosticsCarPreview() {
     CarLinkTheme(profile = UiProfile.CAR) {
-        DiagnosticsContent(DiagnosticsUi(previewLink, null, SystemClock.elapsedRealtime() - 12_000, previewChecks, previewLog()), PreviewActions)
+        MenuFrame(MenuPage.DIAGNOSTICS, {}, {}, null, {}) { _, modifier, toMenu ->
+            DiagnosticsContent(DiagnosticsUi(previewLink, null, SystemClock.elapsedRealtime() - 12_000, previewChecks, previewLog()), PreviewActions, modifier, toMenu)
+        }
     }
 }
 
@@ -802,7 +681,9 @@ private fun DiagnosticsCarPreview() {
 @Composable
 private fun DiagnosticsPhonePreview() {
     CarLinkTheme(profile = UiProfile.HANDHELD) {
-        DiagnosticsContent(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, emptyList()), PreviewActions)
+        MenuFrame(MenuPage.DIAGNOSTICS, {}, {}, null, {}) { _, modifier, toMenu ->
+            DiagnosticsContent(DiagnosticsUi(LinkState.Idle, null, null, previewChecks, emptyList()), PreviewActions, modifier, toMenu)
+        }
     }
 }
 

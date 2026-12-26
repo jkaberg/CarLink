@@ -7,15 +7,9 @@
     <string name="carlink_home_eyebrow_connected">Connected</string>
     <string name="carlink_home_eyebrow_problem">Needs attention</string>
 
-    <string name="carlink_home_permission_title">One quick permission</string>
-    <string name="carlink_home_permission_body">CarLink needs nearby devices, location and the microphone to find your phone and run CarPlay or Android Auto.</string>
     <string name="carlink_home_permission_action">Allow</string>
 
-    <string name="carlink_home_bt_off_title">Bluetooth is off</string>
-    <string name="carlink_home_bt_off_body">Turn it on to connect wirelessly, or plug your phone in with a cable.</string>
-    <string name="carlink_home_bt_off_action">Turn on Bluetooth</string>
 
-    <string name="carlink_home_ready_title">Plug in or bring your phone close</string>
     <string name="carlink_home_ready_body">iPhone starts CarPlay. Android phones start Android Auto.</string>
     <string name="carlink_home_pair_action">Pair a phone</string>
 
@@ -23,7 +17,6 @@
     <string name="carlink_home_cancel">Cancel</string>
     <!-- The attempt's steps (LinkState.step 1-4): waiting for the phone, the phone answered, Wi-Fi link, picture. -->
     <!-- Under the progress line when the step names do not fit: "Step 2 of 4 · Identified". -->
-    <string name="carlink_home_step_of">Step %1$d of %2$d · %3$s</string>
 
     <string name="carlink_home_return">Return to %1$s</string>
     <string name="carlink_home_disconnect">Disconnect</string>
@@ -53,8 +46,6 @@
     <string name="carlink_home_add_phone">Add phone</string>
     <string name="carlink_home_new_iphone">Connect a new iPhone (through the stereo’s Bluetooth)</string>
     <string name="carlink_home_new_android">Connect a new Android phone (through the stereo’s Bluetooth)</string>
-    <string name="carlink_choose_phone_title">Two phones are trying to connect</string>
-    <string name="carlink_choose_phone_body">An iPhone and an Android phone are both connecting to this stereo. Pick the one to use.</string>
     <string name="carlink_choose_phone_later">Not now</string>
     <string name="carlink_choose_bt_title">Bluetooth</string>
     <string name="carlink_choose_bt_body">This stereo has two: its own module and Android’s. Use the one your phone is paired with.</string>
@@ -81,7 +72,6 @@
     <string name="carlink_home_same_wifi_save">Save</string>
     <string name="carlink_home_same_wifi_enter">Add password</string>
     <string name="carlink_home_same_wifi_invalid">Wi-Fi passwords have 8 to 63 characters.</string>
-    <string name="carlink_home_connecting_connect_bluetooth">Connect %1$s in Bluetooth. Android Auto starts by itself as soon as it\u2019s connected.</string>
     <string name="carlink_home_bluetooth_settings">Bluetooth settings</string>
     <!-- A wireless attempt the phone has not answered for 10 s (connection detail "phone_not_answering"). -->
     <string name="carlink_home_not_answering">Not answering yet</string>
@@ -90,10 +80,7 @@
     <!-- On the card of a phone that ran here on a cable but is not paired; the second when it is tapped with no cable in. -->
     <string name="carlink_home_cable_phone">Cable only</string>
     <string name="carlink_home_plug_in">%1$s isn’t plugged in. Connect it with its cable.</string>
-    <string name="carlink_home_not_answering_body_iphone">Unlock %1$s and check that its Bluetooth is on, or plug it in with a cable.</string>
-    <string name="carlink_home_not_answering_body_usb">Unlock %1$s and accept the prompt on its screen. If nothing happens, unplug it and plug it in again.</string>
     <string name="carlink_home_server_waiting">Looking for %1$s’s head unit server. Keep this screen on the phone’s hotspot. On the phone, open Android Auto’s settings, tap Version until developer settings unlock, then choose Start head unit server from the menu. It turns off when the phone restarts.</string>
-    <string name="carlink_home_not_answering_body_android">Make sure %1$s has Bluetooth on and is unlocked, then keep it near this screen. Android Auto starts by itself once it connects.</string>
     <!-- Connection v2: pre-flight problems and precise failures. -->
     <string name="carlink_home_error_bt_off_title">Bluetooth is off</string>
     <string name="carlink_home_error_bt_off_body">Wireless connections start over Bluetooth. Turn it on, or plug your phone in with a cable.</string>
@@ -133,7 +120,6 @@
     <string name="carlink_home_error_refused_body_direct">Try again. If it keeps happening, turn Wi-Fi off and on on the phone, or plug in with a cable.</string>
     <string name="carlink_home_error_no_answer_body_usb">Unlock your phone and accept the prompt on its screen. If nothing happens, unplug it and plug it in again.</string>
     <string name="carlink_home_error_weak_body_usb">Try again. If it keeps happening, unplug the phone and plug it in again, or try another cable.</string>
-    <string name="carlink_home_back">Back</string>
     <string name="carlink_home_error_wifi_other_title">This screen isn’t on %1$s</string>
     <string name="carlink_home_error_wifi_other_body">It’s on %1$s, but Same Wi-Fi is set up for %2$s. Add %1$s, or use Wi-Fi Direct, which needs no network.</string>
     <string name="carlink_home_use_wifi_instead">Add %1$s</string>
@@ -160,8 +146,6 @@
     <string name="carlink_home_error_external_bt_carplay_body">This stereo’s Bluetooth is a separate module, and CarPlay can’t start wirelessly through it. Connect your iPhone with a USB cable, or use this screen’s own Bluetooth if your iPhone is paired with it.</string>
     <string name="carlink_home_use_screen_bt">Use this screen’s Bluetooth</string>
     <string name="carlink_home_how_to_connect">How to connect with a cable</string>
-    <string name="carlink_home_cable_only_title">Plug in your phone</string>
-    <string name="carlink_home_cable_only_body">Wireless needs your phone to talk to this screen’s own Bluetooth. On this stereo that is a separate module apps can’t use, so connect with a USB cable\u00A0— CarPlay or Android Auto starts by itself.</string>
     <string name="carlink_home_direct_restarted_title">Wi-Fi Direct restarted this stereo</string>
     <string name="carlink_home_direct_restarted_body">This stereo’s system restarts when a phone connects over Wi-Fi Direct. Connect over your car’s hotspot instead: its name and password go in Settings › Connection.</string>
     <string name="carlink_home_direct_restarted_use_hotspot">Use car hotspot</string>
@@ -180,11 +164,9 @@
     <string name="carlink_home_fix_use_direct">Use Wi-Fi Direct</string>
     <string name="carlink_home_fix_open_wifi">Open Wi-Fi</string>
     <string name="carlink_home_fix_open_hotspot">Open hotspot settings</string>
-    <string name="carlink_switch_title">Switch to %1$s?</string>
     <string name="carlink_switch_body">%1$s will stop.</string>
     <string name="carlink_switch_confirm">Switch</string>
     <string name="carlink_switch_keep">Not now</string>
-    <string name="carlink_switch_how">%1$s · %2$s</string>
     <string name="carlink_switch_via_usb">Plugged in by USB</string>
     <string name="carlink_switch_via_wireless">Available wirelessly</string>
     <!--
@@ -237,6 +219,38 @@
 
     <!-- Home, Concept E "Flow Pro": strip, connection line, right panel and dock. -->
     <string name="carlink_home_which_phone">Which phone?</string>
-    <string name="carlink_home_another_phone">Another phone</string>
     <string name="carlink_home_switch_phone_heading">Switch phone</string>
+    <!-- Home's cards: each says what its phone does in one short line, and what the driver has to do in up to two. -->
+    <string name="carlink_home_title_add">Add your phone</string>
+    <string name="carlink_home_title_switch">Switch phone?</string>
+    <string name="carlink_home_open">Open</string>
+    <string name="carlink_home_connect">Connect</string>
+    <string name="carlink_home_help">Help</string>
+    <string name="carlink_home_close">Close</string>
+    <string name="carlink_home_open_bluetooth">Open Bluetooth</string>
+    <string name="carlink_home_how_to_connect_short">How to connect</string>
+    <string name="carlink_home_did_not_connect">Didn’t connect</string>
+    <string name="carlink_home_needs_ok">Needs your OK</string>
+    <string name="carlink_home_not_yet">Can’t connect yet</string>
+    <string name="carlink_home_say_permission">CarLink needs permission to find your phone</string>
+    <string name="carlink_home_say_bluetooth_off">Turn Bluetooth on, or plug in a cable</string>
+    <string name="carlink_home_say_cable">Plug it in with a USB cable</string>
+    <string name="carlink_home_say_not_answering">Unlock it and check that its Bluetooth is on</string>
+    <string name="carlink_home_say_not_answering_usb">Unlock it and accept its prompt, or plug it in again</string>
+    <string name="carlink_home_say_connect_bluetooth">Connect it in Bluetooth to start</string>
+    <string name="carlink_home_say_server">Start the head unit server on the phone</string>
+    <string name="carlink_home_say_stopped">%1$s stopped unexpectedly</string>
+    <!-- %1$s: CarPlay or Android Auto; %2$s: the phone it runs on. -->
+    <string name="carlink_home_say_switch">Switching ends %1$s on %2$s</string>
+    <!-- Adding a phone: the card shows this screen's Bluetooth name over these. -->
+    <string name="carlink_home_say_add">Pick this name in the phone’s Bluetooth, or plug it in</string>
+    <string name="carlink_home_say_add_unnamed">Pick this screen in the phone’s Bluetooth, or plug it in</string>
+    <string name="carlink_home_say_add_late">No phone yet. Pick this name in its Bluetooth</string>
+    <string name="carlink_home_say_not_visible">Phones can’t see this screen yet</string>
+    <string name="carlink_home_make_visible">Make visible</string>
+    <string name="carlink_home_say_pairing">Confirm the code on the phone and here</string>
+    <string name="carlink_home_say_kind">Which kind is it?</string>
+    <string name="carlink_home_added_iphone">iPhone</string>
+    <string name="carlink_home_added_android">Android</string>
+    <string name="carlink_home_settings_updating">Settings, downloading an update</string>
 </resources>

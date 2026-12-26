@@ -19,13 +19,9 @@
     <string name="carlink_diag_tile_engine">Engine</string>
     <string name="carlink_diag_tile_transport">Connection</string>
     <string name="carlink_diag_tile_step">Step</string>
-    <string name="carlink_diag_tile_connected_for">Connected for</string>
-    <string name="carlink_diag_tile_attempt">Time so far</string>
     <string name="carlink_diag_tile_last_error">Last error</string>
-    <string name="carlink_diag_tile_current_step">Current step</string>
     <!-- Step on the connection timeline, e.g. "2 of 5". -->
     <string name="carlink_diag_step_value">%1$d of %2$d</string>
-    <string name="carlink_diag_not_known">Not known yet</string>
 
     <!-- Checks -->
     <string name="carlink_diag_checks_all_passed">Everything looks ready</string>
@@ -33,6 +29,37 @@
         <item quantity="one">%d thing needs attention</item>
         <item quantity="other">%d things need attention</item>
     </plurals>
+
+    <!-- What each check looks at: the row title, whatever the answer. -->
+    <string name="carlink_check_auth">CarPlay sign-in</string>
+    <string name="carlink_check_bluetooth">Bluetooth</string>
+    <string name="carlink_check_stereo_bluetooth">This stereo’s Bluetooth</string>
+    <string name="carlink_check_bluetooth_permission">Bluetooth permission</string>
+    <string name="carlink_check_phones">Paired phones</string>
+    <string name="carlink_check_auto_connect">Automatic connection</string>
+    <string name="carlink_check_location">Location permission</string>
+    <string name="carlink_check_nearby">Nearby devices permission</string>
+    <string name="carlink_check_microphone">Microphone permission</string>
+    <string name="carlink_check_notifications">Notifications permission</string>
+    <string name="carlink_check_overlay">Display over other apps</string>
+    <string name="carlink_check_privacy">Microphone and camera access</string>
+    <string name="carlink_check_battery">Battery use</string>
+    <string name="carlink_check_usb">USB</string>
+    <string name="carlink_check_wifi_direct">Wi-Fi Direct</string>
+    <string name="carlink_check_h264">Video, H.264</string>
+    <string name="carlink_check_hevc">Video, HEVC</string>
+    <string name="carlink_check_competing">Other projection apps</string>
+    <string name="carlink_check_clock">Clock</string>
+    <string name="carlink_check_storage">Storage</string>
+    <string name="carlink_check_vpn">VPN</string>
+    <string name="carlink_check_hotspot">Wi-Fi network</string>
+    <string name="carlink_check_unisoc">USB on this chip</string>
+    <string name="carlink_diag_phones_bt_off">Known once Bluetooth is on</string>
+    <!-- A session value that is not there yet. -->
+    <string name="carlink_diag_none">–</string>
+    <string name="carlink_diag_tile_status">Status</string>
+    <string name="carlink_diag_tile_time">Time</string>
+    <string name="carlink_diag_tile_detail">What is happening</string>
     <string name="carlink_diag_checking">Checking…</string>
     <string name="carlink_diag_status_pass">Passed</string>
     <string name="carlink_diag_status_warn">Warning</string>
@@ -226,7 +253,7 @@
     <string name="carlink_about_title">About</string>
     <string name="carlink_about_tagline">CarPlay and Android Auto in one app.</string>
     <!-- The version as a tag under the name, e.g. "Version 0.1.0 (1)". -->
-    <string name="carlink_about_version_tag">Version %1$s</string>
+    <string name="carlink_about_version">Version</string>
     <string name="carlink_about_engines">Engines</string>
     <string name="carlink_about_open_source">Open source</string>
     <!-- Version name and build number, e.g. "0.1.0 (1)". -->
@@ -254,7 +281,6 @@
     <string name="carlink_about_trademarks">CarPlay is a trademark of Apple Inc. Android Auto is a trademark of Google LLC. CarLink is not affiliated with or endorsed by Apple or Google.</string>
     <string name="carlink_about_not_certified">The CarPlay engine (DiPlay) is not an Apple-certified product.</string>
     <string name="carlink_about_byd">BYD and DiLink belong to their owner. CarLink is not affiliated with or endorsed by BYD.</string>
-    <string name="carlink_about_close">Close</string>
 
     <!-- Licenses sheet -->
     <string name="carlink_about_licenses_intro">CarLink combines the DiPlay CarPlay engine (GNU GPL v3) and the DiAuto Android Auto engine (GNU AGPL v3). The combined work is distributed under the GNU Affero General Public License, version 3. You may copy, change and share it under those terms. It comes with no warranty.</string>
@@ -350,10 +376,4 @@
     <string name="carlink_diag_call_test_permission">CarLink needs the microphone permission (Readiness checks above).</string>
     <string name="carlink_diag_call_test_busy">Not during a session: the phone is using the microphone.</string>
     <!-- Concept E Diagnostics: the passed checks fold into one row. -->
-    <plurals name="carlink_diag_checks_passed">
-        <item quantity="one">%d check passed</item>
-        <item quantity="other">%d checks passed</item>
-    </plurals>
-    <string name="carlink_diag_checks_show">Show</string>
-    <string name="carlink_diag_checks_hide">Hide</string>
 </resources>

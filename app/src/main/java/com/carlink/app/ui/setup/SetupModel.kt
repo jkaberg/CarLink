@@ -51,10 +51,10 @@ object SetupFlow {
     /**
      * The screen [step] hands over to by itself: pairing found a phone (or a cable session started), the
      * connection came up, or the phone was dropped again ("Use another phone"). Buttons move one screen
-     * at a time ([next]). [pairOnly] is Home's "Pair a phone": one screen that shows all of it.
+     * at a time ([next]). [stay]: only the finish-up list was opened.
      */
-    fun advance(step: SetupStep, phoneOrCable: Boolean, connected: Boolean, pairOnly: Boolean): SetupStep = when {
-        pairOnly -> step
+    fun advance(step: SetupStep, phoneOrCable: Boolean, connected: Boolean, stay: Boolean): SetupStep = when {
+        stay -> step
         step == SetupStep.PAIR && phoneOrCable -> SetupStep.CONNECT
         step == SetupStep.CONNECT && connected -> SetupStep.DONE
         step == SetupStep.CONNECT && !phoneOrCable -> SetupStep.PAIR
@@ -227,8 +227,6 @@ data class SetupUi(
     val cable: Boolean = false,
     /** This stereo's Bluetooth is an external module apps cannot use: wireless cannot start here yet. */
     val wirelessUnavailable: Boolean = false,
-    /** Opened from Home's "Pair a phone" after setup: only the pairing step, without the wizard's frame. */
-    val pairOnly: Boolean = false,
     /** CarPlay's and Android Auto's interface size, offered on [SetupStep.DONE]. */
     val interfaceSize: InterfaceSize = InterfaceSize.MEDIUM,
     /** Enabled vendor projection apps that take the phone first (ZLink, FYT's Car Link), by name. */

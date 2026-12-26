@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.carlink.app.R
+import com.carlink.app.ui.premium.GlassSheet
 import com.carlink.app.ui.premium.GlassButton
 import com.carlink.app.ui.premium.GlassCard
 import com.carlink.app.ui.theme.CarLinkTokens
@@ -68,7 +69,7 @@ internal fun WheelKeysSheet(
     var learning by rememberSaveable { mutableStateOf(initialLearning) }
     var timedOut by rememberSaveable { mutableStateOf(false) }
     val gap = CarLinkTokens.dimens.targetGap
-    SettingsSheet(onDismiss) {
+    GlassSheet(onDismiss) {
         val action = learning
         if (action != null) {
             // Alone in the sheet, so Cancel stays in view on a 600dp-tall head unit.
@@ -76,7 +77,7 @@ internal fun WheelKeysSheet(
                 onKey = { code -> onChange(WheelKeys.assign(keys, action, code)); learning = null },
                 onTimeout = { learning = null; timedOut = true },
                 onCancel = { learning = null })
-            return@SettingsSheet
+            return@GlassSheet
         }
         SheetTitle(stringResource(R.string.carlink_wheel_keys), stringResource(R.string.carlink_wheel_keys_sheet_body),
             nextConnection = true)
@@ -97,7 +98,7 @@ internal fun WheelKeysSheet(
         }
         Spacer(Modifier.height(CarLinkTokens.dimens.gutter))
         GlassButton(stringResource(R.string.carlink_wheel_key_reset), { if (keys.isNotEmpty()) onChange(emptyMap()) },
-            Modifier.alpha(if (keys.isEmpty()) 0.4f else 1f), icon = R.drawable.carlink_ic_restart_alt)
+            Modifier.alpha(if (keys.isEmpty()) 0.4f else 1f))
     }
 }
 
@@ -167,7 +168,7 @@ internal fun LearnPanel(action: WheelAction, onKey: (Int) -> Unit, onTimeout: ()
             Text(stringResource(R.string.carlink_wheel_key_waiting_note), style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
             Spacer(Modifier.height(dimens.targetGap))
-            GlassButton(stringResource(R.string.carlink_wheel_key_cancel), onCancel, icon = R.drawable.carlink_ic_close)
+            GlassButton(stringResource(R.string.carlink_wheel_key_cancel), onCancel)
         }
     }
 }

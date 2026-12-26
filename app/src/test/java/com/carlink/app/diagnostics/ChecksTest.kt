@@ -1,6 +1,7 @@
 package com.carlink.app.diagnostics
 
 import android.app.Application
+import com.carlink.core.detect.BluetoothAvailability
 import com.shilapi.xcertplay.AirPlayPersistence
 import com.shilapi.xcertplay.orchestration.MfiTarget
 import org.junit.Assert.assertEquals
@@ -41,19 +42,17 @@ class ChecksTest {
         assertEquals(CarPlayAuthSource.EXTERNAL, result.authSource)
     }
 
-    @Test fun problemsSortFirstAndKeepTheirOrder() {
-        val results = listOf(
-            CheckResult(CheckId.BLUETOOTH, CheckStatus.PASS),
-            CheckResult(CheckId.OVERLAY, CheckStatus.WARN),
-            CheckResult(CheckId.WIFI_DIRECT, CheckStatus.INFO),
-            CheckResult(CheckId.CARPLAY_AUTHENTICATION, CheckStatus.FAIL),
-            CheckResult(CheckId.BATTERY_OPTIMIZATION, CheckStatus.WARN),
-        )
-        assertEquals(
-            listOf(CheckId.CARPLAY_AUTHENTICATION, CheckId.OVERLAY, CheckId.BATTERY_OPTIMIZATION, CheckId.WIFI_DIRECT, CheckId.BLUETOOTH),
-            Checks.sorted(results).map { it.id },
-        )
-        assertEquals(3, Checks.problemCount(results))
+    @Test fun everyRowIsKnownBeforeItsAnswer() {
+        for (bluetooth in BluetoothAvailability.entries) {
+            val inputs = CheckInputs(bluetooth, emptyList(), autoConnectPaused = false, autoConnectEnabled = true)
+            assertEquals(Checks.ids(context), Checks.evaluate(context, inputs).map { it.id }.sorted())
+        }
+    }
+
+    @Test fun onlyFailuresAndWarningsAreProblems() {
+        val results = listOf(CheckResult(CheckId.BLUETOOTH, CheckStatus.PASS), CheckResult(CheckId.OVERLAY, CheckStatus.WARN),
+            CheckResult(CheckId.WIFI_DIRECT, CheckStatus.INFO), CheckResult(CheckId.CARPLAY_AUTHENTICATION, CheckStatus.FAIL))
+        assertEquals(2, Checks.problemCount(results))
     }
 
     @Test fun androidSoftwareCodecsAreNotHardware() {
@@ -90,7 +89,6 @@ class ChecksTest {
             assertEquals(c.name, null, result.fix)
             // The Diagnostics summary reads problemCount: one warning means not "Everything looks ready".
             assertEquals(1, Checks.problemCount(listOf(result, CheckResult(CheckId.BLUETOOTH, CheckStatus.PASS))))
-            assertEquals(CheckId.STEREO_BLUETOOTH, Checks.sorted(listOf(CheckResult(CheckId.BLUETOOTH, CheckStatus.PASS), result)).first().id)
         }
         assertTrue(Checks.stereoBluetooth(stereo(com.carlink.core.detect.StereoBluetooth.FYT_MODULE), overridden = true).overridden)
         assertFalse(Checks.stereoBluetooth(stereo(com.carlink.core.detect.StereoBluetooth.NONE), overridden = true).overridden)

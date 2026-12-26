@@ -194,7 +194,7 @@ object SwitcherController {
 
     private fun evaluate() {
         val request = pending
-        if (request != null && SwitcherRules.shouldShowSwitchPrompt(request, canDrawOverlays())) showPrompt(request)
+        if (request != null && SwitcherRules.shouldShowSwitchPrompt(request, canDrawOverlays(), front.home)) showPrompt(request)
         else removePrompt()
         // The prompt is the one question on screen: the panel steps aside while it asks.
         if (panel != null && (prompt != null || !panelMayShow())) closePanel(reevaluate = false)

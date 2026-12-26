@@ -15,11 +15,12 @@ import com.carlink.core.connection.Connection
 import com.carlink.core.entry.UsbWatcher
 import com.carlink.app.ui.theme.CarLinkTheme
 import com.carlink.app.ui.theme.UiProfileDetector
-import com.carlink.app.ui.update.UpdateDialog
-import com.carlink.app.ui.update.UpdateDialogActions
+import com.carlink.app.ui.update.UpdateSheet
+import com.carlink.app.ui.update.UpdateSheetActions
 import com.carlink.app.update.UpdatePolicy
 import com.carlink.app.update.UpdateState
 import com.carlink.app.update.Updates
+import com.carlink.app.update.progress
 import com.carlink.app.update.showsDialog
 
 /** CarLink's launcher and hub. Hosts every CarLink screen (see ui/CarLinkApp.kt). */
@@ -46,9 +47,9 @@ class HomeActivity : ComponentActivity() {
     }
 
     /**
-     * The update dialog. An offer waits while a projection session is starting or running (or a
-     * phone switch is asked) and opens only over Home or About ([offersUpdateOn]); a download the
-     * driver started stays over any screen.
+     * The update sheet. An offer waits while a projection session is starting or running (or a
+     * phone switch is asked) and opens only over Home or About ([offersUpdateOn]). The download is a
+     * ring on Home's cog, and a sheet only when opened from About; what comes after it asks over any screen.
      */
     @androidx.compose.runtime.Composable
     private fun UpdatePrompt() {
@@ -59,9 +60,10 @@ class HomeActivity : ComponentActivity() {
         val pendingSwitch by connection.pendingSwitch.collectAsStateWithLifecycle()
         val route by vm.route.collectAsStateWithLifecycle()
         val quiet = UpdatePolicy.sessionQuiet(session, pendingSwitch) && offersUpdateOn(route)
-        if (!state.showsDialog || (state is UpdateState.Available && !quiet)) return
+        val progressOpen by updater.progressOpen.collectAsStateWithLifecycle()
+        if (!state.showsDialog || (state is UpdateState.Available && !quiet) || (state.progress != null && !progressOpen)) return
         val actions = remember(updater) {
-            object : UpdateDialogActions {
+            object : UpdateSheetActions {
                 override fun ignore() = updater.ignore()
                 override fun later() = updater.later()
                 override fun download() = updater.download()
@@ -69,9 +71,10 @@ class HomeActivity : ComponentActivity() {
                 override fun openSettings() = updater.openInstallPermission()
                 override fun installManually() = updater.installManually()
                 override fun dismiss() = updater.dismiss()
+                override fun hide() { updater.progressOpen.value = false }
             }
         }
-        UpdateDialog(state, updater.current.toString(), actions)
+        UpdateSheet(state, updater.current.toString(), actions)
     }
 
     override fun onPause() {
@@ -92,7 +95,8 @@ class HomeActivity : ComponentActivity() {
         window.decorView.postDelayed(autoUpdateCheck, UPDATE_CHECK_DELAY_MILLIS)
         // After the first frames: the ":aa" process start competes with Home's first draw (CarLinkApplication.deferStartupWork).
         window.decorView.postDelayed({ Connection.prewarm(this) }, PREWARM_DELAY_MILLIS)
-        Connection.onHomeShown(this)
+        // Android's "make visible" question pauses Home too: coming back from it is no reason to call a phone.
+        if (!vm.addingPhone.value) Connection.onHomeShown(this)
         vm.refreshPhones()
         UsbWatcher.get(this).start()
     }

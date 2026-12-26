@@ -17,26 +17,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,8 +49,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -69,18 +61,17 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import com.carlink.app.R
+import com.carlink.app.ui.premium.GlassSheet
 import com.carlink.app.ui.flow.flowColors
 import com.carlink.app.ui.flow.flowFocus
 import com.carlink.app.ui.flow.flowSizes
 import com.carlink.app.ui.flow.flowText
 import com.carlink.core.settings.AudioLevels
 import com.carlink.core.settings.Applies
-import com.carlink.core.settings.AudioDelay
 import com.carlink.core.settings.CarBrand
 import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.Control
-import com.carlink.core.settings.DayNight
 import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.Picture
 import com.carlink.core.settings.WifiDetails
@@ -88,8 +79,6 @@ import com.carlink.core.settings.isValid
 import com.carlink.app.ui.premium.GlassButton
 import com.carlink.app.ui.premium.IonButton
 import com.carlink.app.ui.theme.CarLinkTokens
-import com.carlink.app.ui.theme.ThemeMode
-import com.carlink.app.ui.theme.UiProfileMode
 import kotlin.math.max
 import kotlin.math.min
 
@@ -185,7 +174,7 @@ internal fun SettingsSheetHost(key: String?, ui: SettingsUi, actions: SettingsAc
             u.evModel, onSelect = { m -> select { it.copy(evModel = m) } }, onDismiss = onDismiss,
         )
         // Media, directions and calls in one sheet, each a step louder or quieter (calls: CarPlay only).
-        EssentialSheet.LEVELS -> SettingsSheet(onDismiss) {
+        EssentialSheet.LEVELS -> GlassSheet(onDismiss) {
             SheetTitle(stringResource(R.string.carlink_settings_levels), stringResource(R.string.carlink_settings_level_sheet_body), true)
             LevelStepper(stringResource(R.string.carlink_settings_level_media), stringResource(R.string.carlink_settings_level_media_detail),
                 AudioLevels.PLAYBACK_DB, u.mediaLevelDb) { db -> actions.update { it.copy(mediaLevelDb = db) } }
@@ -198,17 +187,13 @@ internal fun SettingsSheetHost(key: String?, ui: SettingsUi, actions: SettingsAc
             LevelStepper(stringResource(R.string.carlink_settings_level_calls), stringResource(R.string.carlink_settings_level_calls_detail),
                 AudioLevels.PLAYBACK_DB, u.callLevelDb) { db -> actions.update { it.copy(callLevelDb = db) } }
         }
-        EssentialSheet.BACKUP -> SettingsSheet(onDismiss) {
+        EssentialSheet.BACKUP -> GlassSheet(onDismiss) {
             SheetTitle(stringResource(R.string.carlink_settings_backup_restore), stringResource(R.string.carlink_settings_backup_restore_detail), false)
             LinkRow(stringResource(R.string.carlink_backup_action), { onDismiss(); actions.backupSettings() }, stringResource(R.string.carlink_backup_detail))
             GroupDivider()
             LinkRow(stringResource(R.string.carlink_restore_action), { onDismiss(); actions.restoreSettings() }, stringResource(R.string.carlink_restore_detail))
         }
-        // Shown as segmented controls now; kept so an old saved sheet key opens nothing.
-        EssentialSheet.DAY_NIGHT, EssentialSheet.DRIVING_SIDE, EssentialSheet.SOUND, EssentialSheet.AUDIO_DELAY, EssentialSheet.APPEARANCE,
-        EssentialSheet.LAYOUT, EssentialSheet.CARLINK_SIZE, EssentialSheet.RENDERING, EssentialSheet.CALL_STREAM,
-        EssentialSheet.MEDIA_LEVEL, EssentialSheet.NAVIGATION_LEVEL, EssentialSheet.CALL_LEVEL -> Unit
-        EssentialSheet.CAR_BRAND -> SettingsSheet(onDismiss) {
+        EssentialSheet.CAR_BRAND -> GlassSheet(onDismiss) {
             SheetTitle(stringResource(R.string.carlink_settings_car_brand), stringResource(R.string.carlink_settings_car_brand_sheet_body),
                 nextConnection = true)
             CarBrandPicker(ui.carBrand, ui.detectedBrand, onSelect = { actions.setCarBrand(it); onDismiss() })
@@ -348,13 +333,6 @@ private fun <T> customPreset(show: Boolean, value: T): List<Preset<T>> =
     if (show) listOf(Preset(value, stringResource(R.string.carlink_settings_custom), stringResource(R.string.carlink_settings_custom_detail),
         R.drawable.carlink_ic_tune, enabled = false)) else emptyList()
 
-// ---- Sheet frame ----------------------------------------------------------------------------
-
-/** A bottom sheet on graphite glass, wide enough on a head unit for a row of large tiles. */
-@Composable
-internal fun SettingsSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
-    com.carlink.app.ui.premium.GlassSheet(onDismiss, content)
-
 @Composable
 internal fun SheetTitle(title: String, body: String?, nextConnection: Boolean) {
     com.carlink.app.ui.premium.SheetHeader(title, body)
@@ -375,7 +353,7 @@ internal fun <T> ChoiceSheet(
     title: String, body: String?, nextConnection: Boolean, options: List<Preset<T>>, selected: T?,
     onSelect: (T) -> Unit, onDismiss: () -> Unit,
 ) {
-    SettingsSheet(onDismiss) {
+    GlassSheet(onDismiss) {
         SheetTitle(title, body, nextConnection)
         if (options.any { it.preview != null }) PresetGrid(options, selected, onSelect) else ChoiceList(options, selected, onSelect)
     }
@@ -551,18 +529,18 @@ private fun WifiSheet(title: String, body: String, initial: WifiDetails, suggest
     val nameError = ssid.toByteArray(Charsets.UTF_8).size > 32
     val passwordError = password.isNotEmpty() && password.length !in 8..63
     val gap = CarLinkTokens.dimens.targetGap
-    SettingsSheet(onDismiss) {
+    GlassSheet(onDismiss) {
         SheetTitle(title, body, nextConnection = true)
         if (suggestion != null && suggestion != ssid) {
             GlassButton(stringResource(R.string.carlink_settings_wifi_use_current, suggestion), {
                 ssid = suggestion
                 if (savedPassword != null) scope.launch { savedPassword(suggestion)?.let { password = it } }
-            }, icon = R.drawable.carlink_ic_wifi)
+            })
             Spacer(Modifier.height(gap * 1.5f))
         }
         if (readFromCar != null) {
             GlassButton(stringResource(if (reading) R.string.carlink_settings_hotspot_reading else R.string.carlink_settings_hotspot_read),
-                read, icon = R.drawable.carlink_ic_wifi_tethering)
+                read)
             if (unreadable) {
                 Spacer(Modifier.height(gap))
                 Text(stringResource(R.string.carlink_settings_hotspot_unreadable), style = MaterialTheme.typography.bodyMedium,
@@ -579,9 +557,9 @@ private fun WifiSheet(title: String, body: String, initial: WifiDetails, suggest
         Spacer(Modifier.height(CarLinkTokens.dimens.gutter * 1.5f))
         Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
             IonButton(stringResource(R.string.carlink_settings_wifi_save), { if (details.isValid()) onSave(details) },
-                Modifier.alpha(if (details.isValid()) 1f else 0.4f), icon = R.drawable.carlink_ic_check)
+                Modifier.alpha(if (details.isValid()) 1f else 0.4f))
             if (initial.ssid.isNotEmpty()) {
-                GlassButton(stringResource(R.string.carlink_settings_wifi_forget), { onSave(WifiDetails()) }, icon = R.drawable.carlink_ic_delete)
+                GlassButton(stringResource(R.string.carlink_settings_wifi_forget), { onSave(WifiDetails()) })
             }
         }
     }
@@ -624,18 +602,18 @@ private fun WifiField(value: String, onChange: (String) -> Unit, label: String, 
 @Composable
 private fun TimeSheet(title: String, minute: Int, presets: List<Int>, onChange: (Int) -> Unit, onDismiss: () -> Unit) {
     val dimens = CarLinkTokens.dimens
-    SettingsSheet(onDismiss) {
+    GlassSheet(onDismiss) {
         SheetTitle(title, null, nextConnection = false)
         Text(clockText(minute), style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(dimens.gutter))
         Row(horizontalArrangement = Arrangement.spacedBy(dimens.targetGap)) {
-            GlassButton(stringResource(R.string.carlink_settings_time_earlier), { onChange(wrap(minute - 15)) }, icon = R.drawable.carlink_ic_expand_more)
-            GlassButton(stringResource(R.string.carlink_settings_time_later), { onChange(wrap(minute + 15)) }, icon = R.drawable.carlink_ic_expand_less)
+            GlassButton(stringResource(R.string.carlink_settings_time_earlier), { onChange(wrap(minute - 15)) })
+            GlassButton(stringResource(R.string.carlink_settings_time_later), { onChange(wrap(minute + 15)) })
         }
         Spacer(Modifier.height(dimens.gutter * 1.5f))
         PresetGrid(presets.map { Preset(it, clockText(it)) }, minute, onChange)
         Spacer(Modifier.height(dimens.gutter * 1.5f))
-        IonButton(stringResource(R.string.carlink_settings_done), onDismiss, icon = R.drawable.carlink_ic_check)
+        IonButton(stringResource(R.string.carlink_settings_done), onDismiss)
     }
 }
 

@@ -151,7 +151,7 @@ downloaded it would see a checksum mismatch. Publish a new patch version instead
 ## What the app checks
 
 The updater lives in `app/src/main/java/com/carlink/app/update/` (logic, no UI) and
-`ui/update/UpdateDialog.kt` (the popup).
+`ui/update/UpdateSheet.kt` (its sheet).
 
 - Only the release package `com.carlink.app`, signed with the pinned key, checks for updates.
   Debug builds (`com.carlink.app.hudtest`) and builds signed with any other key never do.

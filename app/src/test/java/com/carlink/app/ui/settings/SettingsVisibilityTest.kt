@@ -67,7 +67,7 @@ class SettingsVisibilityTest {
 
     @Test
     fun navigationFoldsIntoCarAndKeepsItsTabs() {
-        assertFalse(SettingsCategory.NAVIGATION in categoryOrder)
+        assertFalse(SettingsCategory.NAVIGATION in MenuPage.entries.mapNotNull { it.category })
         assertEquals(SettingsCategory.CAR, SettingsCategory.NAVIGATION.onScreen)
         assertEquals(listOf(Engine.CARPLAY, Engine.ANDROID_AUTO), advancedEngines(SettingsCategory.DISPLAY, lab = false))
         assertTrue(engineRows(SettingsCategory.DISPLAY, Tier.ADVANCED).isNotEmpty())
