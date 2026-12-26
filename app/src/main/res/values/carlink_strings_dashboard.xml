@@ -23,7 +23,6 @@
     <string name="carlink_home_cancel">Cancel</string>
     <!-- The attempt's steps (LinkState.step 1-4): waiting for the phone, the phone answered, Wi-Fi link, picture. -->
     <!-- Under the progress line when the step names do not fit: "Step 2 of 4 · Identified". -->
-    <string name="carlink_home_step_of">Step %1$d of %2$d · %3$s</string>
 
     <string name="carlink_home_return">Return to %1$s</string>
     <string name="carlink_home_disconnect">Disconnect</string>

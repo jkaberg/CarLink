@@ -184,9 +184,6 @@ object CarPlaySettingsPolicy {
 
     private const val SIZE_PERCENT_BASE_MM = 220
 
-    /** DiPlay's whole width range (400 to 100 mm) as percents: about 55 to 220 %. */
-    val CUSTOM_PERCENT_RANGE: IntRange get() = percentForWidth(CUSTOM_WIDTH_RANGE_MM.last)..percentForWidth(CUSTOM_WIDTH_RANGE_MM.first)
-
     fun widthMm(size: InterfaceSize): Int? = when (size) {
         // Shifted up two steps on 2026-11-18 (the driver's call on the tablet): 350 and 300 mm drew
         // CarPlay too small to use, so Small starts at 220 mm. Android Auto shifted one step (AaSessionSettings).

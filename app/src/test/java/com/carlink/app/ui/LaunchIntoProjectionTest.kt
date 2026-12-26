@@ -44,7 +44,7 @@ class LaunchIntoProjectionTest {
         launch: LaunchIntoProjection.Launch? = launcher,
         recreated: Boolean = false,
         inFront: Set<Engine> = emptySet(),
-    ) = LaunchIntoProjection.shouldOpenProjection(launch, recreated, session, inFront)
+    ) = LaunchIntoProjection.decide(launch, recreated, session, inFront) == LaunchIntoProjection.Decision.PROJECTION
 
     @Test
     fun launcherDuringAConnectedSessionOpensItsProjection() {

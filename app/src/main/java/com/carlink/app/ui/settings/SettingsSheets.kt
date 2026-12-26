@@ -17,26 +17,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,8 +49,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -75,12 +67,10 @@ import com.carlink.app.ui.flow.flowSizes
 import com.carlink.app.ui.flow.flowText
 import com.carlink.core.settings.AudioLevels
 import com.carlink.core.settings.Applies
-import com.carlink.core.settings.AudioDelay
 import com.carlink.core.settings.CarBrand
 import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.Control
-import com.carlink.core.settings.DayNight
 import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.Picture
 import com.carlink.core.settings.WifiDetails
@@ -88,8 +78,6 @@ import com.carlink.core.settings.isValid
 import com.carlink.app.ui.premium.GlassButton
 import com.carlink.app.ui.premium.IonButton
 import com.carlink.app.ui.theme.CarLinkTokens
-import com.carlink.app.ui.theme.ThemeMode
-import com.carlink.app.ui.theme.UiProfileMode
 import kotlin.math.max
 import kotlin.math.min
 
@@ -204,10 +192,6 @@ internal fun SettingsSheetHost(key: String?, ui: SettingsUi, actions: SettingsAc
             GroupDivider()
             LinkRow(stringResource(R.string.carlink_restore_action), { onDismiss(); actions.restoreSettings() }, stringResource(R.string.carlink_restore_detail))
         }
-        // Shown as segmented controls now; kept so an old saved sheet key opens nothing.
-        EssentialSheet.DAY_NIGHT, EssentialSheet.DRIVING_SIDE, EssentialSheet.SOUND, EssentialSheet.AUDIO_DELAY, EssentialSheet.APPEARANCE,
-        EssentialSheet.LAYOUT, EssentialSheet.CARLINK_SIZE, EssentialSheet.RENDERING, EssentialSheet.CALL_STREAM,
-        EssentialSheet.MEDIA_LEVEL, EssentialSheet.NAVIGATION_LEVEL, EssentialSheet.CALL_LEVEL -> Unit
         EssentialSheet.CAR_BRAND -> SettingsSheet(onDismiss) {
             SheetTitle(stringResource(R.string.carlink_settings_car_brand), stringResource(R.string.carlink_settings_car_brand_sheet_body),
                 nextConnection = true)

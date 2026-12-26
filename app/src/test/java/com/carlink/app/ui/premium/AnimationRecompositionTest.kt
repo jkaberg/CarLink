@@ -1,15 +1,15 @@
 package com.carlink.app.ui.premium
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.carlink.app.gallery.HomeFakes
+import com.carlink.app.ui.home.HomeContent
 import com.carlink.app.ui.theme.CarLinkTheme
 import com.carlink.app.ui.theme.ThemeMode
 import com.carlink.app.ui.theme.UiProfile
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -18,10 +18,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The connecting animations (the dial's charge, the progress line's pulse) redraw without
- * recomposing: their values are read in the draw phase (docs/LOW_END_PERFORMANCE.md, round 2).
- * Before, both composables ran again on every animation frame (60 times a second in full
- * rendering), with the ProgressLine re-measuring its step labels each time.
+ * The connecting animation (the phone's logo filling up) redraws without recomposing: its values are read in the draw phase (docs/LOW_END_PERFORMANCE.md, round 2).
+ * Reading them in composition would run Home again on every frame.
  */
 @OptIn(InternalComposeTracingApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -29,7 +27,7 @@ import org.robolectric.annotation.Config
 class AnimationRecompositionTest {
     @get:Rule val rule = createComposeRule()
 
-    /** Counts the composable functions that run, by their trace name ("LinkDial (LinkDial.kt:73)"). */
+    /** Counts the composable functions that run, by their trace name ("FillingLogo (HomeFlowUi.kt:73)"). */
     private class Counter : CompositionTracer {
         val runs = mutableMapOf<String, Int>()
         override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
@@ -52,9 +50,7 @@ class AnimationRecompositionTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             CarLinkTheme(UiProfile.CAR, ThemeMode.DARK, liteRendering = lite) {
-                Column {
-                    ProgressLine(listOf("Found", "Identified", "Linked", "Picture"), active = 1, failed = false)
-                }
+                with(HomeFakes) { HomeContent(ui(link = connecting(2), phones = listOf(iphone, pixel)), actions) }
             }
         }
         rule.mainClock.advanceTimeBy(200)
@@ -67,12 +63,11 @@ class AnimationRecompositionTest {
 
     @Test fun fullRenderingAnimatesWithoutRecomposing() {
         val runs = runsDuringOneSecond(lite = false)
-        assertEquals("ProgressLine runs", 0, runs["ProgressLine"] ?: 0)
-        assertTrue("nothing recomposes while the step pulses: $runs", runs.isEmpty())
+        assertTrue("nothing recomposes while the logo fills: $runs", runs.isEmpty())
     }
 
     @Test fun liteRenderingAnimatesWithoutRecomposing() {
         val runs = runsDuringOneSecond(lite = true)
-        assertTrue("nothing recomposes while the step pulses: $runs", runs.isEmpty())
+        assertTrue("nothing recomposes while the logo fills: $runs", runs.isEmpty())
     }
 }

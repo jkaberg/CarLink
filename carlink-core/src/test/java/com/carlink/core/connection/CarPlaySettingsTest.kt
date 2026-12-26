@@ -134,9 +134,8 @@ class CarPlaySettingsTest {
     @Test fun customSizePercentRoundTrips() {
         assertEquals(100, CarPlaySettingsPolicy.percentForWidth(220))
         assertEquals(220, CarPlaySettingsPolicy.widthForPercent(100))
-        assertEquals(55..220, CarPlaySettingsPolicy.CUSTOM_PERCENT_RANGE)
         assertEquals(400, CarPlaySettingsPolicy.widthForPercent(40))
-        for (p in CarPlaySettingsPolicy.CUSTOM_PERCENT_RANGE) {
+        for (p in 55..220) {
             // Whole millimetres: near the top a percent comes back at most one off.
             assertTrue(kotlin.math.abs(p - CarPlaySettingsPolicy.percentForWidth(CarPlaySettingsPolicy.widthForPercent(p))) <= 1)
         }

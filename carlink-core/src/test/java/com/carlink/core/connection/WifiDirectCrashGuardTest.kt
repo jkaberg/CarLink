@@ -4,9 +4,11 @@ import com.carlink.core.connection.WifiDirectCrashGuard.Marker
 import com.carlink.core.connection.WifiDirectCrashGuard.RECENT_MILLIS
 import com.carlink.core.connection.WifiDirectCrashGuard.STRIKE_WINDOW_MILLIS
 import com.carlink.core.connection.WifiDirectCrashGuard.strikesAfter
-import com.carlink.core.connection.WifiDirectCrashGuard.systemDied
+import com.carlink.core.connection.WifiDirectCrashGuard.whyNotCounted
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,33 +19,33 @@ class WifiDirectCrashGuardTest {
 
     @Test fun aNewZygoteSoonAfterInTheSameBootIsTheSystemDying() {
         // The MT8163 unit: system_server died 14 to 45 s into the attempt, CarLink was back soon after.
-        assertTrue(systemDied(marker, now(2157, 100_000)))
+        assertNull(whyNotCounted(marker, now(2157, 100_000)))
     }
 
     @Test fun theSameZygoteIsOnlyCarLinkRestarting() {
         // Swiped away, killed for memory, or reinstalled: zygote stayed.
-        assertFalse(systemDied(marker, now(575, 100_000)))
+        assertNotNull(whyNotCounted(marker, now(575, 100_000)))
     }
 
     @Test fun aRealRebootDoesNotCount() {
         // The car switched off and on: a new boot id, even when the new boot is already past the marker's time.
-        assertFalse(systemDied(marker, now(400, 90_000, bootId = "b")))
+        assertNotNull(whyNotCounted(marker, now(400, 90_000, bootId = "b")))
         // Without a boot id, the time since boot going backwards still shows the reboot,
-        assertFalse(systemDied(marker.copy(bootId = null), now(400, 30_000, bootId = null)))
+        assertNotNull(whyNotCounted(marker.copy(bootId = null), now(400, 30_000, bootId = null)))
         // and so does a boot that began at another wall-clock time.
-        assertFalse(systemDied(marker.copy(bootId = null), now(400, 90_000, bootId = null, bootWall = 1_000_000 + 600_000)))
-        assertTrue(systemDied(marker.copy(bootId = null), now(400, 90_000, bootId = null, bootWall = 1_000_000 + 2_000)))
+        assertNotNull(whyNotCounted(marker.copy(bootId = null), now(400, 90_000, bootId = null, bootWall = 1_000_000 + 600_000)))
+        assertNull(whyNotCounted(marker.copy(bootId = null), now(400, 90_000, bootId = null, bootWall = 1_000_000 + 2_000)))
     }
 
     @Test fun aLateRestartDoesNotCount() {
         // Whatever restarted the system long after the attempt began is not tied to Wi-Fi Direct's start.
-        assertFalse(systemDied(marker, now(2157, marker.elapsedMillis + RECENT_MILLIS + 1)))
-        assertTrue(systemDied(marker, now(2157, marker.elapsedMillis + RECENT_MILLIS)))
+        assertNotNull(whyNotCounted(marker, now(2157, marker.elapsedMillis + RECENT_MILLIS + 1)))
+        assertNull(whyNotCounted(marker, now(2157, marker.elapsedMillis + RECENT_MILLIS)))
     }
 
     @Test fun unknownPidsNeverCount() {
-        assertFalse(systemDied(marker, now(-1, 100_000)))
-        assertFalse(systemDied(marker.copy(zygotePid = -1), now(2157, 100_000)))
+        assertNotNull(whyNotCounted(marker, now(-1, 100_000)))
+        assertNotNull(whyNotCounted(marker.copy(zygotePid = -1), now(2157, 100_000)))
     }
 
     @Test fun aMarkerThatDoesNotCountSaysWhy() {

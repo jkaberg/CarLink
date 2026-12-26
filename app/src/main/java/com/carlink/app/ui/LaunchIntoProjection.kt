@@ -56,15 +56,7 @@ object LaunchIntoProjection {
         ALREADY_IN_FRONT("projection already in front"),
     }
 
-    fun shouldOpenProjection(
-        launch: Launch?,
-        /** The activity is being recreated (savedInstanceState != null). */
-        recreated: Boolean,
-        session: SessionState,
-        /** Engines whose projection activity is resumed right now (ProjectionVisibility). */
-        projectionsInFront: Set<Engine>,
-    ): Boolean = decide(launch, recreated, session, projectionsInFront) == Decision.PROJECTION
-
+    /** [recreated]: savedInstanceState != null. [projectionsInFront]: engines whose projection activity is resumed right now. */
     fun decide(launch: Launch?, recreated: Boolean, session: SessionState, projectionsInFront: Set<Engine>): Decision {
         if (recreated) return Decision.RECREATED
         if (launch == null) return Decision.NO_INTENT
