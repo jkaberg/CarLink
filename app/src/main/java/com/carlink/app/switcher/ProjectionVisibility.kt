@@ -25,6 +25,8 @@ data class FrontState(
     val projections: Set<Engine> = emptySet(),
     /** Resumed CarLink screens in the main process (Home and anything it opens). */
     val carLinkScreens: Int = 0,
+    /** Home's own cards are what the driver sees: it asks its questions there. */
+    val home: Boolean = false,
 ) {
     val carLinkScreenInFront: Boolean get() = carLinkScreens > 0
 }
@@ -126,6 +128,9 @@ object ProjectionVisibility {
     }
 
     private fun isCarLinkScreen(activity: Activity) = activity.javaClass.name.startsWith("com.carlink.app.")
+
+    /** Home is on screen, or left it. */
+    fun homeShown(shown: Boolean) { _front.value = _front.value.copy(home = shown) }
 
     private fun setProjection(engine: Engine, visible: Boolean) {
         _front.value = _front.value.let { it.copy(projections = if (visible) it.projections + engine else it.projections - engine) }

@@ -80,6 +80,25 @@ private fun homeEntries(): List<GalleryEntry> = with(HomeFakes) { listOf(
     home("bluetooth-off") {
         HomeContent(ui(bluetooth = BluetoothAvailability.OFF, phones = emptyList()), actions)
     },
+    // The same two with phones known: the one used last asks.
+    home("permission-two-phones") { HomeContent(ui(permissionsNeeded = true, phones = listOf(iphone, pixel)), actions) },
+    home("bluetooth-off-two-phones") { HomeContent(ui(bluetooth = BluetoothAvailability.OFF, phones = listOf(iphone, pixel)), actions) },
+    // Another phone was plugged in during a session.
+    home("switch-phone") {
+        HomeContent(ui(link = LinkState(LinkStage.CONNECTED, Engine.CARPLAY, Transport.WIRELESS, iphone.name, 4, 4), phones = listOf(iphoneConnected, pixel))
+            .copy(pendingSwitch = com.carlink.core.connection.SessionRequest(Engine.ANDROID_AUTO, Transport.USB, pixel.address, pixel.name)), actions)
+    },
+    // An iPhone and an Android phone could both start: the driver picks.
+    home("two-phones-ask") {
+        HomeContent(ui(phones = listOf(iphone, pixel)).copy(pendingChoice = listOf(iphone, pixel).map {
+            com.carlink.core.connection.PhoneOption(it.address, it.name, it.kind, true) }), actions)
+    },
+    home("sheet-failure-help", opensWindow = true) {
+        val ui = ui(link = failed(LinkProblem.PHONE_DID_NOT_ANSWER), phones = listOf(iphone, pixel))
+        HomeContent(ui, actions)
+        com.carlink.app.ui.home.HelpSheet(ui, actions, com.carlink.app.ui.home.HomeLocal(), onDismiss = {})
+    },
+    home("ready-four-phones") { HomeContent(ui(phones = five.take(4)), actions) },
     home("ready-no-phone") { HomeContent(ui(phones = emptyList(), network = null), actions) },
     // The everyday state: a card per known phone.
     home("ready-phone") {
@@ -170,7 +189,7 @@ private fun homeEntries(): List<GalleryEntry> = with(HomeFakes) { listOf(
             network = NetworkPreview(com.carlink.core.settings.WirelessPath.SAME_WIFI, "WPA2-Net", "WPA2-Net", "Home")), actions)
     },
     // The iPhone never answered over Bluetooth: the timeline stops at Bluetooth, and Forget and re-pair is offered.
-    home("failed-no-answer") { HomeContent(ui(link = failed(LinkProblem.PHONE_DID_NOT_ANSWER)), actions) },
+    home("failed-no-answer") { HomeContent(ui(link = failed(LinkProblem.PHONE_DID_NOT_ANSWER), phones = listOf(iphone, pixel)), actions) },
     // Forget and re-pair asks first and says what goes.
     home("dialog-forget-repair", opensWindow = true) {
         HomeContent(ui(link = failed(LinkProblem.PHONE_DID_NOT_ANSWER)), actions)

@@ -43,7 +43,8 @@ object CarPlayWaitingContent {
             override fun disconnect() = session.disconnect()
             override fun retry() = session.retry()
             // Another phone's card: it connects instead.
-            override fun switchTo(phone: PairedPhone) = choosePhone(context, phone)
+            override fun switchTo(phone: PairedPhone) = CarPlayWaitingContent.choosePhone(context, phone)
+            override fun connect(phone: PairedPhone) = CarPlayWaitingContent.choosePhone(context, phone)
             override fun dismissFailure() { session.dismissFailure(); openHome(context) }
             override fun navigate(route: Route) { context.startActivity(homeIntent(context, route)) }
             override fun fix(problem: LinkProblem) = openHome(context)

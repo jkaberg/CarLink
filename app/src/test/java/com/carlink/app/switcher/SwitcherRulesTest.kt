@@ -113,9 +113,10 @@ class SwitcherRulesTest {
 
     @Test
     fun switchPromptShowsWhileASwitchIsOfferedAndPermitted() {
-        assertTrue(SwitcherRules.shouldShowSwitchPrompt(androidAuto, canDrawOverlays = true))
-        assertFalse(SwitcherRules.shouldShowSwitchPrompt(androidAuto, canDrawOverlays = false))
-        assertFalse(SwitcherRules.shouldShowSwitchPrompt(null, canDrawOverlays = true))
+        assertTrue(SwitcherRules.shouldShowSwitchPrompt(androidAuto, canDrawOverlays = true, homeInFront = false))
+        assertFalse(SwitcherRules.shouldShowSwitchPrompt(androidAuto, canDrawOverlays = false, homeInFront = false))
+        assertFalse(SwitcherRules.shouldShowSwitchPrompt(null, canDrawOverlays = true, homeInFront = false))
+        assertFalse("Home's own card asks", SwitcherRules.shouldShowSwitchPrompt(androidAuto, canDrawOverlays = true, homeInFront = true))
         assertEquals(30_000L, SwitcherRules.SWITCH_PROMPT_TIMEOUT_MS)
     }
 

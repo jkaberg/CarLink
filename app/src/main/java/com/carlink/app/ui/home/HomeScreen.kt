@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.carlink.app.switcher.ProjectionVisibility
 import com.carlink.app.R
 import com.carlink.app.ui.CarLinkViewModel
 import com.carlink.app.ui.ConnectionPrefs
@@ -40,6 +43,8 @@ import com.carlink.app.ui.premium.GlassButton
 import com.carlink.app.ui.premium.IonButton
 import com.carlink.app.ui.theme.CarLinkTokens
 import com.carlink.core.connection.DETAIL_PHONE_NOT_ANSWERING
+import com.carlink.core.connection.PhoneOption
+import com.carlink.core.connection.SessionRequest
 import com.carlink.core.core.Engine
 import com.carlink.core.core.LinkProblem
 import com.carlink.core.core.LinkStage
@@ -99,7 +104,13 @@ internal data class HomeUi(
     val permissionsNeeded: Boolean,
     /** What this stereo's Bluetooth is (null until the probe finished). */
     val stereo: StereoBluetooth? = null,
+    /** A second phone was plugged in during a session: its card asks whether to switch. */
+    val pendingSwitch: SessionRequest? = null,
+    /** An iPhone and an Android phone could both connect: their cards ask, CarLink does not guess. */
+    val pendingChoice: List<PhoneOption>? = null,
 ) {
+    val asksToSwitch: Boolean get() = pendingSwitch != null
+
     /**
      * Wireless cannot start for the default phone's engine here (for either engine when no phone is
      * known), so Home offers the cable instead of a Connect that can only fail.
@@ -133,6 +144,11 @@ internal interface HomeActions {
     fun connectNew(kind: PhoneKind) {}
     /** Opens the Phones sheet (Home's own sheet state). */
     fun openPhones() {}
+    /** The answers to [HomeUi.pendingSwitch] and [HomeUi.pendingChoice]. */
+    fun acceptSwitch() {}
+    fun declineSwitch() {}
+    fun choosePhone(phone: PhoneOption) {}
+    fun dismissChoice() {}
     fun retry() {}
     fun disconnect() {}
     /** "Back" on a failure or a blocked start: clears it without connecting again. */
@@ -149,10 +165,6 @@ internal interface HomeActions {
     /** "Run Android Auto on this screen" (experimental Self Mode). */
     fun startSelf() {}
 }
-
-/** Home's idle modes, where "Run Android Auto on this screen" is offered when switched on. */
-internal fun HomeMode.isIdle(): Boolean =
-    this == HomeMode.READY_EMPTY || this == HomeMode.READY_PHONE || this == HomeMode.CABLE_ONLY || this == HomeMode.BLUETOOTH_OFF
 
 @Composable
 fun HomeScreen(vm: CarLinkViewModel, navigate: (Route) -> Unit,
@@ -182,6 +194,10 @@ fun HomeScreen(vm: CarLinkViewModel, navigate: (Route) -> Unit,
             override fun forgetPhone(phone: PairedPhone) = vm.forgetPhone(phone)
             override fun forgetAndRepair(phone: PairedPhone) = vm.forgetAndRepair(phone)
             override fun connectNew(kind: PhoneKind) = vm.connectNew(kind)
+            override fun acceptSwitch() = vm.acceptSwitch()
+            override fun declineSwitch() = vm.declineSwitch()
+            override fun choosePhone(phone: PhoneOption) = vm.choosePhone(phone)
+            override fun dismissChoice() = vm.dismissChoice()
             override fun retry() = vm.retry()
             override fun disconnect() = vm.disconnect()
             override fun dismissFailure() = vm.dismissFailure()
@@ -195,17 +211,13 @@ fun HomeScreen(vm: CarLinkViewModel, navigate: (Route) -> Unit,
             override fun startSelf() = vm.startSelf()
         }
     }
-    HomeContent(HomeUi(home, connection, network, permissionsNeeded, effectiveStereo), actions)
-    // A second USB phone: the floating overlay asks over any screen; without the overlay
-    // permission Home asks itself.
-    val pendingSwitch by vm.pendingSwitch.collectAsStateWithLifecycle()
-    pendingSwitch?.let { request ->
-        if (android.os.Build.VERSION.SDK_INT < 23 || !android.provider.Settings.canDrawOverlays(context)) {
-            SwitchPhoneDialog(request.phoneName ?: "", home.link.engine, request.engine, request.transport, onSwitch = vm::acceptSwitch, onKeep = vm::declineSwitch)
-        }
+    LifecycleResumeEffect(Unit) {
+        ProjectionVisibility.homeShown(true)
+        onPauseOrDispose { ProjectionVisibility.homeShown(false) }
     }
+    val pendingSwitch by vm.pendingSwitch.collectAsStateWithLifecycle()
     val pendingChoice by vm.pendingChoice.collectAsStateWithLifecycle()
-    pendingChoice?.let { phones -> ChoosePhoneDialog(phones, onPick = vm::choosePhone, onDismiss = vm::dismissChoice) }
+    HomeContent(HomeUi(home, connection, network, permissionsNeeded, effectiveStereo, pendingSwitch, pendingChoice), actions)
     if (choosingBluetooth) BluetoothSheet(effectiveStereo?.blocksWireless != true, onPick = vm::setUseAndroidBluetooth,
         onSettings = vm::openBluetoothSettings, onDismiss = { choosingBluetooth = false })
     var backgroundStart by remember { mutableStateOf(com.carlink.app.entry.BydBackgroundStart.reminderDue(context)) }
@@ -239,30 +251,6 @@ internal fun BackgroundStartDialog(onOpen: () -> Unit, onLater: () -> Unit) = co
         text = { Text(stringResource(R.string.carlink_home_background_start_body), style = MaterialTheme.typography.bodyLarge) },
         confirmButton = { IonButton(stringResource(R.string.carlink_home_background_start_open), onOpen) },
         dismissButton = { GlassButton(stringResource(R.string.carlink_home_direct_restarted_later), onLater) },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-    )
-}
-
-/** An iPhone and an Android phone could both connect: the driver picks, CarLink does not guess. */
-@Composable
-private fun ChoosePhoneDialog(phones: List<com.carlink.core.connection.PhoneOption>,
-                              onPick: (com.carlink.core.connection.PhoneOption) -> Unit, onDismiss: () -> Unit) = com.carlink.app.ui.flow.FlowMaterial {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.carlink_choose_phone_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.carlink_choose_phone_body), style = MaterialTheme.typography.bodyLarge)
-                phones.forEach { phone ->
-                    val engine = phone.kind.engine
-                    val label = (phone.name ?: phone.address) + (engine?.let { " · " + engineName(it) } ?: "")
-                    IonButton(label, { onPick(phone) },
-                        icon = if (phone.kind == PhoneKind.IPHONE) R.drawable.carlink_ic_phone_iphone else R.drawable.carlink_ic_phone_android)
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { GlassButton(stringResource(R.string.carlink_choose_phone_later), onDismiss) },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
 }
@@ -301,23 +289,6 @@ internal fun oneTapFix(problem: LinkProblem?): Pair<Int, Int>? = when (problem) 
     LinkProblem.SAME_WIFI_NOT_JOINED -> R.string.carlink_home_fix_open_wifi to R.drawable.carlink_ic_wifi
     LinkProblem.CAR_HOTSPOT_OFF -> R.string.carlink_home_fix_open_hotspot to R.drawable.carlink_ic_wifi
     else -> null
-}
-
-@Composable
-private fun SwitchPhoneDialog(phoneName: String, running: Engine?, newEngine: Engine, newTransport: Transport,
-                              onSwitch: () -> Unit, onKeep: () -> Unit) = com.carlink.app.ui.flow.FlowMaterial {
-    AlertDialog(
-        onDismissRequest = onKeep,
-        title = { Text(stringResource(R.string.carlink_switch_title, phoneName)) },
-        text = {
-            Text(stringResource(R.string.carlink_switch_how, engineName(newEngine),
-                stringResource(if (newTransport == Transport.USB) R.string.carlink_switch_via_usb else R.string.carlink_switch_via_wireless)) +
-                "\n" + stringResource(R.string.carlink_switch_body, running?.let { engineName(it) } ?: ""))
-        },
-        confirmButton = { IonButton(stringResource(R.string.carlink_switch_confirm), onSwitch) },
-        dismissButton = { GlassButton(stringResource(R.string.carlink_switch_keep), onKeep) },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-    )
 }
 
 /** After the stereo's system restarted under Wi-Fi Direct: the car hotspot, in one tap. */
@@ -361,9 +332,13 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions, ownSheets: Boolean = 
     val withSheets = remember(actions, ownSheets) {
         if (!ownSheets) actions else object : HomeActions by actions { override fun openPhones() { phonesOpen = true } }
     }
-    val local = remember { HomeLocal(cableHelp = { cableHelp = true }, wifiPassword = { wifiPassword = true }, repair = { repair = true }) }
+    var help by rememberSaveable { mutableStateOf(false) }
+    val local = remember { HomeLocal(cableHelp = { cableHelp = true }, wifiPassword = { wifiPassword = true }, repair = { repair = true }, help = { help = true }) }
     FlowHome(ui, withSheets, local)
     if (phonesOpen) PhonesSheet(ui, withSheets, onDismiss = { phonesOpen = false })
+    // Gone with what it explains: the phone answered, or another one was tapped.
+    val helpful = ui.home.link.stage == LinkStage.FAILED || (ui.home.link.isActive && headUnitServer(ui))
+    if (help && helpful) HelpSheet(ui, withSheets, local) { help = false } else if (help) SideEffect { help = false }
     if (cableHelp) CableHelpDialog { cableHelp = false }
     if (wifiPassword) {
         val hotspot = ui.home.link.problem == LinkProblem.CAR_HOTSPOT_DETAILS_MISSING
@@ -376,19 +351,6 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions, ownSheets: Boolean = 
     }
     if (repair) failedPhone(ui)?.let { phone ->
         ForgetRepairDialog(listOf(phone), phone, { repair = false; actions.forgetAndRepair(it) }, { repair = false })
-    }
-}
-
-/** A message's statement and its one sentence, per mode (the choosing and connecting screens word themselves). */
-@Composable
-internal fun messageCopy(mode: HomeMode, ui: HomeUi): Pair<String, String> {
-    val link = ui.home.link
-    return when (mode) {
-        HomeMode.PERMISSION -> stringResource(R.string.carlink_home_permission_title) to stringResource(R.string.carlink_home_permission_body)
-        HomeMode.BLUETOOTH_OFF -> stringResource(R.string.carlink_home_bt_off_title) to stringResource(R.string.carlink_home_bt_off_body)
-        HomeMode.CABLE_ONLY -> stringResource(R.string.carlink_home_cable_only_title) to stringResource(R.string.carlink_home_cable_only_body)
-        HomeMode.FAILED -> failureCopy(link, ui.network, ui.wirelessUnavailable(Engine.ANDROID_AUTO))
-        else -> stringResource(R.string.carlink_home_ready_title) to stringResource(R.string.carlink_home_ready_body)
     }
 }
 
