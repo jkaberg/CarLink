@@ -1959,6 +1959,11 @@ class AapService : Service(), UsbReceiver.Listener {
      * CarLink: microphone too, so the Assistant and calls keep the microphone while another app
      * covers the projection (Android 11+). Android 14+ refuses that type to a service started
      * without while-in-use (SecurityException); the session then runs without it, as before.
+     *
+     * CarLink: location too while the car's GPS goes to the phone, so the fixes keep coming while
+     * another app covers the projection: Android 10 (DiLink 3) gives a "while in use" app no
+     * location in the background without a foreground service of this type. It is the type
+     * dropped first when Android refuses one, since the phone then uses its own GPS.
      */
     private fun startForegroundWithTypes() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -1966,10 +1971,11 @@ class AapService : Service(), UsbReceiver.Listener {
             return
         }
         val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        val location = if (sharesCarLocation()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0 // CarLink
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             try {
-                startForeground(1, createNotification(), types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                startForegroundTrying(types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE, location)
                 foregroundWithMicrophone = true
                 return
             } catch (e: SecurityException) {
@@ -1982,8 +1988,27 @@ class AapService : Service(), UsbReceiver.Listener {
                 AppLog.w("AapService: started without the microphone type: ${e.message}")
             }
         }
+        startForegroundTrying(types, location)
+    }
+
+    /** CarLink: [types] plus [location]; without [location] when Android refuses it. */
+    private fun startForegroundTrying(types: Int, location: Int) {
+        if (location != 0) {
+            try {
+                startForeground(1, createNotification(), types or location)
+                return
+            } catch (e: SecurityException) {
+                AppLog.w("AapService: started without the location type: ${e.message}")
+            }
+        }
         startForeground(1, createNotification(), types)
     }
+
+    /** CarLink: the car's GPS goes to the phone and Android lets this app read it. */
+    private fun sharesCarLocation(): Boolean =
+        settings.useGpsForNavigation &&
+            (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED)
 
     /** CarLink: this service already runs in the foreground with the microphone type. */
     private var foregroundWithMicrophone = false
