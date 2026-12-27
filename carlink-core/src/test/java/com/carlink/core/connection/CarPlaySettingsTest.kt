@@ -6,7 +6,6 @@ import com.carlink.core.settings.DayNight
 import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.Picture
 import com.carlink.core.settings.UnifiedSettings
-import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.settings.WifiDetails
 import com.carlink.core.settings.WirelessPath
 import com.shilapi.xcertplay.AirPlayPersistence
@@ -40,25 +39,22 @@ class CarPlaySettingsTest {
     }
 
     private fun map(settings: UnifiedSettings = UnifiedSettings(), path: WirelessPath? = null,
-                    profile: VehicleProfile = VehicleProfile.GENERIC, location: Boolean = true) =
-        CarPlaySettingsPolicy.map(settings, path, profile, location)
+                    location: Boolean = true) =
+        CarPlaySettingsPolicy.map(settings, path, location)
 
     /** BYD's own CarPlay app drops the iPhone's A2DP link; CarLink asks DiPlay for that only on a real BYD head unit. */
     @Test fun carMusicLinkDropOnlyOnABydHeadUnitWithCarLinkSound() {
-        val byd = VehicleProfile.BYD_DILINK
-        assertEquals(true, CarPlaySettingsPolicy.map(UnifiedSettings(), null, byd, false, bydHeadUnit = true).carMusicLinkDrop)
-        assertEquals(false, CarPlaySettingsPolicy.map(UnifiedSettings(soundThroughCarBluetooth = true), null, byd, false,
+        assertEquals(true, CarPlaySettingsPolicy.map(UnifiedSettings(), null, false, bydHeadUnit = true).carMusicLinkDrop)
+        assertEquals(false, CarPlaySettingsPolicy.map(UnifiedSettings(soundThroughCarBluetooth = true), null, false,
             bydHeadUnit = true).carMusicLinkDrop)
-        assertEquals(false, CarPlaySettingsPolicy.map(UnifiedSettings(), null, byd, false, bydHeadUnit = false).carMusicLinkDrop)
+        assertEquals(false, CarPlaySettingsPolicy.map(UnifiedSettings(), null, false, bydHeadUnit = false).carMusicLinkDrop)
         assertEquals(false, map().carMusicLinkDrop)
     }
 
     @Test fun directionsLeaveTheNavigationSliderOnlyWhenTheDriverSaysSo() {
-        fun streams(on: Boolean?, profile: VehicleProfile) =
-            CarPlaySettingsPolicy.map(UnifiedSettings(directionsOnNaviVolume = on), null, profile, true).legacyStreamTypes
-        assertEquals(emptyMap<String, Int>(), streams(null, VehicleProfile.BYD_DILINK))
-        assertEquals(mapOf("NAVIGATION" to 3), streams(false, VehicleProfile.BYD_DILINK))
-        assertEquals(emptyMap<String, Int>(), streams(false, VehicleProfile.GENERIC))
+        fun streams(on: Boolean?) = map(UnifiedSettings(directionsOnNaviVolume = on)).legacyStreamTypes
+        assertEquals(emptyMap<String, Int>(), streams(null))
+        assertEquals(mapOf("NAVIGATION" to 3), streams(false))
     }
 
     @Test fun pathsMapToDiPlayBackends() {
@@ -141,11 +137,9 @@ class CarPlaySettingsTest {
         }
     }
 
-    /** Joying: CarPlay's channels on the streams CarService sorts sources by; other stereos keep DiPlay's routing. */
-    @Test fun stereoStreamTypesReachDiPlay() {
-        val streams = mapOf("NAVIGATION" to 4, "ASSISTANT" to 7, "PHONE" to 2)
-        CarPlaySettingsPolicy.apply(app, CarPlaySettingsPolicy.map(UnifiedSettings(), null, VehicleProfile.GENERIC, true, audioStreams = streams))
-        assertEquals(streams, HostAudio.legacyStreamTypes)
+    @Test fun theStreamChoiceReachesDiPlayAndIsCleared() {
+        CarPlaySettingsPolicy.apply(app, map(UnifiedSettings(directionsOnNaviVolume = false)))
+        assertEquals(mapOf("NAVIGATION" to 3), HostAudio.legacyStreamTypes)
         CarPlaySettingsPolicy.apply(app, map())
         assertEquals(emptyMap<String, Int>(), HostAudio.legacyStreamTypes)
     }
@@ -167,52 +161,34 @@ class CarPlaySettingsTest {
         assertFalse(map(UnifiedSettings(sendCarLocation = false), location = true).locationReporting)
     }
 
-    @Test fun genericProfileTurnsEveryBydItemOff() {
-        // F5: UnifiedSettings and DiPlay both default the BYD output on.
-        val generic = map(UnifiedSettings(bydDirections = true)).vehicle
-        assertFalse(generic.integrations)
-        assertFalse(generic.navigationOutput)
-        assertTrue(generic.forceBydExtrasOff)
-        assertEquals("CarLink", generic.oemLabel)
-        val byd = map(UnifiedSettings(bydDirections = true), profile = VehicleProfile.BYD_DILINK).vehicle
-        assertTrue(byd.integrations)
-        assertTrue(byd.navigationOutput)
-        assertFalse(byd.forceBydExtrasOff)
-        assertEquals("BYD", byd.oemLabel)
-        assertFalse(map(UnifiedSettings(bydDirections = false), profile = VehicleProfile.BYD_DILINK).vehicle.navigationOutput)
+    @Test fun theCarsOutputsFollowTheSettings() {
+        val vehicle = map(UnifiedSettings(bydDirections = true)).vehicle
+        assertTrue(vehicle.navigationOutput)
+        assertEquals("BYD", vehicle.oemLabel)
+        assertFalse(map(UnifiedSettings(bydDirections = false)).vehicle.navigationOutput)
     }
 
-    @Test fun videoWhileParkedIsOffUntilChosenAndOnlyOnAByd() {
-        fun vehicle(on: Boolean, profile: VehicleProfile) = map(UnifiedSettings(videoWhileParked = on), profile = profile)
-        assertFalse(map(UnifiedSettings(), profile = VehicleProfile.BYD_DILINK).vehicle.videoWhileParked)
-        CarPlaySettingsPolicy.apply(app, vehicle(true, VehicleProfile.BYD_DILINK))
+    @Test fun videoWhileParkedIsOffUntilChosen() {
+        assertFalse(map().vehicle.videoWhileParked)
+        CarPlaySettingsPolicy.apply(app, map(UnifiedSettings(videoWhileParked = true)))
         assertTrue(BydOutputSettings.videoWhileParked(app))
-        CarPlaySettingsPolicy.apply(app, vehicle(false, VehicleProfile.BYD_DILINK))
-        assertFalse(BydOutputSettings.videoWhileParked(app))
-        CarPlaySettingsPolicy.apply(app, vehicle(true, VehicleProfile.BYD_DILINK))
-        CarPlaySettingsPolicy.apply(app, vehicle(true, VehicleProfile.GENERIC)) // the car changed: never left on
+        CarPlaySettingsPolicy.apply(app, map(UnifiedSettings(videoWhileParked = false)))
         assertFalse(BydOutputSettings.videoWhileParked(app))
     }
 
-    @Test fun videoInAnyGearNeedsBothSwitchesAndAByd() {
-        fun vehicle(parked: Boolean, driving: Boolean, profile: VehicleProfile = VehicleProfile.BYD_DILINK) =
-            map(UnifiedSettings(videoWhileParked = parked, videoWhileDriving = driving), profile = profile)
-        CarPlaySettingsPolicy.apply(app, vehicle(parked = true, driving = false))
+    @Test fun videoInAnyGearNeedsBothSwitches() {
+        fun video(parked: Boolean, driving: Boolean) =
+            map(UnifiedSettings(videoWhileParked = parked, videoWhileDriving = driving))
+        CarPlaySettingsPolicy.apply(app, video(parked = true, driving = false))
         assertFalse(BydOutputSettings.videoInAnyGear(app))
-        CarPlaySettingsPolicy.apply(app, vehicle(parked = true, driving = true))
+        CarPlaySettingsPolicy.apply(app, video(parked = true, driving = true))
         assertTrue(BydOutputSettings.videoInAnyGear(app))
         assertTrue(BydOutputSettings.videoWhileParkedActive(app))
-        CarPlaySettingsPolicy.apply(app, vehicle(parked = false, driving = true))
+        CarPlaySettingsPolicy.apply(app, video(parked = false, driving = true))
         assertFalse(BydOutputSettings.videoInAnyGear(app))
-        CarPlaySettingsPolicy.apply(app, vehicle(parked = true, driving = true))
-        CarPlaySettingsPolicy.apply(app, vehicle(parked = true, driving = true, profile = VehicleProfile.GENERIC))
-        assertFalse(BydOutputSettings.videoInAnyGear(app))
-        assertFalse(BydOutputSettings.videoWhileParked(app))
     }
 
-    @Test fun applyWritesGenericValuesIntoDiPlay() {
-        BydOutputSettings.setBatteryToIphone(app, true)
-        AirPlayPersistence.saveClusterMapEnabled(app, true)
+    @Test fun applyWritesTheValuesIntoDiPlay() {
         AirPlayPersistence.saveManualHotspotBand(app, ManualHotspotBand.GHZ_5)
         val settings = UnifiedSettings(homeWifi = WifiDetails("HomeNet", "homepassword"),
             carHotspot = WifiDetails("Car-AP", ""))
@@ -225,11 +201,8 @@ class CarPlaySettingsTest {
         assertEquals(ManualHotspotSecurity.OPEN, AirPlayPersistence.loadManualHotspotSecurity(app))
         // F17: the driver's band is no longer forced to AUTO.
         assertEquals(ManualHotspotBand.GHZ_5, AirPlayPersistence.loadManualHotspotBand(app))
-        assertFalse(BydOutputSettings.enabled(app))
-        assertFalse(BydOutputSettings.batteryToIphone(app))
-        assertFalse(AirPlayPersistence.loadClusterMapEnabled(app))
-        assertFalse(CarPlayHostIntegration.vehicleIntegrations)
-        assertEquals("CarLink", AirPlayPersistence.loadOemLabel(app))
+        assertTrue(CarPlayHostIntegration.vehicleIntegrations)
+        assertEquals("BYD", AirPlayPersistence.loadOemLabel(app))
     }
 
     @Test fun clearedSameWifiDetailsAreClearedInDiPlay() {
@@ -244,7 +217,7 @@ class CarPlaySettingsTest {
         CarPlaySettingsPolicy.apply(app, map())
         assertEquals("Volvo", AirPlayPersistence.loadOemLabel(app))
         AirPlayPersistence.saveOemLabel(app, "CarLink")
-        CarPlaySettingsPolicy.apply(app, map(profile = VehicleProfile.BYD_DILINK))
+        CarPlaySettingsPolicy.apply(app, map())
         assertEquals("BYD", AirPlayPersistence.loadOemLabel(app))
         assertTrue(CarPlayHostIntegration.vehicleIntegrations)
     }
@@ -252,7 +225,7 @@ class CarPlaySettingsTest {
     @Test fun diPlayChromeFollowsCarLinksTheme() {
         // DiPlay's menu was always dark: CarLink never wrote its appearance (default dark).
         val keys = CarLinkAppearance.entries.associateWith {
-            CarPlaySettingsPolicy.map(UnifiedSettings(), null, VehicleProfile.GENERIC, true, appearance = it).appearanceKey
+            CarPlaySettingsPolicy.map(UnifiedSettings(), null, true, appearance = it).appearanceKey
         }
         assertEquals(mapOf(CarLinkAppearance.FOLLOW_SYSTEM to "auto", CarLinkAppearance.DARK to "dark",
             CarLinkAppearance.LIGHT to "light"), keys)
@@ -269,12 +242,9 @@ class CarPlaySettingsTest {
         assertEquals("dark", map().appearanceKey)
     }
 
-    /** Ambient light follows the music: a BYD only, and only when the driver turned it on. */
-    @Test fun ambientRhythmOnlyOnABydWhenChosen() {
-        fun mapped(on: Boolean, profile: VehicleProfile) =
-            CarPlaySettingsPolicy.map(UnifiedSettings(ambientMusicRhythm = on), null, profile, true).ambientRhythm
-        assertEquals(false, mapped(true, VehicleProfile.GENERIC))
-        assertEquals(false, mapped(false, VehicleProfile.BYD_DILINK))
-        assertEquals(true, mapped(true, VehicleProfile.BYD_DILINK))
+    /** Ambient light follows the music only when the driver turned it on. */
+    @Test fun ambientRhythmOnlyWhenChosen() {
+        assertFalse(map().ambientRhythm)
+        assertTrue(map(UnifiedSettings(ambientMusicRhythm = true)).ambientRhythm)
     }
 }

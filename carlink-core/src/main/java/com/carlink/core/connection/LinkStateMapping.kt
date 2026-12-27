@@ -128,7 +128,6 @@ fun Problem.toLinkProblem(): LinkProblem = when (this) {
     Problem.SAME_WIFI_NOT_JOINED -> LinkProblem.SAME_WIFI_NOT_JOINED
     Problem.CAR_HOTSPOT_DETAILS -> LinkProblem.CAR_HOTSPOT_DETAILS_MISSING
     Problem.CAR_HOTSPOT_OFF -> LinkProblem.CAR_HOTSPOT_OFF
-    Problem.EXTERNAL_BLUETOOTH -> LinkProblem.EXTERNAL_BLUETOOTH
     Problem.PAIRING_LOST -> LinkProblem.PAIRING_LOST
     Problem.MIC_PRIVACY -> LinkProblem.MIC_PRIVACY
     Problem.CAMERA_PRIVACY -> LinkProblem.CAMERA_PRIVACY
@@ -141,8 +140,6 @@ fun FailureReason.toLinkProblem(): LinkProblem = when (this) {
     FailureReason.PICTURE_DECODER -> LinkProblem.PICTURE_DECODER
     FailureReason.WIFI_SETUP_FAILED -> LinkProblem.CAR_WIFI_SETUP_FAILED
     FailureReason.BLUETOOTH -> LinkProblem.BLUETOOTH
-    FailureReason.EXTERNAL_BLUETOOTH -> LinkProblem.EXTERNAL_BLUETOOTH
-    FailureReason.EXTERNAL_MODULE -> LinkProblem.EXTERNAL_MODULE
     FailureReason.PHONE_DID_NOT_ANSWER -> LinkProblem.PHONE_DID_NOT_ANSWER
     FailureReason.PHONE_WIFI_OFF, FailureReason.PHONE_DID_NOT_JOIN -> LinkProblem.PHONE_DID_NOT_JOIN
     FailureReason.USB -> LinkProblem.USB

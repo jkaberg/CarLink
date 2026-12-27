@@ -138,22 +138,6 @@ private fun LazyListScope.connectionPage(ui: SettingsUi, actions: SettingsAction
                     com.carlink.core.settings.SameWifiNetworks.all(ui.unified).joinToString(", ") { it.ssid }.ifEmpty { stringResource(R.string.carlink_settings_not_set) },
                     { openSheet(SheetKey.of(EssentialSheet.SAME_WIFI)) }, description = stringResource(R.string.carlink_settings_same_wifi_detail))
             }
-            // Only where the probe found an external Bluetooth module: one chooser (Home's chip sets the same values).
-            if (ui.stereoBluetoothExternal) {
-                GroupDivider()
-                val choice = when {
-                    c.useAndroidBluetooth -> com.carlink.core.settings.BluetoothChoice.SCREEN
-                    c.useStereoBluetooth -> com.carlink.core.settings.BluetoothChoice.MODULE
-                    else -> com.carlink.core.settings.BluetoothChoice.AUTOMATIC
-                }
-                SegmentedRow(stringResource(R.string.carlink_settings_bluetooth_choice), listOf(
-                    com.carlink.core.settings.BluetoothChoice.AUTOMATIC to stringResource(R.string.carlink_settings_bluetooth_choice_auto),
-                    com.carlink.core.settings.BluetoothChoice.SCREEN to stringResource(R.string.carlink_settings_bluetooth_choice_screen),
-                    com.carlink.core.settings.BluetoothChoice.MODULE to stringResource(R.string.carlink_settings_bluetooth_choice_module)),
-                    choice, actions::setBluetoothChoice,
-                    description = listOfNotNull(stringResource(R.string.carlink_settings_bluetooth_choice_detail),
-                        stringResource(R.string.carlink_settings_bluetooth_choice_fyt_note).takeIf { ui.stereoBluetoothFyt }).joinToString("\n"))
-            }
         }
     }
     item("phones") {
@@ -215,7 +199,7 @@ private fun LazyListScope.displayPage(ui: SettingsUi, actions: SettingsActions, 
                 description = stringResource(R.string.carlink_settings_safe_picture_detail))
             GroupDivider()
             SwitchRow(stringResource(R.string.carlink_settings_bottom_bar),
-                u.keepsBottomBar(if (ui.isByd) com.carlink.core.settings.VehicleProfile.BYD_DILINK else com.carlink.core.settings.VehicleProfile.GENERIC) == true,
+                u.keepsBottomBar,
                 { on -> actions.update { it.copy(keepBottomBar = on) } }, description = stringResource(R.string.carlink_settings_bottom_bar_detail))
             GroupDivider()
             // Full screen, split-screen resizing, Android Auto density and CarLink's own size, one tap away.
@@ -278,14 +262,12 @@ private fun LazyListScope.soundPage(ui: SettingsUi, actions: SettingsActions, op
             SwitchRow(stringResource(R.string.carlink_settings_duck_directions), u.duckMusicForDirections,
                 { on -> actions.update { it.copy(duckMusicForDirections = on) } },
                 description = stringResource(R.string.carlink_settings_duck_directions_detail))
-            if (ui.isByd) {
-                GroupDivider()
-                SwitchRow(stringResource(R.string.carlink_settings_navi_volume), u.usesNaviVolume(com.carlink.core.settings.VehicleProfile.BYD_DILINK),
-                    { on -> actions.update { it.copy(directionsOnNaviVolume = on) } }, description = stringResource(R.string.carlink_settings_navi_volume_detail))
-                GroupDivider()
-                SwitchRow(stringResource(R.string.carlink_settings_ambient_rhythm), u.ambientMusicRhythm,
-                    { on -> actions.update { it.copy(ambientMusicRhythm = on) } }, description = stringResource(R.string.carlink_settings_ambient_rhythm_detail))
-            }
+            GroupDivider()
+            SwitchRow(stringResource(R.string.carlink_settings_navi_volume), u.usesNaviVolume,
+                { on -> actions.update { it.copy(directionsOnNaviVolume = on) } }, description = stringResource(R.string.carlink_settings_navi_volume_detail))
+            GroupDivider()
+            SwitchRow(stringResource(R.string.carlink_settings_ambient_rhythm), u.ambientMusicRhythm,
+                { on -> actions.update { it.copy(ambientMusicRhythm = on) } }, description = stringResource(R.string.carlink_settings_ambient_rhythm_detail))
         }
     }
     item("levels") {
@@ -323,39 +305,37 @@ private fun LazyListScope.carPage(ui: SettingsUi, actions: SettingsActions, open
         SettingsGroup(stringResource(R.string.carlink_settings_group_location)) {
             SwitchRow(stringResource(R.string.carlink_settings_location), u.sendCarLocation,
                 { on -> actions.update { it.copy(sendCarLocation = on) } }, description = stringResource(R.string.carlink_settings_location_detail))
-            if (ui.isByd) {
+            GroupDivider()
+            SwitchRow(stringResource(R.string.carlink_settings_byd), u.bydDirections,
+                { on -> actions.update { it.copy(bydDirections = on) } }, description = stringResource(R.string.carlink_settings_byd_detail))
+            GroupDivider()
+            SwitchRow(stringResource(R.string.carlink_settings_dashboard_cards), u.showsDashboardCards,
+                { on -> actions.update { it.copy(dashboardCards = on) } }, description = stringResource(R.string.carlink_settings_dashboard_cards_detail))
+            GroupDivider()
+            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+            SwitchRow(stringResource(R.string.carlink_settings_call_screen), u.hidesCarCallScreen,
+                { on ->
+                    actions.update { it.copy(hideCarCallScreen = on) }
+                    // It runs over local ADB (appops, no BYD SDK call): turning it on lets the car ask to approve CarLink.
+                    if (on) Thread({ com.carlink.core.connection.HomeWifiPause.requestShell(app) }, "carlink-call-screen-adb").start()
+                }, description = stringResource(R.string.carlink_settings_call_screen_detail))
+            GroupDivider()
+            SwitchRow(stringResource(R.string.carlink_settings_parked_video), u.videoWhileParked,
+                { on -> actions.update { it.copy(videoWhileParked = on) } }, description = stringResource(R.string.carlink_settings_parked_video_detail))
+            if (u.videoWhileParked) {
                 GroupDivider()
-                SwitchRow(stringResource(R.string.carlink_settings_byd), u.bydDirections,
-                    { on -> actions.update { it.copy(bydDirections = on) } }, description = stringResource(R.string.carlink_settings_byd_detail))
-                GroupDivider()
-                SwitchRow(stringResource(R.string.carlink_settings_dashboard_cards), u.showsDashboardCards(com.carlink.core.settings.VehicleProfile.BYD_DILINK),
-                    { on -> actions.update { it.copy(dashboardCards = on) } }, description = stringResource(R.string.carlink_settings_dashboard_cards_detail))
-                GroupDivider()
-                val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
-                SwitchRow(stringResource(R.string.carlink_settings_call_screen), u.hidesCarCallScreen(com.carlink.core.settings.VehicleProfile.BYD_DILINK),
-                    { on ->
-                        actions.update { it.copy(hideCarCallScreen = on) }
-                        // It runs over local ADB (appops, no BYD SDK call): turning it on lets the car ask to approve CarLink.
-                        if (on) Thread({ com.carlink.core.connection.HomeWifiPause.requestShell(app) }, "carlink-call-screen-adb").start()
-                    }, description = stringResource(R.string.carlink_settings_call_screen_detail))
-                GroupDivider()
-                SwitchRow(stringResource(R.string.carlink_settings_parked_video), u.videoWhileParked,
-                    { on -> actions.update { it.copy(videoWhileParked = on) } }, description = stringResource(R.string.carlink_settings_parked_video_detail))
-                if (u.videoWhileParked) {
-                    GroupDivider()
-                    var asking by rememberSaveable { mutableStateOf(false) }
-                    SwitchRow(stringResource(R.string.carlink_settings_driving_video), u.videoWhileDriving,
-                        { on -> if (on) asking = true else actions.update { it.copy(videoWhileDriving = false) } },
-                        description = stringResource(R.string.carlink_settings_driving_video_detail))
-                    if (asking) DrivingVideoDialog({ asking = false; actions.update { it.copy(videoWhileDriving = true) } }, { asking = false })
-                }
+                var asking by rememberSaveable { mutableStateOf(false) }
+                SwitchRow(stringResource(R.string.carlink_settings_driving_video), u.videoWhileDriving,
+                    { on -> if (on) asking = true else actions.update { it.copy(videoWhileDriving = false) } },
+                    description = stringResource(R.string.carlink_settings_driving_video_detail))
+                if (asking) DrivingVideoDialog({ asking = false; actions.update { it.copy(videoWhileDriving = true) } }, { asking = false })
             }
         }
     }
     if (ui.carAccess != null && ui.carAccess != com.shilapi.xcertplay.hud.BydAdbAccess.State.READY) item("car-access") {
         CarAccessGroup(ui.carAccess, actions)
     }
-    if (ui.isByd) item("battery") { BatteryGroup(ui, actions, openSheet) }
+    item("battery") { BatteryGroup(ui, actions, openSheet) }
 }
 
 /** Shown only while the BYD system gives CarLink no data, as everything that needs it then stops without a word. */
@@ -523,7 +503,7 @@ internal fun LazyListScope.advancedPage(category: SettingsCategory, engine: Engi
                 }
                 if (com.carlink.core.connection.HomeWifiPause.supported()) add {
                     SwitchRow(stringResource(R.string.carlink_settings_pause_home_wifi),
-                        u.pausesHomeWifi(ui.carBrand?.profile ?: com.carlink.core.settings.VehicleProfile.GENERIC), actions::setPauseHomeWifi,
+                        u.pausesHomeWifi, actions::setPauseHomeWifi,
                         description = stringResource(R.string.carlink_settings_pause_home_wifi_detail))
                 }
                 if (hotspotShown) add {
@@ -677,13 +657,6 @@ private fun LazyListScope.carLinkAdvanced(page: SettingsCategory, ui: SettingsUi
                     listOf(false to stringResource(R.string.carlink_settings_drive_left), true to stringResource(R.string.carlink_settings_drive_right)),
                     u.rightHandDrive, { right -> actions.update { it.copy(rightHandDrive = right) } },
                     description = stringResource(R.string.carlink_settings_driving_side_detail))
-                // A detected car needs no choice (BYD's DiLink says what it is); only an unknown stereo asks.
-                if (ui.detectedBrand == null) {
-                    GroupDivider()
-                    ChoiceRow(stringResource(R.string.carlink_settings_car_brand), carBrandLabel(ui.carBrand),
-                        { openSheet(SheetKey.of(EssentialSheet.CAR_BRAND)) },
-                        description = stringResource(R.string.carlink_settings_car_brand_detail) + "\n" + detectedCarLabel(ui.detectedBrand))
-                }
             }
         }
         SettingsCategory.GENERAL -> item("advanced-carlink-general") {

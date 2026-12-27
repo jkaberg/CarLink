@@ -168,7 +168,6 @@ internal fun DiagnosticsPane(vm: CarLinkViewModel, modifier: Modifier, toMenu: (
         phones = home.phones,
         autoConnectPaused = connection.autoConnectPaused,
         autoConnectEnabled = connection.autoConnectUsb || connection.autoConnectBluetooth,
-        wirelessOnExternalBluetooth = connection.wirelessOnExternalBluetooth,
     )
     val checks by produceState<List<CheckResult>?>(null, inputs, resumes) {
         value = withContext(Dispatchers.Default) { Checks.evaluate(context, inputs) }
@@ -623,33 +622,6 @@ internal val previewChecks = listOf(
     CheckResult(CheckId.H264_DECODER, CheckStatus.PASS, decoder = DecoderInfo("c2.qti.avc.decoder", 4096, 2176)),
     CheckResult(CheckId.WIFI_DIRECT, CheckStatus.INFO),
 )
-
-/**
- * A stereo whose Bluetooth is an external module (the user's FYT unit): every other check passes.
- * [likely] false shows the doubtful case (the phone is bonded to Android's own adapter).
- */
-internal fun previewStereoChecks(likely: Boolean = true): List<CheckResult> {
-    val signals = listOf(com.carlink.core.detect.StereoBluetoothSignal.MODULE_SERIAL_PORT,
-        com.carlink.core.detect.StereoBluetoothSignal.MODULE_SETTING)
-    val report = com.carlink.core.detect.StereoBluetoothReport(
-        classification = if (likely) com.carlink.core.detect.StereoBluetooth.EXTERNAL_UNKNOWN
-            else com.carlink.core.detect.StereoBluetooth.LIKELY_FALSE_POSITIVE,
-        signals = signals, diAutoEvidence = "/dev/rf_serial exists", properties = emptyMap(), nodes = emptyMap(),
-        daemonPort = com.carlink.core.detect.PortState.CLOSED, packages = emptyList(),
-        adapter = com.carlink.core.detect.AdapterFacts(present = true, enabled = true, addressReal = !likely),
-        bondedCount = 1, knownPhones = emptyList(),
-    )
-    return listOf(
-        CheckResult(CheckId.CARPLAY_AUTHENTICATION, CheckStatus.PASS, authSource = CarPlayAuthSource.BUNDLED),
-        CheckResult(CheckId.BLUETOOTH, CheckStatus.PASS),
-        Checks.stereoBluetooth(report, overridden = false),
-        CheckResult(CheckId.PAIRED_PHONES, CheckStatus.PASS, count = 1),
-        CheckResult(CheckId.AUTO_CONNECT, CheckStatus.PASS),
-        CheckResult(CheckId.USB_HOST, CheckStatus.PASS),
-        CheckResult(CheckId.H264_DECODER, CheckStatus.PASS, decoder = DecoderInfo("OMX.sprd.h264.decoder", 1920, 1088)),
-        CheckResult(CheckId.WIFI_DIRECT, CheckStatus.PASS),
-    )
-}
 
 internal val previewLink = LinkState(LinkStage.CONNECTING, Engine.CARPLAY, Transport.WIRELESS, "Sara’s iPhone", 3, 5,
     "Starting video")

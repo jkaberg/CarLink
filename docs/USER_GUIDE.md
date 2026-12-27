@@ -32,7 +32,7 @@ The first time CarLink opens, **Set up CarLink** walks through five steps (about
    network, microphone (Siri, Google Assistant, calls), notifications, display over other apps,
    running in the background, and the wired CarPlay link (a local network link to an iPhone on
    the cable, no internet traffic). Items marked **Optional** can be allowed later.
-3. **Car.** Pick the car's brand, or **Other / not listed** (see [Car brand](#car-brand)).
+3. **Screen.** Say what this screen is: a car, a tablet or a phone.
 4. **Phone.** On the phone, open Bluetooth and tap this screen's name. If the phone shows a
    code, check that it matches and tap **Pair**. A tablet cannot start the car-kit side of
    pairing itself, so pairing is always started on the phone. Or choose **Plug in with a cable
@@ -124,17 +124,17 @@ public API (with CarLink's version in the user agent).
 - **A floating button** over CarPlay and Android Auto: a small button that lists your phones; one tap
   switches. The connected phone is greyed out, and the cog opens Settings.
 - **The car's AC bar.** **Settings › Display › Show the car's AC bar** keeps the car's own bottom bar
-  on screen below the phone's picture, on black. On by default on a BYD.
-- **Song and calls on the dashboard (BYD).** The artist and song, and who is calling, show on the
+  on screen below the phone's picture, on black. On by default.
+- **Song and calls on the dashboard.** The artist and song, and who is calling, show on the
   instrument cluster for CarPlay and Android Auto. On once the car's ADB is approved; **Settings ›
   Car › Song and calls on dashboard**.
-- **Calls on a BYD.** While CarPlay or Android Auto is on screen, the car's own call screen stays
+- **Calls.** While CarPlay or Android Auto is on screen, the car's own call screen stays
   away and you answer and hang up on the phone's screen. **Settings › Car › Answer calls in CarPlay
   or Android Auto**.
-- **Directions on the navigation volume (BYD).** Spoken directions follow the car's own navigation
+- **Directions on the navigation volume.** Spoken directions follow the car's own navigation
   volume, not the music's. If you hear none, turn that volume up in the car's sound settings.
   **Settings › Sound › Directions on the car's navigation volume**.
-- **Ambient light follows the music (BYD).** The car's own music rhythm runs while CarPlay or
+- **Ambient light follows the music.** The car's own music rhythm runs while CarPlay or
   Android Auto plays music, with the colours and effects you chose in the car. Off by default; turn
   it on in **Settings › Sound › Ambient light follows the music**, and turn on Music rhythm in the
   car's ambient light settings too.
@@ -144,17 +144,7 @@ public API (with CarLink's version in the user agent).
 - **One identity.** Engine notifications, media sessions, the name the phone shows for the car
   and the projection screens' own chrome say CarLink.
 
-## Car brand
-
-First-time setup and **Settings › Car › Car brand** ask which car the screen is in: makes
-popular in India first, then luxury makes, then **Other / not listed**. For every make except
-BYD this is only a label: CarPlay and Android Auto work the same in any car, and the brand never
-reaches the phone (the name the phone shows for the car stays "CarLink"). Choosing **BYD** turns
-on the DiLink extras the engines were written for: head-up display, instrument cluster and
-steering-wheel keys. The picker shows what CarLink detected about the screen (for example "Detected:
-Generic"); until you choose, **Other / Generic** applies.
-
-## CarPlay video (BYD)
+## CarPlay video
 
 **Settings › Car › CarPlay video** lets apps on an iPhone with iOS 27 or later play their video on the
 car's screen. It is off by default, and turning it on takes effect at the next connection.
@@ -166,7 +156,7 @@ car's screen. It is off by default, and turning it on takes effect at the next c
   can see it is distracting, and illegal in many countries. Turning it off closes a playing video,
   unless the car is in P.
 
-## Share car data (BYD)
+## Share car data
 
 **Settings › Car › Share car data** tells the phone the car's charge, wheel speed and gear. It is on
 by default once the car has approved CarLink over ADB, and you can turn it off.
@@ -214,8 +204,7 @@ Limits:
   sees those presses, so Learn waits and then says no button arrived. On some stereos the
   manufacturer's "steering wheel" settings app can give such a button a standard function first.
 - Volume, Back and Home cannot be learnt: they keep their usual job.
-- Buttons a stereo reports only through its own broadcast (some FYT, NWD, Eonon units) cannot be
-  learnt here yet, because CarLink's screen sees key presses only.
+
 
 ## Slower head units
 
@@ -241,14 +230,6 @@ measured. Each engine writes always-on timing lines (`WIRED_TIMING`, `WIRELESS_T
 log, so any device can be measured; see [BUILDING.md › Testing on a device](BUILDING.md#testing-on-a-device).
 
 ## Known limits
-
-- **Some stereos cannot connect wirelessly yet.** On many FYT and ZLink-type stereos the
-  Bluetooth is a separate module that apps cannot use; the phone pairs with that module, not with
-  Android. Wireless CarPlay and Android Auto both start over Bluetooth, so CarLink does not try
-  wireless there: Home says "Wireless isn't available on this stereo yet" and Diagnostics names
-  what it found. A USB cable works the same. See
-  [troubleshooting](TROUBLESHOOTING.md#while-connecting) and
-  [design/EXTERNAL_BLUETOOTH.md](../design/EXTERNAL_BLUETOOTH.md).
 
 - **During wireless Android Auto the phone uses mobile data.** The phone joins the display's
   Wi-Fi link, which has no internet, so its apps go over mobile data. Allow Android Auto to use

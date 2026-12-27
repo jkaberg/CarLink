@@ -2,7 +2,6 @@ package com.carlink.core.connection
 
 import android.content.Context
 import com.carlink.core.settings.UnifiedSettings
-import com.carlink.core.settings.VehicleProfile
 import com.shilapi.xcertplay.hud.BydNavigationOutputs
 import com.shilapi.xcertplay.hud.BydOutputSettings
 import com.shilapi.xcertplay.hud.CarPlayCallCard
@@ -45,8 +44,8 @@ internal class DashboardCards(private val context: Context, private val on: () -
 
     companion object {
         /** Writes DiPlay's two switches when they differ; a running session follows at once. */
-        fun apply(context: Context, settings: UnifiedSettings, profile: VehicleProfile) {
-            val on = settings.showsDashboardCards(profile)
+        fun apply(context: Context, settings: UnifiedSettings) {
+            val on = settings.showsDashboardCards
             if (BydOutputSettings.clusterSong(context) != on) {
                 BydOutputSettings.setClusterSong(context, on)
                 BydNavigationOutputs.clusterSongChanged(on)

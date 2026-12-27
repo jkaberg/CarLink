@@ -3,7 +3,6 @@ package com.carlink.core.connection.aa
 import android.app.Application
 import android.hardware.usb.UsbDevice
 import com.andrerinas.openheadunit.aap.AapService
-import com.carlink.core.settings.VehicleProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -123,18 +122,17 @@ class AaCommandHandlerTest {
     private fun device(): UsbDevice = Shadow.newInstanceOf(UsbDevice::class.java)
 
     @Test fun aFreshWirelessStartArmsThenPokesExactlyTheChosenPhone() {
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startWireless(phone)
         assertEquals(listOf(AapService.ACTION_START_WIRELESS, AapService.ACTION_NATIVE_AA_POKE), actions())
         assertEquals(phone, engine.started.last().second)
         assertEquals(phone, engine.targets)
-        assertEquals(false, engine.claim)
         assertEquals(engine.config, monitor.armedWith)
         assertTrue(reports > 0)
     }
 
     @Test fun aStartInTheBackgroundBringsCarLinkToTheFrontFirst() {
         engine.front = false
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startWireless(phone)
         assertEquals(1, engine.broughtToFront)
         assertEquals(listOf(true), engine.startedInFront)
         assertEquals("inFront=true", events.single { it.first == AaProtocol.KIND_BROUGHT_TO_FRONT }.second)
@@ -144,35 +142,35 @@ class AaCommandHandlerTest {
         engine.front = false
         engine.frontAfterOpen = null
         engine.accessory = true
-        handler.startUsb(null, null, VehicleProfile.GENERIC)
+        handler.startUsb(null, null)
         assertEquals(listOf(AapService.ACTION_CHECK_USB), actions())
         assertEquals(listOf(false), engine.startedInFront)
         assertEquals("inFront=false", events.single { it.first == AaProtocol.KIND_BROUGHT_TO_FRONT }.second)
     }
 
     @Test fun aRunningServiceOrAVisibleCarLinkOpensNothing() {
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startWireless(phone)
         engine.front = false
         handler.poke(phone)
         assertEquals(0, engine.broughtToFront)
     }
 
-    @Test fun aBydProfileLetsTheProjectionClaimTheHiddenStrip() {
-        handler.startWireless(phone, VehicleProfile.BYD_DILINK)
+    @Test fun theProjectionClaimsTheHiddenStrip() {
+        handler.startWireless(phone)
         assertEquals(true, engine.claim)
     }
 
     @Test fun anIdleArmedServiceIsNotRestarted() {
         engine.running = true
         monitor.armed(engine.config)
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startWireless(phone)
         assertEquals(listOf(AapService.ACTION_START_WIRELESS, AapService.ACTION_NATIVE_AA_POKE), actions())
     }
 
     @Test fun aBusyServiceIsLeftAlone() {
         engine.running = true
         engine.busy = true
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startWireless(phone)
         assertEquals(emptyList<String?>(), actions())
         assertEquals("decision=ALREADY_ACTIVE", events.single { it.first == AaProtocol.KIND_START_DECISION }.second)
     }
@@ -181,7 +179,7 @@ class AaCommandHandlerTest {
         engine.running = true
         monitor.armed(engine.config)
         engine.config = engine.config.copy(transport = 1, hotspotInterface = "wlan0")
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startWireless(phone)
         assertEquals(listOf(AapService.ACTION_START_WIRELESS_SCAN, AapService.ACTION_NATIVE_AA_POKE), actions())
     }
 
@@ -189,27 +187,27 @@ class AaCommandHandlerTest {
         engine.running = true
         monitor.armed(engine.config)
         monitor.onEngineEvent("P2P_OWNED_BY_OTHER")
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startWireless(phone)
         assertEquals(listOf(AapService.ACTION_STOP_SERVICE, AapService.ACTION_START_WIRELESS, AapService.ACTION_NATIVE_AA_POKE), actions())
         assertFalse(monitor.p2pOwnedByOther)
     }
 
     @Test fun carPlaysLeftoverGroupIsRemovedButAndroidAutosIsKept() {
         engine.group = P2pGroupReading(true, "DIRECT-dp0123456789ab-Ab12", true)
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startWireless(phone)
         assertEquals(1, engine.removals)
 
         val kept = FakeEngine().apply { group = P2pGroupReading(true, "DIRECT-K7-CarLink", true) }
-        AaCommandHandler(kept, AaEngineMonitor(), { _, _ -> }, { _, _, _ -> }, {}).startWireless(phone, VehicleProfile.GENERIC)
+        AaCommandHandler(kept, AaEngineMonitor(), { _, _ -> }, { _, _, _ -> }, {}).startWireless(phone)
         assertEquals("PR #1006: no removal on start", 0, kept.removals)
 
         val foreign = FakeEngine().apply { group = P2pGroupReading(true, "DIRECT-zz-Mirror", true) }
-        AaCommandHandler(foreign, AaEngineMonitor(), { _, _ -> }, { _, _, _ -> }, {}).startWireless(phone, VehicleProfile.GENERIC)
+        AaCommandHandler(foreign, AaEngineMonitor(), { _, _ -> }, { _, _, _ -> }, {}).startWireless(phone)
         assertEquals(0, foreign.removals)
     }
 
     @Test fun selfModeStartsSelfModeWithNoWirelessRoute() {
-        handler.startSelf(VehicleProfile.GENERIC)
+        handler.startSelf()
         assertEquals(listOf(AapService.ACTION_START_SELF_MODE), actions())
         assertEquals("no Wi-Fi Direct group or pokes", true, engine.usbOnly)
         assertNull(engine.targets)
@@ -218,7 +216,7 @@ class AaCommandHandlerTest {
 
     @Test fun aRefusedServiceStartIsReported() {
         engine.refuseStarts = true
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startWireless(phone)
         assertTrue(events.any { it.first == AaProtocol.KIND_START_REFUSED })
         assertNull(monitor.armedWith)
     }
@@ -262,7 +260,7 @@ class AaCommandHandlerTest {
         assertTrue("the engine is told to keep its group", engine.keepGroup)
         assertEquals(0, engine.removals)
         assertEquals(Triple(5L, true, null as Boolean?), acks.single())
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startWireless(phone)
         assertFalse("the next start clears it, so a later exit removes the group", engine.keepGroup)
     }
 
@@ -275,12 +273,9 @@ class AaCommandHandlerTest {
         assertFalse("a plain stop closes it", engine.listensEarly)
     }
 
-    @Test fun onlyABydSkipsTheSettlingPauseBeforeTheFirstMessage() {
-        handler.startWireless(phone, VehicleProfile.BYD_DILINK)
+    @Test fun theSettlingPauseBeforeTheFirstMessageIsSkipped() {
+        handler.startWireless(phone)
         assertTrue(engine.opensQuickly)
-        engine.running = false
-        handler.startWireless(phone, VehicleProfile.GENERIC)
-        assertFalse(engine.opensQuickly)
     }
 
     @Test fun aDriverDisconnectDoesNotListenForThePhone() {
@@ -290,9 +285,9 @@ class AaCommandHandlerTest {
     }
 
     @Test fun aWirelessStartListensForThePhoneAndAUsbStartDoesNot() {
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startWireless(phone)
         assertTrue(engine.listensEarly)
-        handler.startUsb(null, null, VehicleProfile.GENERIC)
+        handler.startUsb(null, null)
         assertFalse(engine.listensEarly)
     }
 
@@ -312,7 +307,7 @@ class AaCommandHandlerTest {
         engine.running = true
         engine.group = P2pGroupReading(true, "DIRECT-K7-CarLink", true)
         handler.stop(5L, keepGroup = true, graceMillis = 30_000L)
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startWireless(phone)
         handler.releaseKeptGroup("grace expired", scheduled.single().first)
         assertEquals(0, engine.removals)
     }
@@ -343,7 +338,7 @@ class AaCommandHandlerTest {
     }
 
     @Test fun usbPerformsTheAccessorySwitchItself() {
-        handler.startUsb(device(), phone, VehicleProfile.GENERIC)
+        handler.startUsb(device(), phone)
         assertEquals("service up first, with no action", listOf<String?>(null), actions())
         assertEquals(1, engine.switched)
         assertEquals(phone, engine.targets)
@@ -352,7 +347,7 @@ class AaCommandHandlerTest {
     @Test fun aStaleAccessoryAtStartIsResetBeforeAnyHandshake() {
         engine.accessory = true
         engine.phoneAfterReset = device()
-        handler.startUsb(device(), null, VehicleProfile.GENERIC)
+        handler.startUsb(device(), null)
         assertEquals(1, engine.resets)
         assertFalse(AapService.ACTION_CHECK_USB in actions()) // no doomed handshake on the old stream
         assertEquals(1, engine.switched)
@@ -362,7 +357,7 @@ class AaCommandHandlerTest {
         engine.accessory = true
         engine.accessoryOnBus = device()
         engine.phoneAfterReset = device()
-        handler.startUsb(null, null, VehicleProfile.GENERIC)
+        handler.startUsb(null, null)
         assertEquals(1, engine.resets)
         assertFalse(AapService.ACTION_CHECK_USB in actions())
         assertEquals(1, engine.switched)
@@ -372,7 +367,7 @@ class AaCommandHandlerTest {
         engine.accessory = true
         engine.phoneAfterReset = device()
         engine.resetFailures = 1
-        handler.startUsb(device(), null, VehicleProfile.GENERIC)
+        handler.startUsb(device(), null)
         assertEquals(2, engine.resets)
         assertTrue(events.any { it.second == "result=reset=true;device=Pixel" })
         assertEquals(1, engine.switched)
@@ -402,7 +397,7 @@ class AaCommandHandlerTest {
     @Test fun aPermissionTheSystemGrantedWhileSettlingIsNotAskedAgain() {
         engine.permission = false
         engine.grantedAfterFirstCheck = true
-        handler.startUsb(device(), null, VehicleProfile.GENERIC)
+        handler.startUsb(device(), null)
         assertFalse(engine.permissionRequested)
         assertEquals(1, engine.switched)
     }
@@ -410,7 +405,7 @@ class AaCommandHandlerTest {
     @Test fun usbAsksForPermissionAndSwitchesOnlyWhenGranted() {
         engine.permission = false
         val d = device()
-        handler.startUsb(d, null, VehicleProfile.GENERIC)
+        handler.startUsb(d, null)
         assertTrue(engine.permissionRequested)
         assertEquals(0, engine.switched)
         handler.onUsbPermission(d, granted = false)
@@ -421,16 +416,16 @@ class AaCommandHandlerTest {
 
     @Test fun aFailedSwitchIsReported() {
         engine.switchWorks = false
-        handler.startUsb(device(), null, VehicleProfile.GENERIC)
+        handler.startUsb(device(), null)
         assertEquals(AaProtocol.KIND_AOA_SWITCH_FAILED, events.last().first)
     }
 
     @Test fun anAccessoryThisProcessSwitchedOrAnUnknownDeviceIsLeftToTheEnginesCheck() {
-        handler.startUsb(device(), null, VehicleProfile.GENERIC) // switched here
+        handler.startUsb(device(), null) // switched here
         engine.accessory = true
         engine.started.clear()
-        handler.startUsb(device(), null, VehicleProfile.GENERIC)
-        handler.startUsb(null, null, VehicleProfile.GENERIC)
+        handler.startUsb(device(), null)
+        handler.startUsb(null, null)
         assertEquals(listOf(AapService.ACTION_CHECK_USB, AapService.ACTION_CHECK_USB), actions())
         assertEquals(1, engine.switched)
         assertEquals(0, engine.resets)
@@ -474,12 +469,12 @@ class AaCommandHandlerTest {
     }
 
     @Test fun usbSessionsArmNoWirelessAndTheFlagIsClearedAfterwards() {
-        handler.startUsb(device(), phone, VehicleProfile.GENERIC)
+        handler.startUsb(device(), phone)
         assertEquals(true, engine.usbOnly)
         handler.stop(1L)
         assertEquals(false, engine.usbOnly)
-        handler.startUsb(device(), phone, VehicleProfile.GENERIC)
-        handler.startWireless(phone, VehicleProfile.GENERIC)
+        handler.startUsb(device(), phone)
+        handler.startWireless(phone)
         assertEquals("a wireless start arms wireless again", false, engine.usbOnly)
     }
 
@@ -489,8 +484,8 @@ class AaCommandHandlerTest {
 
     @Test fun aStartIssuedBeforeAStopStartsNothingAndRefusesNothing() {
         stopAsked = true
-        stoppable.startWireless(phone, VehicleProfile.GENERIC)
-        stoppable.startUsb(device(), phone, VehicleProfile.GENERIC)
+        stoppable.startWireless(phone)
+        stoppable.startUsb(device(), phone)
         assertEquals(emptyList<String>(), actions())
         assertEquals(0, engine.switched)
         assertTrue("the stopping main process is not told the start was refused", events.none { it.first == AaProtocol.KIND_START_REFUSED })
@@ -511,7 +506,7 @@ class AaCommandHandlerTest {
         val before = engine.now()
         // The stale-accessory wait would run 3 s twice with nobody answering; a stop ends it at once.
         stopAsked = true
-        stoppable.startUsb(device(), null, VehicleProfile.GENERIC)
+        stoppable.startUsb(device(), null)
         assertTrue("no waiting once a stop was asked for", engine.now() - before < 1_000)
     }
 

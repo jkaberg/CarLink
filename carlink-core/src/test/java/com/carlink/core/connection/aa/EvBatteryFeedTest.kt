@@ -9,7 +9,6 @@ import com.carlink.core.ev.EvCarModel
 import com.carlink.core.ev.EvDebugReading
 import com.carlink.core.ev.EvReading
 import com.carlink.core.settings.UnifiedSettings
-import com.carlink.core.settings.VehicleProfile
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,33 +26,19 @@ import java.util.concurrent.TimeUnit
 class EvBatteryFeedTest {
     private val app = RuntimeEnvironment.getApplication()
     private var settings = UnifiedSettings(shareCarData = true, evModel = EvCarModel.ATTO3_60)
-    private var profile = VehicleProfile.BYD_DILINK
     private var reading: EvReading? = EvReading(64.0, 38_400, 310, false, 0)
     private var reads = 0
-    private val feed = EvBatteryFeed(app, { settings }, { profile }, read = { reads++; reading }, lowPercent = { 15 },
+    private val feed = EvBatteryFeed(app, { settings }, read = { reads++; reading }, lowPercent = { 15 },
         handler = Handler(Looper.getMainLooper()))
 
     @After fun tearDown() { feed.stop(); driving.stop(); EvDebugReading.reading = null }
 
     private fun extras() = Intent().apply(feed.startExtras())
 
-    @Test fun offOrNotBydAnnouncesNothing() {
+    @Test fun offAnnouncesNothing() {
         settings = settings.copy(shareCarData = false)
         assertNull(feed.capability())
         assertFalse(extras().hasExtra(AaProtocol.EXTRA_EV_CAPACITY_WH))
-        settings = settings.copy(shareCarData = true)
-        profile = VehicleProfile.GENERIC
-        assertNull(feed.capability())
-    }
-
-    @Test fun theSwitchLeftOnOnAnotherCarNeverReadsIt() {
-        profile = VehicleProfile.GENERIC // e.g. another car brand chosen later, or a BYD unit's backup restored
-        val sent = mutableListOf<Intent>()
-        assertFalse(extras().hasExtra(AaProtocol.EXTRA_EV_CAPACITY_WH))
-        feed.start { extras -> sent += Intent().apply(extras) }
-        shadowOf(Looper.getMainLooper()).idleFor(EvBatteryFeed.POLL_MILLIS * 3, TimeUnit.MILLISECONDS)
-        assertEquals(0, reads)
-        assertTrue(sent.isEmpty())
     }
 
     @Test fun aChosenModelAnnouncesWithoutAReading() {
@@ -90,9 +75,8 @@ class EvBatteryFeedTest {
         assertEquals(64.0, sent[0].getDoubleExtra(AaProtocol.EXTRA_BATTERY_PERCENT, 0.0), 0.0)
     }
 
-    @Test fun theDebugReadingSkipsTheBydCheck() {
+    @Test fun theDebugReadingSkipsTheCarCheck() {
         settings = UnifiedSettings(evModel = EvCarModel.SEAL_82)
-        profile = VehicleProfile.GENERIC
         EvDebugReading.reading = EvReading(55.0, null, 250, false, 0)
         val intent = extras()
         assertEquals(82_500L, intent.getLongExtra(AaProtocol.EXTRA_EV_CAPACITY_WH, 0))
@@ -117,7 +101,7 @@ class EvBatteryFeedTest {
         }
     }
     private var gpsTo: ((Long, Double?, Double?) -> Unit)? = null
-    private val driving = EvBatteryFeed(app, { settings }, { profile }, read = { reading }, lowPercent = { 15 },
+    private val driving = EvBatteryFeed(app, { settings }, read = { reading }, lowPercent = { 15 },
         handler = Handler(Looper.getMainLooper()), wallClock = { wall }, gps = { to -> gpsTo = to; { gpsTo = null } })
     private fun factor() = Intent().apply(driving.startExtras()).getFloatExtra(AaProtocol.EXTRA_EV_ROAD_FACTOR, 0f)
 

@@ -7,7 +7,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import com.carlink.core.settings.UnifiedSettings
-import com.carlink.core.settings.VehicleProfile
 import com.shilapi.xcertplay.transport.VehicleGear
 import com.shilapi.xcertplay.transport.VehicleSpeedReading
 import com.shilapi.xcertplay.transport.VehicleSpeedSource
@@ -21,7 +20,6 @@ import com.shilapi.xcertplay.transport.VehicleSpeedSource
 internal class AaMotionFeed(
     context: Context,
     private val settings: () -> UnifiedSettings,
-    private val vehicleProfile: () -> VehicleProfile,
     private val source: () -> VehicleSpeedSource = { com.shilapi.xcertplay.hud.BydNavigationOutputs.wheelSpeed(context.applicationContext) },
     private val handler: Handler = Handler(Looper.getMainLooper()),
     private val clock: () -> Long = SystemClock::elapsedRealtime,
@@ -35,7 +33,7 @@ internal class AaMotionFeed(
 
     internal data class Motion(val metersPerSecond: Double, val gear: VehicleGear)
 
-    fun enabled(): Boolean = settings().shareMotion && vehicleProfile() == VehicleProfile.BYD_DILINK
+    fun enabled(): Boolean = settings().shareMotion
 
     /** Extras for every start command. */
     fun startExtras(): Intent.() -> Unit {

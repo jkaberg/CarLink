@@ -23,7 +23,6 @@ import com.carlink.core.diagnostics.InterfaceIpv6
 import com.shilapi.xcertplay.network.WirelessHotspotBackend
 import com.carlink.core.core.Transport
 import com.carlink.core.perf.Perf
-import com.carlink.core.settings.VehicleProfile
 import com.shilapi.xcertplay.AirPlayPersistence
 import com.shilapi.xcertplay.CarPlayHostActivity
 import com.shilapi.xcertplay.CarPlayHostIntegration
@@ -49,8 +48,6 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class CarPlayAdapter internal constructor(
     private val hooks: CarPlayEngineHooks,
-    /** Signs of an external Bluetooth module on this stereo (detect/ExternalBluetoothProbe). */
-    private val externalBluetooth: () -> Boolean = { false },
     /** Sees each failure's detail (WifiDirectSupport.noteFailure). */
     private val onFailure: (String?) -> Unit = {},
     /** Whether a perf experiment is on for the running connection request (docs/perf/LEDGER.md). */
@@ -63,9 +60,8 @@ class CarPlayAdapter internal constructor(
     private val onSessionEnd: () -> Unit = {},
 ) : EngineAdapter {
 
-    constructor(context: Context) : this(DiPlayEngineHooks(context.applicationContext), {
-        com.carlink.core.detect.ExternalBluetoothProbe.current(context.applicationContext).classification.hasSignals
-    }, { WifiDirectSupport.noteFailure(context.applicationContext, it) },
+    constructor(context: Context) : this(DiPlayEngineHooks(context.applicationContext),
+        { WifiDirectSupport.noteFailure(context.applicationContext, it) },
         stationConnected = { P2pKeepStation.read(context.applicationContext).connected },
         onSessionEnd = { com.carlink.core.learn.Adaptive.finish(context.applicationContext) })
 
@@ -167,7 +163,6 @@ class CarPlayAdapter internal constructor(
         detach()
         signalAware = perfOn(Perf.CP_SIGNAL_AWARE_DROP)
         val tracker = CarPlaySessionTracker(plan.transport,
-            externalBluetooth = plan.transport == Transport.WIRELESS && runCatching(externalBluetooth).getOrDefault(false),
             redialLostPhone = plan.transport == Transport.WIRELESS && perfOn(Perf.CP_RECONNECT_LONG))
         this.tracker = tracker
         this.plan = plan
@@ -396,10 +391,10 @@ class CarPlayAdapter internal constructor(
         /**
          * Installs CarLink's DiPlay hooks; call once from [CarLinkCore.install] in the main
          * process, before any CarPlay session: the car's name for the iPhone (iAP2 and Bonjour,
-         * DIPLAY.md §3.5, §12), the vehicle profile's BYD gate (§12), the debug-log setting kept
+         * DIPLAY.md §3.5, §12), the BYD integrations (§12), the debug-log setting kept
          * across bootstraps (F6), CarLink's waiting view (F2) and the host-state fan-out.
          */
-        fun install(context: Context, profile: VehicleProfile) {
+        fun install(context: Context) {
             val app = context.applicationContext
             CarPlayHostIntegration.accessoryName = CarLinkCore.config.accessoryName
             CarPlayHostIntegration.resetDebugLogsOnBootstrap = false
@@ -412,7 +407,7 @@ class CarPlayAdapter internal constructor(
                 app.getSharedPreferences("diplay_wireless", Context.MODE_PRIVATE).edit().remove("hotspot_address_family").apply()
                 marks.edit().putBoolean("forget_ipv6_guess", true).apply()
             }
-            CarPlayHostIntegration.vehicleIntegrations = profile == VehicleProfile.BYD_DILINK
+            CarPlayHostIntegration.vehicleIntegrations = true
             // Learning windows (learn/Adaptive): DiPlay's own 5 s statistics, once per window, nothing per frame or buffer.
             com.shilapi.xcertplay.media.HostStats.onVideoWindow = { seconds, rx, shown, p90, _, recoveries ->
                 com.carlink.core.learn.Adaptive.onCarPlayVideoWindow(seconds, rx, shown, p90, recoveries)
@@ -456,7 +451,7 @@ class CarPlayAdapter internal constructor(
             com.shilapi.xcertplay.CarPlayRotation.setEnabled(app, com.carlink.core.detect.HeadUnitDetector.handheld(app))
             // A BYD restores a journaled cluster/HUD output at app start, as DiPlay's own home does
             // (DiPlayActivity.kt:318; §12 "CarLink never calls onAppOpened").
-            if (profile == VehicleProfile.BYD_DILINK) runCatching { BydNavigationOutputs.onAppOpened(app) }
+            runCatching { BydNavigationOutputs.onAppOpened(app) }
         }
     }
 }

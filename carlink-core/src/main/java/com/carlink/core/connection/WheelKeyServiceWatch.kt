@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
-import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.diagnostics.EventLog
 import com.shilapi.xcertplay.WheelKeyService
 import kotlinx.coroutines.CoroutineScope
@@ -29,12 +28,10 @@ import kotlinx.coroutines.launch
  * service runs or no setting needs it, and tries for about 90 s otherwise. Main process, main thread.
  */
 internal class WheelKeyServiceWatch(
-    private val onByd: () -> Boolean,
     private val restore: () -> Unit,
     private val log: (String) -> Unit,
 ) {
     fun check(reason: String) {
-        if (!onByd()) return
         if (reason == ACTION_ACC_ON) log("BYD: ignition on")
         restore()
     }
@@ -54,7 +51,6 @@ internal class WheelKeyServiceWatch(
         fun install(context: Context, state: StateFlow<SessionState>): WheelKeyServiceWatch {
             val app = context.applicationContext
             val watch = WheelKeyServiceWatch(
-                onByd = { Connection.vehicleProfile(app) == VehicleProfile.BYD_DILINK },
                 restore = { WheelKeyService.restoreIfNeeded(app) },
                 log = { EventLog.add("CarLink", it) },
             )

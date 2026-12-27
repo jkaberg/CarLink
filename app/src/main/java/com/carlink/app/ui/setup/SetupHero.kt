@@ -25,7 +25,6 @@ import com.carlink.core.core.PhoneKind
 /** One piece of hero art: the render (feathered into the dark canvas) and the line icon that stands in for it. */
 private enum class HeroArt(@param:DrawableRes val render: Int, @param:DrawableRes val icon: Int) {
     CAR(R.drawable.carlink_setup_hero_car, R.drawable.carlink_ic_setup_car),
-    SCOOTER(R.drawable.carlink_setup_hero_scooter, R.drawable.carlink_ic_setup_two_wheeler),
     TABLET(R.drawable.carlink_setup_hero_tablet, R.drawable.carlink_ic_setup_tablet),
     PHONE(R.drawable.carlink_setup_hero_phone, R.drawable.carlink_ic_setup_mobile),
     IPHONE(R.drawable.carlink_setup_hero_phone, R.drawable.carlink_ic_setup_iphone),
@@ -34,7 +33,6 @@ private enum class HeroArt(@param:DrawableRes val render: Int, @param:DrawableRe
 
 private fun deviceArt(type: DeviceType) = when (type) {
     DeviceType.CAR -> HeroArt.CAR
-    DeviceType.TWO_WHEELER -> HeroArt.SCOOTER
     DeviceType.TABLET -> HeroArt.TABLET
     DeviceType.MOBILE -> HeroArt.PHONE
 }

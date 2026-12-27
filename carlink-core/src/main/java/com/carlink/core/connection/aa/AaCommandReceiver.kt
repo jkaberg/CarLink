@@ -7,7 +7,6 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.util.Log
-import com.carlink.core.settings.VehicleProfile
 import java.util.concurrent.Executors
 
 /**
@@ -50,25 +49,22 @@ class AaCommandReceiver : BroadcastReceiver() {
 
     private fun run(app: Context, command: String, intent: Intent, epoch: Long) {
         val handler = handler(app, epoch.takeIf { command in CANCELLABLE }) // a stop is never cut short by a later stop
-        val profile = intent.getStringExtra(AaProtocol.EXTRA_VEHICLE_PROFILE)
-            ?.let { runCatching { VehicleProfile.valueOf(it) }.getOrNull() } ?: VehicleProfile.GENERIC
         val address = intent.getStringExtra(AaProtocol.EXTRA_ADDRESS)
         if (command.startsWith("start")) {
             // The `PERF ttff` origin: when the host decided to start, not when this command ran.
             com.andrerinas.openheadunit.aap.TtffMarks.begin(intent.getLongExtra(AaProtocol.EXTRA_TTFF_T0, 0L),
                 intent.getStringExtra(AaProtocol.EXTRA_TTFF_TRIGGER).orEmpty(),
                 if (command == AaProtocol.COMMAND_START_USB) "usb" else "wireless", intent.getStringExtra(AaProtocol.EXTRA_TTFF_PATH))
-            val byd = profile == VehicleProfile.BYD_DILINK
-            if (byd) AaCallKeys.start(app) else AaCallKeys.stop()
-            AaEngineHooks.dashboard(intent.getBooleanExtra(AaProtocol.EXTRA_DASHBOARD, false), callKeys = byd)
+            AaCallKeys.start(app)
+            AaEngineHooks.dashboard(intent.getBooleanExtra(AaProtocol.EXTRA_DASHBOARD, false), callKeys = true)
             AaEngineHooks.refreshScreen(app)
             AaEngineHooks.refreshStream(app)
             AaEngineHooks.refreshExperiments(app)
         }
         when (command) {
-            AaProtocol.COMMAND_START_WIRELESS -> handler.startWireless(address, profile)
-            AaProtocol.COMMAND_START_USB -> handler.startUsb(usbDevice(intent), address, profile)
-            AaProtocol.COMMAND_START_SELF -> handler.startSelf(profile)
+            AaProtocol.COMMAND_START_WIRELESS -> handler.startWireless(address)
+            AaProtocol.COMMAND_START_USB -> handler.startUsb(usbDevice(intent), address)
+            AaProtocol.COMMAND_START_SELF -> handler.startSelf()
             AaProtocol.COMMAND_POKE -> address?.let { handler.poke(it) }
             AaProtocol.COMMAND_LINK_UP -> address?.let { handler.linkUp(it) }
             AaProtocol.COMMAND_RESWITCH_USB -> handler.reswitchStaleAccessory()

@@ -101,12 +101,6 @@ class SessionManagerTest {
         override var autoConnectUsb = true
         override var autoConnectBluetooth = true
         override var autoConnectPaused = false
-        /** Blocks wireless for both engines; [blockedFor] decides per engine when set. */
-        var wirelessUnavailable = false
-        var blockedFor: ((Engine) -> Boolean)? = null
-        override fun wirelessUnavailable(engine: Engine) = blockedFor?.invoke(engine) ?: wirelessUnavailable
-        var stereoChanged: (() -> Unit)? = null
-        override fun recheckStereo(engine: Engine, changed: () -> Unit) { stereoChanged = changed }
         /** The network watch while one is registered; [networkWatches] counts registrations. */
         var networkChanged: (() -> Unit)? = null
         var networkWatches = 0
@@ -126,10 +120,8 @@ class SessionManagerTest {
         override fun rememberWorkingPath(engine: Engine, phoneAddress: String, path: WirelessPath) { remembered += phoneAddress to path }
         override fun rememberPhone(phoneAddress: String, kind: PhoneKind?, name: String?) { rememberedKinds += phoneAddress to kind }
         var connected: List<PhoneOption> = emptyList()
-        var moduleWait: Long? = null
         var serials: (Intent?) -> String? = { null }
         override fun usbSerial(attach: Intent?) = serials(attach)
-        override fun modulePhoneWaitMillis(request: SessionRequest) = moduleWait
         override fun connectedPhones() = connected
         var startable: List<PhoneOption> = emptyList()
         override fun startablePhones() = startable
@@ -513,7 +505,7 @@ class SessionManagerTest {
         assertEquals(listOf("AA:BB" to WirelessPath.WIFI_DIRECT), remembered)
     }
 
-    @Test fun aTapDoesNotSaveTheListedTypeButAConnectionDoes() { // module stereo, 2026-11-08
+    @Test fun aTapDoesNotSaveTheListedTypeButAConnectionDoes() {
         val m = manager()
         m.connect("AA:BB", PhoneKind.ANDROID, "Car phone"); idle()
         assertEquals(listOf<Pair<String, PhoneKind?>>("AA:BB" to null), rememberedKinds)
@@ -1294,54 +1286,6 @@ class SessionManagerTest {
         assertEquals("CARPLAY start WIRELESS WIFI_DIRECT", starts.last())
     }
 
-    // --- A stereo whose Bluetooth is an external module ------------------------------------------
-
-    @Test fun wirelessIsBlockedForBothEnginesBeforeAnyEngineStarts() {
-        env.wirelessUnavailable = true
-        env.warmUpAvailable = true
-        val m = manager()
-        for (kind in listOf(PhoneKind.IPHONE, PhoneKind.ANDROID)) {
-            m.connect("AA:BB", kind, "Phone"); idle()
-            val blocked = m.state.value as SessionState.Blocked
-            assertEquals(kind.engine, blocked.request.engine)
-            assertEquals(listOf(Problem.EXTERNAL_BLUETOOTH), blocked.problems)
-            assertEquals(com.carlink.core.core.LinkProblem.EXTERNAL_BLUETOOTH, m.state.value.toLinkState().problem)
-        }
-        // No engine, no settings write (no Wi-Fi Direct group), no Bluetooth warm-up.
-        assertTrue(starts.isEmpty())
-        assertTrue(applied.isEmpty())
-        assertEquals(0, env.warmUps)
-        // Try again stays blocked; it does not loop through the engines.
-        m.retry(); idle()
-        assertTrue(starts.isEmpty())
-        assertTrue(m.state.value is SessionState.Blocked)
-    }
-
-    @Test fun usbIsNeverBlockedOnAStereoWithAnExternalModule() {
-        env.wirelessUnavailable = true
-        val m = manager()
-        m.onUsbPhone(PhoneKind.ANDROID, "Pixel", null); idle()
-        assertEquals(listOf("ANDROID_AUTO start USB null"), starts)
-        m.stop(); idle()
-        m.connect(null, PhoneKind.IPHONE, "iPhone", Transport.USB); idle()
-        assertEquals("CARPLAY start USB null", starts.last())
-        assertTrue(m.state.value is SessionState.Active)
-    }
-
-    @Test fun automaticWirelessStartsAreSkippedOnAStereoWithAnExternalModule() {
-        env.wirelessUnavailable = true
-        val m = manager()
-        m.onHomeShown("AA:BB", PhoneKind.IPHONE, "iPhone"); idle()
-        m.onBluetoothPhone("CC:DD", PhoneKind.ANDROID, "Pixel"); idle()
-        assertTrue(starts.isEmpty())
-        // Skipped, not blocked: Home keeps its ready state instead of showing a failure on its own.
-        assertEquals(SessionState.Idle, m.state.value)
-        // And a USB session gets no wireless switch offer.
-        m.onUsbPhone(PhoneKind.ANDROID, "Pixel", null); idle()
-        m.onBluetoothPhone("EE:FF", PhoneKind.IPHONE, "iPhone"); idle()
-        assertEquals(null, m.pendingSwitch.value)
-    }
-
     @Test fun aPhoneThatConnectsInTheBackgroundStartsQuietlyAndOpensHomeOnlyToAsk() {
         val m = manager()
         m.onBluetoothPhone("CC:DD", PhoneKind.ANDROID, "Pixel", quiet = true); idle()
@@ -1415,7 +1359,7 @@ class SessionManagerTest {
         advance(8_000)
         assertEquals("AA:01", m.calling)
         m.stop(); idle()
-        m.onCarStarted()
+        advance(SessionManager.HOME_AUTO_START_COOLDOWN_MILLIS + 1)
         m.onHomeShown(listOf(his, hers), his.address); idle()
         env.connected = listOf(his.copy(present = true))
         advance(8_000)
@@ -1429,7 +1373,7 @@ class SessionManagerTest {
         assertEquals("AA:02", m.calling)
         assertEquals("no question", null, m.pendingSwitch.value)
         m.stop(); idle()
-        m.onCarStarted()
+        advance(SessionManager.HOME_AUTO_START_COOLDOWN_MILLIS + 1)
         m.onHomeShown(listOf(his, hers), his.address); idle()
         env.connected = listOf(his.copy(present = true), hers.copy(present = true))
         m.onBluetoothPhone("AA:02", PhoneKind.IPHONE, "Sara's iPhone"); idle()
@@ -1469,113 +1413,6 @@ class SessionManagerTest {
         val m = searching()
         carPlay.emit(AdapterEvent.Failed(FailureReason.BLUETOOTH, "page timeout")); idle()
         assertEquals("AA:02", m.calling)
-    }
-
-    @Test fun theModuleSettingUnblocksAndroidAutoAndModuleCarPlay() {
-        // DeviceEnvironment: blocked only for the four external classifications; the setting lifts it for Android Auto only.
-        for (stereo in com.carlink.core.detect.StereoBluetooth.entries) {
-            val expected = stereo == com.carlink.core.detect.StereoBluetooth.ZLINK_DAEMON ||
-                stereo == com.carlink.core.detect.StereoBluetooth.ZJ_SOCKET ||
-                stereo == com.carlink.core.detect.StereoBluetooth.FYT_MODULE ||
-                stereo == com.carlink.core.detect.StereoBluetooth.EXTERNAL_UNKNOWN
-            for (engine in Engine.entries) {
-                // An answering ZLink daemon carries Android Auto without the opt-in (moduleEnabled).
-                val auto = stereo == com.carlink.core.detect.StereoBluetooth.ZLINK_DAEMON && engine == Engine.ANDROID_AUTO
-                assertEquals("$stereo $engine", expected && !auto, DeviceEnvironment.wirelessBlocked(stereo, moduleOn = false, engine))
-            }
-            assertEquals(stereo.name, false, DeviceEnvironment.wirelessBlocked(stereo, moduleOn = true, Engine.ANDROID_AUTO))
-            // CarPlay through the module: an answering ZLink daemon (#24) or FYT's /dev/rf_serial (#11), only with the opt-in.
-            val zbt = stereo == com.carlink.core.detect.StereoBluetooth.ZLINK_DAEMON ||
-                stereo == com.carlink.core.detect.StereoBluetooth.FYT_MODULE
-            assertEquals(stereo.name, expected && !zbt, DeviceEnvironment.wirelessBlocked(stereo, moduleOn = true, Engine.CARPLAY))
-        }
-        env.blockedFor = { DeviceEnvironment.wirelessBlocked(com.carlink.core.detect.StereoBluetooth.EXTERNAL_UNKNOWN, moduleOn = true, it) }
-        val m = manager()
-        // Home's wireless auto-start still skips an iPhone (checked first: a session end starts a cooldown).
-        m.onHomeShown("EE:FF", PhoneKind.IPHONE, "iPhone"); idle()
-        assertTrue(starts.isEmpty())
-        assertEquals(SessionState.Idle, m.state.value)
-        // Android Auto starts wirelessly...
-        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
-        assertEquals(listOf("ANDROID_AUTO start WIRELESS WIFI_DIRECT"), starts)
-        m.stop(); idle()
-        // ...CarPlay stays blocked with "Wireless isn't available on this stereo yet", before any engine.
-        m.connect("EE:FF", PhoneKind.IPHONE, "iPhone"); idle()
-        val blocked = m.state.value as SessionState.Blocked
-        assertEquals(listOf(Problem.EXTERNAL_BLUETOOTH), blocked.problems)
-        assertEquals(com.carlink.core.core.LinkProblem.EXTERNAL_BLUETOOTH, m.state.value.toLinkState().problem)
-        assertEquals(1, starts.size)
-    }
-
-    @Test fun aStartBlockedByAnEarlyStereoProbeStartsWhenTheProbeChanges() {
-        // 2026-11-15: the car woke, the first probe said "external module", the next said otherwise.
-        env.wirelessUnavailable = true
-        val m = manager()
-        m.connect("EE:FF", PhoneKind.IPHONE, "iPhone"); idle()
-        assertEquals(listOf(Problem.EXTERNAL_BLUETOOTH), (m.state.value as SessionState.Blocked).problems)
-        env.wirelessUnavailable = false
-        env.stereoChanged!!.invoke(); idle()
-        assertEquals(listOf("CARPLAY start WIRELESS WIFI_DIRECT"), starts)
-    }
-
-    @Test fun aStereoProbeThatStillBlocksDoesNotRestart() {
-        env.wirelessUnavailable = true
-        val m = manager()
-        m.connect("EE:FF", PhoneKind.IPHONE, "iPhone"); idle()
-        env.stereoChanged!!.invoke(); idle()
-        assertTrue(starts.isEmpty())
-        assertTrue(m.state.value is SessionState.Blocked)
-    }
-
-    @Test fun aStereoProbeAfterTheDriverMovedOnDoesNothing() {
-        env.wirelessUnavailable = true
-        val m = manager()
-        m.connect("EE:FF", PhoneKind.IPHONE, "iPhone"); idle()
-        m.stop()
-        env.wirelessUnavailable = false
-        env.stereoChanged!!.invoke(); idle()
-        assertTrue(starts.isEmpty())
-    }
-
-    @Test fun theEnginesOwnRefusalStillShowsTheExternalBluetoothProblem() {
-        env.blockedFor = { DeviceEnvironment.wirelessBlocked(com.carlink.core.detect.StereoBluetooth.EXTERNAL_UNKNOWN, moduleOn = true, it) }
-        val m = manager()
-        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
-        androidAuto.emit(AdapterEvent.Failed(FailureReason.EXTERNAL_BLUETOOTH, "this unit's Bluetooth is an external module")); idle()
-        val failed = m.state.value as SessionState.Failed
-        assertEquals(FailureReason.EXTERNAL_BLUETOOTH, failed.reason)
-        assertEquals("not path-related: no second path", 1, starts.size)
-        assertEquals(com.carlink.core.core.LinkProblem.EXTERNAL_BLUETOOTH, failed.toLinkState().problem)
-    }
-
-    @Test fun theModuleSettingPicksTheEngineRouteOnlyWhereAModuleWasFound() {
-        val zbt = com.andrerinas.openheadunit.connection.ExternalBtTransportPolicy.Route.ZBT
-        val blink = com.andrerinas.openheadunit.connection.ExternalBtTransportPolicy.Route.BLINK
-        val zj = com.andrerinas.openheadunit.connection.ExternalBtTransportPolicy.Route.ZJ_SOCKET
-        for (stereo in com.carlink.core.detect.StereoBluetooth.entries) {
-            val auto = if (stereo == com.carlink.core.detect.StereoBluetooth.ZLINK_DAEMON) zbt else null
-            assertEquals(stereo.name, auto, DeviceEnvironment.moduleRoute(stereo, moduleOn = false))
-            val expected = when (stereo) {
-                com.carlink.core.detect.StereoBluetooth.ZLINK_DAEMON, com.carlink.core.detect.StereoBluetooth.EXTERNAL_UNKNOWN -> zbt
-                com.carlink.core.detect.StereoBluetooth.FYT_MODULE -> blink
-                com.carlink.core.detect.StereoBluetooth.ZJ_SOCKET -> zj
-                else -> null
-            }
-            assertEquals(stereo.name, expected, DeviceEnvironment.moduleRoute(stereo, moduleOn = true))
-            // Every stereo the setting unblocks gets a module route; none is unblocked onto Android's own radio.
-            if (stereo.blocksWireless) assertEquals(stereo.name, true, DeviceEnvironment.moduleRoute(stereo, true) != null)
-        }
-    }
-
-    @Test fun anUnreachableModuleFailsOnceAndPointsToTheCable() {
-        env.blockedFor = { DeviceEnvironment.wirelessBlocked(com.carlink.core.detect.StereoBluetooth.EXTERNAL_UNKNOWN, moduleOn = true, it) }
-        val m = manager()
-        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
-        androidAuto.emit(AdapterEvent.Failed(FailureReason.EXTERNAL_MODULE, "the stereo's Bluetooth module could not be reached over BLINK")); idle()
-        val failed = m.state.value as SessionState.Failed
-        assertEquals(FailureReason.EXTERNAL_MODULE, failed.reason)
-        assertEquals("not path-related: no second path", 1, starts.size)
-        assertEquals(com.carlink.core.core.LinkProblem.EXTERNAL_MODULE, failed.toLinkState().problem)
     }
 
     @Test fun usbSessionEndsWhenThePhoneStaysUnplugged() {
@@ -1706,20 +1543,6 @@ class SessionManagerTest {
         assertEquals("paused by the driver", 1, starts.size)
     }
 
-    @Test fun accOnLiftsTheHomeCooldownsButNotThePause() {
-        val m = manager()
-        m.onHomeShown("AA:BB", PhoneKind.IPHONE, "iPhone"); idle()
-        m.stop(); idle()
-        m.onCarStarted()
-        m.onHomeShown("AA:BB", PhoneKind.IPHONE, "iPhone"); idle()
-        assertEquals("the car started: no cooldown", 2, starts.size)
-        m.stop(); idle()
-        env.autoConnectPaused = true
-        m.onCarStarted()
-        m.onHomeShown("AA:BB", PhoneKind.IPHONE, "iPhone"); idle()
-        assertEquals("paused by the driver", 2, starts.size)
-    }
-
     @Test fun unpluggingAUsbPhoneNeverStartsTheLastWirelessPhone() {
         val m = manager()
         m.onUsbPhone(PhoneKind.ANDROID, "S25", null); idle()
@@ -1799,34 +1622,6 @@ class SessionManagerTest {
         advance(SessionManager.RETRY_GRACE_MILLIS)
         m.retry(); idle()
         assertEquals("a later tap restarts", 2, starts.size)
-    }
-
-    @Test fun aModuleStereoWaitsForTheModulesOwnPageBeforeSayingNotAnswering() {
-        // 2026-11-04: "not answering" at 10 s while the module's cold page took 25 s made the driver tap again.
-        env.moduleWait = 30_000L
-        val m = manager()
-        m.connect("EE:FF", PhoneKind.IPHONE, "iPhone"); idle()
-        carPlay.emit(AdapterEvent.Progress(1, 6, ProgressStage.WAITING_FOR_PHONE)); idle()
-        advance(SessionManager.NOT_ANSWERING_MILLIS + 5_000)
-        assertEquals(ProgressStage.WAITING_FOR_PHONE, (active(m).phase as SessionState.Phase.Progress).stage)
-        advance(20_000)
-        assertEquals(ProgressStage.PHONE_NOT_ANSWERING, (active(m).phase as SessionState.Phase.Progress).stage)
-    }
-
-    @Test fun aModuleHandshakeIsNotRestartedAtTheFastPhonesFloor() {
-        // 2026-11-04 #s7: the 6 s floor restarted Android Auto while the engine was still repeating its opener over the module.
-        val request = SessionRequest(Engine.ANDROID_AUTO, Transport.WIRELESS, "AA:BB", "Pixel")
-        repeat(3) { profiles.recordStage(request, WirelessPath.WIFI_DIRECT, ProgressStage.HANDSHAKE, 900) }
-        env.moduleWait = 20_000L
-        val m = manager()
-        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
-        androidAuto.emit(AdapterEvent.Progress(2, 4, ProgressStage.HANDSHAKE)); idle()
-        advance(10_001)
-        assertEquals("the driver is still told", Notice.Kind.SLOW, active(m).notice?.kind)
-        advance(SessionManager.MODULE_HANDSHAKE_MILLIS - 10_001 - 1)
-        assertEquals(1, starts.size)
-        advance(2)
-        assertEquals(2, starts.size)
     }
 
     @Test fun aDialLoopCannotHideThatThePhoneIsNotAnswering() {
@@ -2176,7 +1971,6 @@ class SessionManagerTest {
 
     @Test fun selfModeSkipsPreflightAndWirelessPaths() {
         problems = { _, _ -> listOf(Problem.BLUETOOTH_OFF) }
-        env.wirelessUnavailable = true
         val m = manager()
         m.startSelf(); idle()
         assertEquals(listOf("ANDROID_AUTO start WIRELESS null"), starts)

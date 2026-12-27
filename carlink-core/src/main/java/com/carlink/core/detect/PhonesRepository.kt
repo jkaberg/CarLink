@@ -38,15 +38,8 @@ enum class BluetoothAvailability { READY, OFF, NO_PERMISSION, UNSUPPORTED }
 /**
  * Bonded phones with their kind and presence, refreshed on Bluetooth broadcasts while
  * [start]ed. Main process only.
- *
- * On a stereo whose Bluetooth is an external module ([viaModule]), phones pair with the module,
- * not with Android, so the list also holds every phone CarLink knows ([KnownPhones]) and is
- * available with Android's Bluetooth off.
  */
-class PhonesRepository(
-    context: Context,
-    private val viaModule: () -> Boolean = { com.carlink.core.connection.DeviceEnvironment.moduleCarriesBluetooth(context) },
-) {
+class PhonesRepository(context: Context) {
     private val app = context.applicationContext
     private val knownPhones = KnownPhones(app)
     private val paths = com.carlink.core.connection.PathMemory(app)
@@ -149,14 +142,12 @@ class PhonesRepository(
             !adapter.isEnabled -> BluetoothAvailability.OFF
             else -> BluetoothAvailability.READY
         }
-        val module = runCatching(viaModule).getOrDefault(false)
         val androidReady = _availability.value == BluetoothAvailability.READY
-        if (module) _availability.value = BluetoothAvailability.READY
-        if (!androidReady && !module) {
+        if (!androidReady) {
             _phones.value = sessionPhones(emptySet(), pairedKnown = false)
             return
         }
-        val bonded = if (androidReady) runCatching { adapter!!.bondedDevices }.getOrNull().orEmpty() else emptySet()
+        val bonded = runCatching { adapter!!.bondedDevices }.getOrNull().orEmpty()
         val listed = bonded
             .filter { device -> isPhone(device) }
             .map { device ->
@@ -179,27 +170,10 @@ class PhonesRepository(
                 )
             }
         val have = listed.map { it.address }.toSet()
-        val extra = (if (module) modulePhones(have) else emptyList()).let { m -> m + sessionPhones(have + m.map { it.address }, pairedKnown = androidReady) }
+        val extra = sessionPhones(have, pairedKnown = true)
         _phones.value = distinguishSameNames(listed + extra)
             .sortedWith(compareByDescending<PairedPhone> { it.connected }.thenBy { it.name.lowercase() })
     }
-
-    /**
-     * Phones CarLink knows that Android's paired list lacks (they paired with the stereo's module):
-     * only those that connected wirelessly here before, or the last phone. Every phone ever seen
-     * listed stale entries with the same name ("iPhone" twice, one that could not connect).
-     */
-    private fun modulePhones(listed: Set<String>): List<PairedPhone> = knownPhones.all()
-        .filterKeys { it !in listed }
-        .filterValues { it != PhoneKind.UNKNOWN }
-        .filter { (address, kind) ->
-            address.equals(com.carlink.core.connection.DeviceEnvironment.lastPhoneAddress(app), ignoreCase = true) ||
-                kind.engine?.let { paths.lastWorking(it, address) } != null
-        }
-        .map { (address, kind) ->
-            PairedPhone(address, knownPhones.nameOf(address) ?: if (kind == PhoneKind.IPHONE) "iPhone" else "Android phone",
-                kind, connected = false, detail = knownPhones.factsOf(address).detail())
-        }
 
     /**
      * Phones that ran a session here (the phone's own report is a fact) but are not in Android's paired

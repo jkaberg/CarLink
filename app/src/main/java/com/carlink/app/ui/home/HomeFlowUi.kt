@@ -116,7 +116,7 @@ internal class HomeLocal(
 @Composable
 internal fun FlowHome(ui: HomeUi, actions: HomeActions, local: HomeLocal) {
     val s = flowSizes
-    val mode = homeMode(ui.home, ui.permissionsNeeded, ui.cableOnly, ui.bluetoothViaModule)
+    val mode = homeMode(ui.home, ui.permissionsNeeded)
     val primary = remember { FocusRequester() }
     val inputMode = LocalInputModeManager.current.inputMode
     // Wheel and D-pad start on the state's next step; touch never shows a ring.
@@ -267,7 +267,7 @@ private fun failureMessage(ui: HomeUi): String {
         // Their titles are what the card's line already says.
         LinkProblem.PHONE_DID_NOT_ANSWER -> notAnswering(link)
         LinkProblem.ENGINE, null -> stringResource(R.string.carlink_home_say_stopped, link.engine?.let { engineName(it) } ?: "CarLink")
-        else -> failureCopy(link, ui.network, ui.wirelessUnavailable(Engine.ANDROID_AUTO)).first
+        else -> failureCopy(link, ui.network).first
     }
 }
 
@@ -279,9 +279,6 @@ private fun blockedSaid(mode: HomeMode, ui: HomeUi, actions: HomeActions, local:
     // Android's one-tap "turn on Bluetooth" dialog, not its settings page.
     HomeMode.BLUETOOTH_OFF -> Said(CardState.BLOCKED, stringResource(R.string.carlink_home_not_yet), stringResource(R.string.carlink_home_say_bluetooth_off),
         CardAction(stringResource(R.string.carlink_home_fix_turn_on)) { actions.fix(LinkProblem.BLUETOOTH_OFF) })
-    // Always so on this stereo: said quietly.
-    HomeMode.CABLE_ONLY -> Said(CardState.IDLE, stringResource(R.string.carlink_home_cable_phone), stringResource(R.string.carlink_home_say_cable),
-        CardAction(stringResource(R.string.carlink_home_how_to_connect_short), local.cableHelp))
     else -> null
 }
 
@@ -335,11 +332,6 @@ private fun choices(mode: HomeMode, ui: HomeUi, actions: HomeActions, local: Hom
             if (switch.engine == Engine.CARPLAY) PhoneKind.IPHONE else PhoneKind.ANDROID, onClick = said.tap {})
     }
     list.sortBy { it.name.lowercase() }
-    // A module stereo cannot list the phones paired with its module: a new one connects through it.
-    if (ui.bluetoothViaModule) {
-        list += Choice(stringResource(R.string.carlink_home_new_iphone), Said(CardState.IDLE, null), PhoneKind.IPHONE) { actions.connectNew(PhoneKind.IPHONE) }
-        list += Choice(stringResource(R.string.carlink_home_new_android), Said(CardState.IDLE, null), PhoneKind.ANDROID) { actions.connectNew(PhoneKind.ANDROID) }
-    }
     if (onScreen) {
         val said = session.takeIf { self } ?: Said(CardState.IDLE, null)
         list += Choice(stringResource(R.string.carlink_home_aa_on_screen), said, PhoneKind.ANDROID,
@@ -368,7 +360,7 @@ private fun switchSaid(request: SessionRequest, ui: HomeUi, actions: HomeActions
 @Composable
 private fun addChoice(mode: HomeMode, ui: HomeUi, actions: HomeActions, local: HomeLocal): Choice {
     ui.adding?.let { return addingChoice(it, ui, actions, local) }
-    val add = if (ui.bluetoothViaModule) actions::openPhones else actions::pairPhone
+    val add = actions::pairPhone
     val said = blockedSaid(mode, ui, actions, local).takeIf { ui.home.defaultPhone == null } ?: Said(CardState.IDLE, null,
         stringResource(R.string.carlink_home_ready_body).takeIf { ui.home.phones.isEmpty() })
     return Choice(stringResource(R.string.carlink_home_add_phone), said, null, onClick = said.action?.onClick ?: add)
@@ -383,8 +375,6 @@ private fun addingChoice(adding: AddingPhone, ui: HomeUi, actions: HomeActions, 
     fun Said.with(corner: Corner) = Said(state, line, message, action, corner)
     val missing = when {
         ui.permissionsNeeded -> blockedSaid(HomeMode.PERMISSION, ui, actions, local)
-        ui.cableOnly -> Said(CardState.ASKS, null, stringResource(R.string.carlink_home_say_cable),
-            CardAction(stringResource(R.string.carlink_home_how_to_connect_short), local.cableHelp))
         pairing is PairingSession.State.BluetoothOff -> blockedSaid(HomeMode.BLUETOOTH_OFF, ui, actions, local)
         else -> null
     }
@@ -777,7 +767,7 @@ private fun FillingLogo(choice: Choice, modifier: Modifier, share: Float = 0.5f)
 internal fun HelpSheet(ui: HomeUi, actions: HomeActions, local: HomeLocal, onDismiss: () -> Unit) = GlassSheet(onDismiss) {
     val link = ui.home.link
     val failed = link.stage == LinkStage.FAILED
-    val (title, body) = if (failed) failureCopy(link, ui.network, ui.wirelessUnavailable(Engine.ANDROID_AUTO))
+    val (title, body) = if (failed) failureCopy(link, ui.network)
         else stringResource(R.string.carlink_home_say_server) to
             stringResource(R.string.carlink_home_server_waiting, isolate(link.phoneName ?: engineName(Engine.ANDROID_AUTO)))
     val ways = if (failed) failureActionsFor(ui).mapNotNull { failureAction(it, ui, actions, local) }

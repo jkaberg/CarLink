@@ -11,7 +11,6 @@ import com.carlink.core.settings.AudioFocusMode
 import com.carlink.core.settings.SafePicture
 import com.carlink.core.settings.SettingsMigration
 import com.carlink.core.settings.WifiDirectBand
-import com.carlink.core.settings.CarBrand
 import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.Control
 import com.carlink.core.settings.DayNight
@@ -21,7 +20,7 @@ import org.json.JSONObject
 
 /**
  * Settings › General › Back up / Restore: CarLink's own settings as one JSON file (the unified
- * settings with the wheel keys, CarLink's screen and start preferences, the car brand and the
+ * settings with the wheel keys, CarLink's screen and start preferences and the
  * engine values CarLink edits under Advanced). Nothing else leaves the device: no phones, no
  * history, no device grants (root mode, the car hotspot switch); Wi-Fi passwords only when the
  * driver says so. A restore checks every value before anything is written.
@@ -98,8 +97,6 @@ object SettingsBackup {
         Field(CARLINK, "auto_connect_usb", Type.BOOL),
         Field(CARLINK, "auto_connect_bluetooth", Type.BOOL),
         Field(CARLINK, "start_on_boot", Type.BOOL),
-        Field(CARLINK, "wireless_on_external_bluetooth", Type.BOOL),
-        Field(CARLINK, "use_android_bluetooth", Type.BOOL),
         Field(CARLINK, "android_auto_on_screen", Type.BOOL),
         Field(CARLINK, "floating_switcher", Type.BOOL),
         Field(CARLINK, "update_auto_check", Type.BOOL),
@@ -113,18 +110,17 @@ object SettingsBackup {
     /** A checked backup, ready to apply. [values] is keyed by preferences file, then key. */
     class Backup internal constructor(
         internal val values: Map<String, Map<String, Any>>,
-        val carBrand: CarBrand?,
         val advanced: Map<String, String>,
         /** Values of Advanced rows that no longer exist ([SettingsMigration.REMOVED_IDS]), carried over on restore. */
         val legacy: Map<String, String>,
         val withPasswords: Boolean,
         val createdMillis: Long?,
     ) {
-        val count: Int get() = values.values.sumOf { it.size } + advanced.size + legacy.size + (if (carBrand != null) 1 else 0)
+        val count: Int get() = values.values.sumOf { it.size } + advanced.size + legacy.size
     }
 
     /** The current settings as JSON. [advanced] is the engines' Advanced/Lab values by id, when read. */
-    fun export(context: Context, carBrand: CarBrand?, advanced: Map<String, String>?, withPasswords: Boolean,
+    fun export(context: Context, advanced: Map<String, String>?, withPasswords: Boolean,
                nowMillis: Long = System.currentTimeMillis()): String {
         val settings = JSONObject()
         fields.groupBy { it.file }.forEach { (file, list) ->
@@ -136,7 +132,6 @@ object SettingsBackup {
         return JSONObject()
             .put("format", FORMAT).put("version", VERSION).put("created", nowMillis).put("passwords", withPasswords)
             .put("settings", settings)
-            .apply { carBrand?.let { put("carBrand", it.name) } }
             .put("advanced", JSONObject(advanced.orEmpty().filterKeys { id -> AdvancedSettings.all.any { it.id == id } }))
             .toString(2)
     }
@@ -153,9 +148,6 @@ object SettingsBackup {
             val obj = settings.optJSONObject(file) ?: throw IllegalArgumentException("bad section $file")
             list.filter { obj.has(it.key) }.associate { f -> f.key to check(f, obj.get(f.key)) }
         }
-        val brand = root.optString("carBrand", "").ifEmpty { null }?.let { name ->
-            requireNotNull(CarBrand.entries.firstOrNull { it.name == name }) { "unknown car brand $name" }
-        }
         val advancedObj = root.optJSONObject("advanced") ?: JSONObject()
         // A row removed since the backup was made is skipped (its value is carried over where a setting took its place);
         // an id nobody ever had is skipped too, so a backup from a newer or older CarLink still restores.
@@ -171,7 +163,7 @@ object SettingsBackup {
             require(ok) { "bad value for $id" }
             value
         }
-        return Backup(values, brand, advanced, legacy, root.optBoolean("passwords", false), root.optLong("created").takeIf { it > 0 })
+        return Backup(values, advanced, legacy, root.optBoolean("passwords", false), root.optLong("created").takeIf { it > 0 })
     }
 
     private fun check(f: Field, raw: Any): Any {
@@ -189,7 +181,7 @@ object SettingsBackup {
     /**
      * Writes [backup]'s preferences: each file it carries is replaced field by field (a field it
      * lacks goes back to its default), except Wi-Fi passwords when it was made without them. The
-     * car brand and the engine values are the caller's (they go through their own setters).
+     * engine values are the caller's (they go through their own setters).
      */
     fun applyPreferences(context: Context, backup: Backup) {
         fields.groupBy { it.file }.forEach { (file, list) ->

@@ -1,8 +1,6 @@
 package com.carlink.core.connection
 
 import android.app.Application
-import com.carlink.core.settings.VehicleProfile.BYD_DILINK
-import com.carlink.core.settings.VehicleProfile.GENERIC
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,23 +17,18 @@ class MusicLinkTest {
     private fun link() = MusicLink(RuntimeEnvironment.getApplication()) { now }
 
     @Test fun `music that breaks up is compressed until the drive ends`() {
-        assertFalse(link().compressed(BYD_DILINK))
-        assertTrue(link().brokeUp(BYD_DILINK))
-        assertTrue(link().compressed(BYD_DILINK))
-        assertFalse("one restart per drive", link().brokeUp(BYD_DILINK))
+        assertFalse(link().compressed())
+        assertTrue(link().brokeUp())
+        assertTrue(link().compressed())
+        assertFalse("one restart per drive", link().brokeUp())
         link().driveEnded()
-        assertFalse(link().compressed(BYD_DILINK))
+        assertFalse(link().compressed())
     }
 
     @Test fun `a missed screen-off is made up for`() {
-        link().brokeUp(BYD_DILINK)
+        link().brokeUp()
         now += MusicLink.DRIVE_MILLIS
-        assertFalse(link().compressed(BYD_DILINK))
-    }
-
-    @Test fun `other cars keep compressed music`() {
-        assertTrue(link().compressed(GENERIC))
-        assertFalse(link().brokeUp(GENERIC))
+        assertFalse(link().compressed())
     }
 
     @Test fun `one dropout is not a bad link, three windows in half a minute are, once`() {

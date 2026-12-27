@@ -44,7 +44,6 @@ class FailureStepsTest {
         assertTrue(offersRepair(failed(LinkProblem.PAIRING_LOST)))
         assertTrue(offersRepair(failed(LinkProblem.ENGINE, step = 2)))
         assertFalse("a radio switch fixes it", offersRepair(failed(LinkProblem.BLUETOOTH_OFF)))
-        assertFalse("the stereo's module", offersRepair(failed(LinkProblem.EXTERNAL_BLUETOOTH)))
         assertFalse("Wi-Fi step", offersRepair(failed(LinkProblem.PHONE_REFUSED_WIFI)))
         assertFalse("cable", offersRepair(failed(LinkProblem.USB, transport = Transport.USB)))
     }

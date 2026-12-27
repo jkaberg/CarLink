@@ -20,7 +20,6 @@ import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.Picture
 import com.carlink.core.settings.SafePicture
 import com.carlink.core.settings.UnifiedSettings
-import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.settings.WheelAction
 import com.carlink.core.settings.WheelKeys
 import com.carlink.core.settings.WifiEnvironment
@@ -33,7 +32,7 @@ data class AaSessionValues(val values: Map<String, Any>, val problem: String? = 
 
 /**
  * The DiAuto settings for one Android Auto session (DA§11.1), as a pure mapping from the unified
- * settings, the transport and wireless path [SessionManager] chose, the vehicle profile and the car
+ * settings, the transport and wireless path [SessionManager] chose, the car
  * name. [apply] writes them through `AndroidAutoSettingsProvider` in ":aa" (the only writer of
  * DiAuto's preferences, DA§7.1), which also mirrors the auto-start keys to device-protected storage.
  *
@@ -48,14 +47,12 @@ object AaSessionSettings {
     /**
      * @param panelDensityDpi the head unit's own density, which scales Android Auto's interface.
      * @param wifi the car's Wi-Fi right now; Same Wi-Fi needs its client interface and the router's BSSID.
-     * @param moduleRoute the stereo's Bluetooth module route the driver opted into (DeviceEnvironment.moduleRoute).
-     * @param bydHeadUnit this screen is a BYD DiLink head unit ([VehicleProfile.detect]), not just set to the BYD brand.
+     * @param bydHeadUnit this screen is a BYD DiLink head unit ([com.carlink.core.detect.HeadUnitDetector.isDiLink]).
      * @param bydDiLink5 that head unit is a DiLink 5.1 (`Build.MODEL`), where DiAuto sends music over the car's Bluetooth.
-     * @param stereoLights an FYT/Joying stereo reports its headlights ([com.carlink.core.connection.HeadUnitSignals]).
      */
     /** Android Auto's music goes over the car's Bluetooth (no media sink); see the `music-via-bluetooth` key. */
-    fun musicViaBluetooth(settings: UnifiedSettings, profile: VehicleProfile, bydHeadUnit: Boolean, bydDiLink5: Boolean) =
-        settings.soundThroughCarBluetooth || (profile == VehicleProfile.BYD_DILINK && bydHeadUnit && bydDiLink5)
+    fun musicViaBluetooth(settings: UnifiedSettings, bydHeadUnit: Boolean, bydDiLink5: Boolean) =
+        settings.soundThroughCarBluetooth || (bydHeadUnit && bydDiLink5)
 
     /**
      * Drop the phone's Bluetooth music link (A2DP) to a BYD head unit for the Android Auto session, as BYD's own
@@ -63,23 +60,19 @@ object AaSessionSettings {
      * A2DP link would keep DiAuto from taking audio focus (PlaybackFocusPolicy), so the car's radio or Bluetooth
      * music could play alongside. Never while the music itself goes over Bluetooth.
      */
-    fun dropsCarMusicLink(settings: UnifiedSettings, profile: VehicleProfile, bydHeadUnit: Boolean, bydDiLink5: Boolean) =
-        profile == VehicleProfile.BYD_DILINK && bydHeadUnit && !musicViaBluetooth(settings, profile, bydHeadUnit, bydDiLink5)
+    fun dropsCarMusicLink(settings: UnifiedSettings, bydHeadUnit: Boolean, bydDiLink5: Boolean) =
+        bydHeadUnit && !musicViaBluetooth(settings, bydHeadUnit, bydDiLink5)
 
     fun values(
         settings: UnifiedSettings,
         transport: Transport,
         path: WirelessPath?,
-        profile: VehicleProfile,
         carName: String,
         panelDensityDpi: Int,
         wifi: WifiEnvironment? = null,
         picture: PictureChoice = PicturePolicy.ENGINE_DEFAULTS,
-        moduleRoute: ExternalBtTransportPolicy.Route? = null,
-        bydHeadUnit: Boolean = profile == VehicleProfile.BYD_DILINK,
+        bydHeadUnit: Boolean = false,
         bydDiLink5: Boolean = false,
-        stereoLights: Boolean = false,
-        audioStreams: Map<String, Int> = emptyMap(),
         perf: com.carlink.core.perf.PerfSession? = null,
         /** Audio delay Normal: the learned audio buffer step ([AaAdaptive]); null leaves DiAuto's own multiplier. */
         audioAuto: com.carlink.core.learn.AudioBufferLadder.State? = null,
@@ -118,12 +111,11 @@ object AaSessionSettings {
             // sink and plays music on the head unit (it never sends Android Auto music over A2DP);
             // over Bluetooth the music stayed on the phone whenever its A2DP link was not up. There
             // the driver's Sound setting decides, CarLink by default.
-            put("music-via-bluetooth", musicViaBluetooth(settings, profile, bydHeadUnit, bydDiLink5))
+            put("music-via-bluetooth", musicViaBluetooth(settings, bydHeadUnit, bydDiLink5))
             // Directions on the car's navigation slider (DiAuto's CarVolumeGroups knows BYD's streams); music stays on Media.
-            // Other stereos keep the engine's own value.
-            if (profile == VehicleProfile.BYD_DILINK) put("car-volume-groups", settings.usesNaviVolume(profile))
-            // BYD's HUD/cluster outputs only on a BYD (DA§12.2).
-            put("byd-navigation-enabled", profile == VehicleProfile.BYD_DILINK && settings.bydDirections)
+            put("car-volume-groups", settings.usesNaviVolume)
+            // BYD's HUD/cluster outputs (DA§12.2).
+            put("byd-navigation-enabled", settings.bydDirections)
             // DiAuto 0.3.12's BYD dashboard map (a second video stream announced to the phone and a
             // window on the cluster display). Off everywhere: CarLink has no setting for it yet,
             // and it is untested beyond DiLink 5.1. A BYD-only setting can turn it on later.
@@ -138,10 +130,10 @@ object AaSessionSettings {
             // 0 = follow the screen's rotation. The picture size is agreed once per session, so a
             // turned screen reports ORIENTATION_CHANGED and SessionManager reconnects (issue #31).
             put("screen-orientation", 0)
-            settings.keepsBottomBar(profile)?.let { put(SCREEN_MODE_KEY, screenMode(it, savedScreenMode)) }
+            put(SCREEN_MODE_KEY, screenMode(settings.keepsBottomBar, savedScreenMode))
             put("night-mode", when (settings.dayNight) {
-                // The stereo's headlight signal (DiAuto's CAR_SIGNAL reads Settings.System car_mode), else sunrise/sunset.
-                DayNight.AUTOMATIC -> if (stereoLights) 6 else 0
+                // Sunrise/sunset.
+                DayNight.AUTOMATIC -> 0
                 DayNight.DAY -> 1
                 DayNight.NIGHT -> 2
                 DayNight.SCHEDULE -> 3
@@ -170,13 +162,6 @@ object AaSessionSettings {
             put("navigation-volume-offset", AudioLevels.aaOffsetPercent(settings.navigationLevelDb.coerceAtMost(0)))
             put(MEDIA_BOOST_KEY, settings.mediaLevelDb.coerceAtLeast(0))
             put(NAVIGATION_BOOST_KEY, settings.navigationLevelDb.coerceAtLeast(0))
-            // A stereo that sorts sources by stream type (Joying, QzdHeadUnit.audioStreams): directions and the
-            // Assistant on its navigation and voice streams through DiAuto's car volume groups. Elsewhere untouched.
-            audioStreams["NAVIGATION"]?.let {
-                put("car-volume-groups", true)
-                put("car-navi-stream", it)
-                put("car-voice-stream", audioStreams["ASSISTANT"] ?: -1)
-            }
             // The session's performance experiments, decided in the main process (docs/perf/LEDGER.md);
             // always written, so no session inherits the last one's.
             put(PERF_ON_KEY, perf?.decisions?.filter { it.on && (compressedMusic || it.key != Perf.AA_AAC_MEDIA_AUDIO) }?.map { it.key }?.toSet() ?: emptySet<String>())
@@ -211,13 +196,11 @@ object AaSessionSettings {
             put("debug-force-p2p-band-24", settings.wifiDirectBand == WifiDirectBand.GHZ_2_4)
             put(MIC_GAIN_KEY, settings.micGainDb)
             put(RESUME_MUSIC_KEY, settings.resumeMusic)
-            put(AMBIENT_RHYTHM_KEY, settings.usesAmbientRhythm(profile))
-            // The engine's Bluetooth route for mode 3 (design/EXTERNAL_BLUETOOTH.md). A wireless
-            // session runs only where CarLink's pre-flight allowed it, so without a module route it
-            // is NORMAL: DiAuto's own markers must not refuse a stereo CarLink judged usable
-            // (LIKELY_FALSE_POSITIVE, or the driver chose this screen's Bluetooth).
+            put(AMBIENT_RHYTHM_KEY, settings.ambientMusicRhythm)
+            // The engine's Bluetooth route for mode 3: always this screen's own Bluetooth, so DiAuto's
+            // markers for external modules never refuse a wireless session.
             put(ExternalBtTransportPolicy.HOST_ROUTE_KEY,
-                if (transport == Transport.WIRELESS) (moduleRoute ?: ExternalBtTransportPolicy.Route.NORMAL).name else "")
+                if (transport == Transport.WIRELESS) ExternalBtTransportPolicy.Route.NORMAL.name else "")
 
             // The wireless route. A USB session writes the Wi-Fi Direct route: the engine arms
             // wireless in the background of every service start (DA§2.3), and must not do so with

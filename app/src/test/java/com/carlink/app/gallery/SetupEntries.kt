@@ -17,7 +17,6 @@ import com.carlink.core.core.LinkState
 import com.carlink.core.core.PhoneKind
 import com.carlink.core.core.Transport
 import com.carlink.core.detect.PairedPhone
-import com.carlink.core.settings.CarBrand
 
 private object GallerySetupActions : SetupActions
 
@@ -29,18 +28,16 @@ internal fun setupEntries(): List<GalleryEntry> = with(HomeFakes) {
     val found = all.map { it.copy(granted = it.item.group == com.carlink.app.ui.setup.SetupGroup.FIND) }
     val granted = all.map { it.copy(granted = it.item != SetupItem.VPN) }
     fun ui(step: SetupStep, pairing: PairingSession.State = PairingSession.State.Waiting(carName), link: LinkState = LinkState.Idle,
-           phone: PairedPhone? = null, cable: Boolean = false, perms: List<SetupPermission> = found, brand: CarBrand? = null,
-           detected: CarBrand? = null, device: DeviceType = DeviceType.CAR, kind: PhoneKind? = null) =
-        SetupUi(step, perms, brand, detected, pairing, carName, visible = true, link = link, phone = phone, cable = cable,
+           phone: PairedPhone? = null, cable: Boolean = false, perms: List<SetupPermission> = found,
+           device: DeviceType = DeviceType.CAR, kind: PhoneKind? = null) =
+        SetupUi(step, perms, pairing, carName, visible = true, link = link, phone = phone, cable = cable,
             deviceType = device, phoneKind = kind)
     fun entry(name: String, content: () -> SetupUi) = GalleryEntry("setup", name) { SetupContent(content(), GallerySetupActions) }
     val connecting = LinkState(LinkStage.CONNECTING, Engine.CARPLAY, Transport.WIRELESS, iphone.name, 3, 4, notice = LinkNotice(LinkNoticeKind.SLOW))
     val pairedIphone = PairingSession.State.Paired(iphone.address, iphone.name, PhoneKind.IPHONE)
     listOf(
         entry("hello") { ui(SetupStep.HELLO) },
-        entry("device-car") { ui(SetupStep.DEVICE, brand = CarBrand.HYUNDAI) },
-        entry("device-byd-detected") { ui(SetupStep.DEVICE, detected = CarBrand.BYD) },
-        entry("device-two-wheeler") { ui(SetupStep.DEVICE, device = DeviceType.TWO_WHEELER, brand = CarBrand.TVS) },
+        entry("device-car") { ui(SetupStep.DEVICE) },
         entry("device-tablet") { ui(SetupStep.DEVICE, device = DeviceType.TABLET) },
         entry("phone") { ui(SetupStep.PHONE, kind = PhoneKind.IPHONE) },
         entry("phone-mobile") { ui(SetupStep.PHONE, device = DeviceType.MOBILE) },
@@ -55,7 +52,6 @@ internal fun setupEntries(): List<GalleryEntry> = with(HomeFakes) {
         entry("pair-none-yet") { ui(SetupStep.PAIR, kind = PhoneKind.IPHONE).copy(noPhoneYet = true) },
         entry("pair-zlink") { ui(SetupStep.PAIR, kind = PhoneKind.IPHONE).copy(otherApps = listOf("ZLink")) },
         entry("pair-bluetooth-off") { ui(SetupStep.PAIR, PairingSession.State.BluetoothOff) },
-        entry("pair-external-bluetooth") { ui(SetupStep.PAIR, cable = true).copy(wirelessUnavailable = true) },
         entry("pair-cable") { ui(SetupStep.PAIR, cable = true) },
         entry("connect-iphone") { ui(SetupStep.CONNECT, pairedIphone, connecting, iphone, perms = all.map { it.copy(granted = it.item != SetupItem.OVERLAY && it.item != SetupItem.MICROPHONE) }) },
         entry("connect-wired-iphone") {

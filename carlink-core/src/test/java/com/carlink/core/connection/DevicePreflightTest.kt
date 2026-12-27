@@ -22,18 +22,6 @@ class DevicePreflightTest {
 
     @Test fun readyDeviceHasNoProblems() = assertEquals(emptyList<Problem>(), check())
 
-    @Test fun throughTheStereosModuleAndroidsBluetoothDoesNotMatter() {
-        val offAndUnpaired = ready.copy(bluetoothOn = false, phoneBonded = false)
-        assertEquals(emptyList<Problem>(),
-            DevicePreflight.check(wireless, WirelessPath.WIFI_DIRECT, offAndUnpaired, UnifiedSettings(), onHome, bluetoothViaModule = true))
-        assertEquals(emptyList<Problem>(), DevicePreflight.check(wireless, WirelessPath.WIFI_DIRECT,
-            ready.copy(phoneBonded = false), UnifiedSettings(), onHome, bluetoothViaModule = true))
-        // Wi-Fi Direct still needs the radio and Location.
-        assertEquals(listOf(Problem.WIFI_OFF), DevicePreflight.check(wireless, WirelessPath.WIFI_DIRECT,
-            offAndUnpaired.copy(wifiOn = false), UnifiedSettings(), onHome, bluetoothViaModule = true))
-        assertEquals(listOf(Problem.BLUETOOTH_OFF), check(offAndUnpaired))
-    }
-
     @Test fun eachMissingThingIsNamed() {
         assertEquals(listOf(Problem.BLUETOOTH_OFF), check(ready.copy(bluetoothOn = false)))
         assertEquals(listOf(Problem.PHONE_NOT_PAIRED), check(ready.copy(phoneBonded = false)))
@@ -121,7 +109,7 @@ class DevicePreflightTest {
         // Android Auto's Wi-Fi Direct route carries no network name or password at all.
         for (s in listOf(none, saved)) {
             val v = com.carlink.core.connection.aa.AaSessionSettings.values(s, Transport.WIRELESS, WirelessPath.WIFI_DIRECT,
-                com.carlink.core.settings.VehicleProfile.GENERIC, "Car", 320, onHome).values
+                "Car", 320, onHome).values
             assertEquals("", v["hotspot-ssid"])
             assertEquals("", v["hotspot-password"])
         }

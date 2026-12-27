@@ -1,7 +1,6 @@
 package com.carlink.core.connection
 
 import android.content.Context
-import com.carlink.core.settings.VehicleProfile
 
 /**
  * Wireless Android Auto's music on a BYD: uncompressed, which spares the car's CPU the decoding, until it
@@ -12,15 +11,14 @@ internal class MusicLink(context: Context, private val now: () -> Long = System:
     private val prefs = context.applicationContext.getSharedPreferences("carlink_music_link", Context.MODE_PRIVATE)
 
     /** For a session about to start. */
-    fun compressed(profile: VehicleProfile): Boolean {
-        if (profile != VehicleProfile.BYD_DILINK) return true
+    fun compressed(): Boolean {
         val since = prefs.getLong(KEY, 0L)
         return since > 0 && now() - since in 0 until DRIVE_MILLIS
     }
 
     /** The music kept breaking up. True when a restart will change the format. */
-    fun brokeUp(profile: VehicleProfile): Boolean {
-        if (compressed(profile)) return false
+    fun brokeUp(): Boolean {
+        if (compressed()) return false
         prefs.edit().putLong(KEY, now()).apply()
         return true
     }

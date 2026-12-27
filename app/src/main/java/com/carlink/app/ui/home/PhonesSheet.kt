@@ -43,7 +43,6 @@ internal fun PhonesSheet(ui: HomeUi, actions: HomeActions, onDismiss: () -> Unit
     var askKind by remember { mutableStateOf<PairedPhone?>(null) }
     var confirmSwitch by remember { mutableStateOf<PairedPhone?>(null) }
     var confirmForget by remember { mutableStateOf<PairedPhone?>(null) }
-    var showModulePairing by remember { mutableStateOf(false) }
     val live = ui.home.link.stage == LinkStage.CONNECTED
 
     fun choose(phone: PairedPhone) {
@@ -72,28 +71,13 @@ internal fun PhonesSheet(ui: HomeUi, actions: HomeActions, onDismiss: () -> Unit
                 }
                 GroupDivider()
             }
-            // A module stereo cannot list the phones paired with its module: a new one connects
-            // through it without being known first, and is listed once it has connected.
-            if (ui.bluetoothViaModule) {
-                listOf(PhoneKind.IPHONE to R.string.carlink_home_new_iphone, PhoneKind.ANDROID to R.string.carlink_home_new_android)
-                    .forEach { (kind, label) ->
-                        LinkRow(stringResource(label), { actions.connectNew(kind); onDismiss() }, icon = phoneIcon(kind))
-                        GroupDivider()
-                    }
-            }
             LinkRow(stringResource(R.string.carlink_home_add_phone),
-                { if (ui.bluetoothViaModule) showModulePairing = true else { actions.pairPhone(); onDismiss() } },
+                { actions.pairPhone(); onDismiss() },
                 icon = R.drawable.carlink_ic_add)
         }
     }
 
     val cancel = stringResource(R.string.carlink_home_cancel)
-    // On a module stereo phones pair in the stereo's own Bluetooth settings, not Android's.
-    if (showModulePairing) {
-        val close = { showModulePairing = false }
-        AskDialog(stringResource(R.string.carlink_home_add_phone), stringResource(R.string.carlink_home_ready_module_body),
-            stringResource(R.string.carlink_home_cable_ok), close, close)
-    }
     confirmForget?.let { phone ->
         AskDialog(stringResource(R.string.carlink_home_forget_title, phone.name), stringResource(R.string.carlink_home_forget_body),
             stringResource(R.string.carlink_home_forget_action), { actions.forgetPhone(phone); confirmForget = null },

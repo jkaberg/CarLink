@@ -87,13 +87,6 @@ enum class LinkProblem {
     BLUETOOTH_UNUSABLE,
     USB,
     ENGINE,
-    /**
-     * This stereo's Bluetooth is a separate module apps cannot use, so wireless CarPlay and
-     * Android Auto cannot start (pre-flight or engine-reported); a USB cable works.
-     */
-    EXTERNAL_BLUETOOTH,
-    /** Wireless through the stereo's Bluetooth module was tried (opt-in) and could not reach it; USB works. */
-    EXTERNAL_MODULE,
     /** Android Auto on this screen: Android Auto's head unit server (its developer settings) is off. */
     HEAD_UNIT_SERVER_OFF,
     /** Android Auto's head unit server took the connection and never answered; it needs a restart. */

@@ -10,9 +10,6 @@ import com.carlink.core.core.Engine
 import com.carlink.core.settings.WifiEnvironmentReader
 import com.carlink.core.settings.UnifiedSettings
 import com.carlink.core.settings.UnifiedSettingsStore
-import com.carlink.core.settings.CarBrand
-import com.carlink.core.settings.CarBrandStore
-import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.settings.WifiEnvironment
 import com.carlink.core.settings.WirelessPath
 import com.carlink.core.settings.isValid
@@ -152,62 +149,19 @@ object Connection {
     fun onHomeShown(context: Context) {
         val app = context.applicationContext
         prewarmWhenIdle(app)
-        afterProbe(app) { homeShown(app) }
+        homeShown(app)
         get(app).onPrivacyMayHaveChanged() // the driver comes back from Quick settings
         wheelKeyService?.check("home")
-    }
-
-    /**
-     * The stereo reported ACC on ([HeadUnitSignals]): Home's automatic start, as if Home were shown,
-     * once Bluetooth is back (FYT turns it off at ACC off and on again at ACC on), at most 15 s later.
-     */
-    fun onCarStarted(context: Context) {
-        val app = context.applicationContext
-        prewarmWhenIdle(app)
-        com.carlink.core.entry.UsbWatcher.get(app).start() // a phone left on the cable can be listed seconds late
-        val main = Handler(Looper.getMainLooper())
-        val deadline = android.os.SystemClock.uptimeMillis() + CAR_START_BLUETOOTH_WAIT_MILLIS
-        main.post(object : Runnable {
-            override fun run() {
-                val on = runCatching {
-                    app.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.isEnabled == true
-                }.getOrDefault(false)
-                if (!on && android.os.SystemClock.uptimeMillis() < deadline) {
-                    main.postDelayed(this, 1_000)
-                    return
-                }
-                afterProbe(app) {
-                    get(app).onCarStarted()
-                    homeShown(app)
-                }
-            }
-        })
     }
 
     /** Set with the session layer; brings a BYD's wheel-button service back. */
     @Volatile private var wheelKeyService: WheelKeyServiceWatch? = null
 
-    private const val CAR_START_BLUETOOTH_WAIT_MILLIS = 15_000L
-
     /** A known phone's Bluetooth connected: Home is in front, or [quiet] when it is not ([SessionManager.onBluetoothPhone]). */
     fun onBluetoothPhone(context: Context, address: String, kind: com.carlink.core.core.PhoneKind, name: String?, quiet: Boolean = false) {
         val app = context.applicationContext
         prewarmWhenIdle(app)
-        afterProbe(app) { get(app).onBluetoothPhone(address, kind, name, quiet) }
-    }
-
-    /**
-     * Before the stereo-Bluetooth probe is final, a module stereo looks "wireless unavailable" and
-     * the first start of the drive was dropped (a probe taken while the stereo was still starting
-     * blocked it until the app restarted, 2026-11-10): decide once a fresh probe is in (≤ 2 s).
-     */
-    private fun afterProbe(app: Context, then: () -> Unit) {
-        if (com.carlink.core.detect.ExternalBluetoothProbe.settled()) return then()
-        Thread({
-            runCatching { com.carlink.core.detect.ExternalBluetoothProbe.await(app) }
-                .onFailure { com.carlink.core.diagnostics.EventLog.add("CarLink", "stereo Bluetooth probe failed (${it.javaClass.simpleName}: ${it.message}); deciding without it") }
-            android.os.Handler(android.os.Looper.getMainLooper()).post(then)
-        }, "carlink-home-probe").start()
+        get(app).onBluetoothPhone(address, kind, name, quiet)
     }
 
     /** Connects [phone]. False: it can only use a cable and none is plugged in; the caller tells the driver. */
@@ -223,34 +177,11 @@ object Connection {
         get(app).onHomeShown(DeviceEnvironment.startablePhones(app), DeviceEnvironment.lastPhoneAddress(app))
     }
 
-    /**
-     * What the engines may do in this car: the chosen [carBrand]'s profile (only BYD is
-     * [VehicleProfile.BYD_DILINK]), or what this device looks like when the driver never chose.
-     */
-    fun vehicleProfile(context: Context): VehicleProfile = CarBrandStore(context).profile()
-
-    /** The driver's car brand, or null when they never chose (then [CarBrand.detect] may still say BYD). */
-    fun carBrand(context: Context): CarBrand? = CarBrandStore(context).chosen()
-
-    /**
-     * Stores the driver's car brand. Only its [CarBrand.profile] reaches the engines; the brand is
-     * never sent to the phone (see [CarBrand]). Android Auto reads the profile at each session
-     * start; CarPlay's hooks read it at app start, so they are installed again here when the
-     * profile changes ([CarPlayAdapter.install] only sets DiPlay's host fields, so a second call is
-     * safe). The driver is told it applies from the next connection: Android Auto's session keeps
-     * its profile, and DiPlay reads the BYD switch each time it uses a BYD feature, so a running
-     * CarPlay session is consistent only after a reconnect.
-     */
-    fun setCarBrand(context: Context, brand: CarBrand) {
-        val app = context.applicationContext
-        if (CarBrandStore(app).set(brand)) CarPlayAdapter.install(app, brand.profile)
-    }
-
     private fun create(app: Context): SessionManager {
         val unified = UnifiedSettingsStore(app)
         val adapters = mapOf(
             Engine.CARPLAY to CarPlayAdapter(app),
-            Engine.ANDROID_AUTO to AndroidAutoAdapter(app) { vehicleProfile(app) },
+            Engine.ANDROID_AUTO to AndroidAutoAdapter(app),
         )
         val environment = DeviceEnvironment(app) { request, path ->
             // The car hotspot as the session will use it: typed, or read from the system (writeSession's effectiveSettings).
@@ -269,7 +200,7 @@ object Connection {
             startPerfSession = { Perf.experiments?.startSession { Perf.facts(app) } },
         )
         HomeWifiPause.install(app, manager) {
-            unified.load().let { it.wifiDirectBand != com.carlink.core.settings.WifiDirectBand.GHZ_2_4 && it.pausesHomeWifi(vehicleProfile(app)) }
+            unified.load().let { it.wifiDirectBand != com.carlink.core.settings.WifiDirectBand.GHZ_2_4 && it.pausesHomeWifi }
         }
         wheelKeyService = WheelKeyServiceWatch.install(app, manager.state)
         // A stereo sleeping at ignition off ends a CarPlay re-dial (cp-reconnect-long); runtime-only broadcast.
@@ -306,16 +237,6 @@ object Connection {
         }
     }
 
-    /** Why the FYT module port must stay closed this session, in the words BlinkRefusal uses for Android Auto. */
-    private fun stockCarLinkRefusal(app: Context): String? {
-        val stock = com.andrerinas.openheadunit.connection.blink.StockCarLink
-        return when (stock.state(app.packageManager)) {
-            com.andrerinas.openheadunit.connection.blink.StockCarLink.State.ENABLED -> com.andrerinas.openheadunit.connection.blink.BlinkRefusal.STOCK_CLIENT_ENABLED.message
-            com.andrerinas.openheadunit.connection.blink.StockCarLink.State.DISABLED_PERSISTENT -> com.andrerinas.openheadunit.connection.blink.BlinkRefusal.STOCK_CLIENT_RUNNING.message
-            else -> null
-        }
-    }
-
     private fun writeSession(app: Context, plan: SessionPlan) {
         // The removed Advanced rows' old values (once per install; already done at app start in the main process).
         com.carlink.core.settings.SettingsMigration.runMain(app)
@@ -323,8 +244,7 @@ object Connection {
         val stored = UnifiedSettingsStore(app).load()
         val wifi = WifiEnvironmentReader.read(app, stored)
         val settings = effectiveSettings(stored, wifi)
-        val profile = vehicleProfile(app)
-        DashboardCards.apply(app, settings, profile)
+        DashboardCards.apply(app, settings)
         // Every start, so the HEVC fallback knows whether this attempt sends HEVC (presets: never).
         val automatic = automaticPicture(app, settings, plan)
         val picture = CarPlayHevcMemory(app).apply(automatic?.first ?: PicturePolicy.ENGINE_DEFAULTS)
@@ -340,42 +260,21 @@ object Connection {
         val perf = Perf.experiments?.current
         when (plan.engine) {
             Engine.CARPLAY -> {
-                // CarLink: wireless CarPlay's iAP2 link through the stereo's module (opt-in).
-                val route = com.shilapi.xcertplay.transport.ModuleIap2Route
-                val kind = DeviceEnvironment.moduleCarPlayKind(DeviceEnvironment.effectiveStereo(app),
-                    com.carlink.core.settings.CarLinkPreferences(app).wirelessOnExternalBluetooth)
-                    .takeIf { plan.transport == com.carlink.core.core.Transport.WIRELESS }
-                route.enabled = kind != null
-                kind?.let { route.kind = it }
-                // FYT's own Car Link app reads the same port; two readers split the iPhone's bytes.
-                route.refusal = if (kind == com.shilapi.xcertplay.transport.ModuleIap2Route.Kind.FYT_RF_SERIAL) {
-                    stockCarLinkRefusal(app)
-                } else null
-                if (kind != null) {
-                    com.carlink.core.diagnostics.EventLog.add("CarLink", "CarPlay Bluetooth through the stereo's module: $kind (experimental)" +
-                        (route.refusal?.let { "; refused: $it" } ?: ""))
-                }
                 val fineLocation = app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                CarPlaySettingsPolicy.apply(app, CarPlaySettingsPolicy.map(settings, plan.path, profile, fineLocation,
-                    brandName = CarLinkCore.config.accessoryName, picture = picture, audioStreams = QzdHeadUnit.audioStreams(app),
+                CarPlaySettingsPolicy.apply(app, CarPlaySettingsPolicy.map(settings, plan.path, fineLocation,
+                    brandName = CarLinkCore.config.accessoryName, picture = picture, 
                     audioStep = audioAuto?.index ?: 0,
-                    bydHeadUnit = VehicleProfile.detect(app) == VehicleProfile.BYD_DILINK,
+                    bydHeadUnit = com.carlink.core.detect.HeadUnitDetector.isDiLink(app),
                     decoder = presetDecoder(app, settings)))
             }
             Engine.ANDROID_AUTO -> {
-                val moduleRoute = DeviceEnvironment.moduleRoute(DeviceEnvironment.effectiveStereo(app),
-                    com.carlink.core.settings.CarLinkPreferences(app).wirelessOnExternalBluetooth)
-                if (moduleRoute != null && plan.transport == com.carlink.core.core.Transport.WIRELESS) {
-                    com.carlink.core.diagnostics.EventLog.add("CarLink", "Android Auto Bluetooth through the stereo's module: $moduleRoute (experimental)")
-                }
-                val values = AaSessionSettings.values(settings, plan.transport, plan.path, profile,
+                val values = AaSessionSettings.values(settings, plan.transport, plan.path,
                     carName = CarLinkCore.config.accessoryName, panelDensityDpi = app.resources.displayMetrics.densityDpi, wifi = wifi,
-                    picture = picture, moduleRoute = moduleRoute,
-                    bydHeadUnit = VehicleProfile.detect(app) == VehicleProfile.BYD_DILINK,
+                    picture = picture,
+                    bydHeadUnit = com.carlink.core.detect.HeadUnitDetector.isDiLink(app),
                     bydDiLink5 = android.os.Build.MODEL == "DiLink5.1",
-                    stereoLights = HeadUnitSignals.lightsNight(app) != null, audioStreams = QzdHeadUnit.audioStreams(app),
                     perf = perf, audioAuto = audioAuto,
-                    compressedMusic = plan.transport != com.carlink.core.core.Transport.WIRELESS || MusicLink(app).compressed(profile),
+                    compressedMusic = plan.transport != com.carlink.core.core.Transport.WIRELESS || MusicLink(app).compressed(),
                     savedScreenMode = runCatching {
                         com.carlink.core.engine.AndroidAutoSettings.read(app, listOf(AaSessionSettings.SCREEN_MODE_KEY))
                             .getInt(AaSessionSettings.SCREEN_MODE_KEY, AaSessionSettings.SCREEN_FULL)

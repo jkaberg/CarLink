@@ -10,7 +10,6 @@ import com.carlink.core.settings.DayNight
 import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.Picture
 import com.carlink.core.settings.UnifiedSettings
-import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.settings.WheelKeys
 import com.carlink.core.settings.WifiDetails
 import com.carlink.core.settings.WirelessPath
@@ -96,7 +95,7 @@ data class CarPlayEngineSettings(
     val duckMusicForDirections: Boolean = true,
     /** Same Wi-Fi over this screen's Ethernet: DiPlay attaches to that interface, not to Wi-Fi (#87). */
     val sameWifiWired: Boolean = false,
-    /** Stream types per DiPlay audio channel for a stereo that sorts sources by stream (Joying, [QzdHeadUnit.audioStreams]). */
+    /** Stream types per DiPlay audio channel, where they differ from DiPlay's own (directions with the music). */
     val legacyStreamTypes: Map<String, Int> = emptyMap(),
     /** Why a Picture preset was cut to what this screen's decoder carries ([PicturePolicy.fitCarPlay], #126); logged when written. */
     val pictureNote: String? = null,
@@ -104,18 +103,10 @@ data class CarPlayEngineSettings(
     val ambientRhythm: Boolean = false,
 )
 
-/** The vehicle-profile part of [CarPlayEngineSettings] (DIPLAY.md §12, F5). */
+/** The car part of [CarPlayEngineSettings] (DIPLAY.md §12, F5). */
 data class CarPlayVehicleSettings(
-    /** `CarPlayHostIntegration.vehicleIntegrations`: BYD bridges, wheel codes, adb helpers. */
-    val integrations: Boolean,
     /** BYD HUD/cluster turn-by-turn output (`BydOutputSettings.navigation_enabled`, default on in DiPlay). */
     val navigationOutput: Boolean,
-    /**
-     * Switch off every other BYD output and dashboard feature (battery, wheel speed, video while
-     * parked, cluster/HUD song, calls, OEM cluster hold, cluster map, centre map, adb cluster,
-     * car-hotspot adb auto-start). False leaves the driver's own choices (BYD profile).
-     */
-    val forceBydExtrasOff: Boolean,
     /** BYD: CarPlay gets the car's battery (DiPlay's `battery_to_iphone`), from Share battery (#115). */
     val shareBattery: Boolean = false,
     /** BYD: CarPlay gets the car's wheel speed (DiPlay's `wheel_speed_to_iphone`), from Share speed and gear. */
@@ -199,14 +190,12 @@ object CarPlaySettingsPolicy {
     fun map(
         settings: UnifiedSettings,
         path: WirelessPath?,
-        profile: VehicleProfile,
         fineLocationGranted: Boolean,
         brandName: String = "CarLink",
         picture: PictureChoice = PicturePolicy.ENGINE_DEFAULTS,
         appearance: CarLinkAppearance = runCatching { this.appearance() }.getOrDefault(CarLinkAppearance.DARK),
-        audioStreams: Map<String, Int> = emptyMap(),
-        /** This screen is a BYD DiLink head unit ([VehicleProfile.detect]), not just set to the BYD brand. */
-        bydHeadUnit: Boolean = profile == VehicleProfile.BYD_DILINK,
+        /** This screen is a BYD DiLink head unit ([com.carlink.core.detect.HeadUnitDetector.isDiLink]). */
+        bydHeadUnit: Boolean = false,
         /** Audio delay Normal: the learned music buffer step on wireless ([com.carlink.core.learn.AudioBufferLadder.CARPLAY]); 0 = DiPlay's default. */
         audioStep: Int = 0,
         /** This screen's decoders, so a Picture preset never asks for more than they carry (#126); null: no probe. */
@@ -230,7 +219,6 @@ object CarPlaySettingsPolicy {
         val safe = settings.safePicture != SafePicture.OFF
         val (scale, fps) = if (safe) (chosen.first ?: 100).coerceAtMost(100) to 30 else chosen
         val widthMm = widthMm(settings.interfaceSize)
-        val byd = profile == VehicleProfile.BYD_DILINK
         return CarPlayEngineSettings(
             wirelessMode = when (path) {
                 WirelessPath.SAME_WIFI -> WirelessHotspotMode.EXISTING_WIFI
@@ -244,7 +232,7 @@ object CarPlaySettingsPolicy {
             // Written every session (no row edits it any more): off unless the policy or Safe picture asks for it.
             directVideoOutput = if (safe) true else (if (settings.picture == Picture.AUTOMATIC) picture.carPlayDirectVideo else null) ?: false,
             widthPhysicalMm = widthMm,
-            hideBottomBar = settings.keepsBottomBar(profile)?.not(),
+            hideBottomBar = !settings.keepsBottomBar,
             voiceProcessing = settings.voiceProcessing,
             audioFocus = settings.audioFocus == AudioFocusMode.PHONE,
             wifiP2pChannel = when (settings.wifiDirectBand) {
@@ -270,7 +258,7 @@ object CarPlaySettingsPolicy {
             },
             rightHandDrive = settings.rightHandDrive,
             carBluetoothAudio = settings.soundThroughCarBluetooth,
-            carMusicLinkDrop = byd && bydHeadUnit && !settings.soundThroughCarBluetooth,
+            carMusicLinkDrop = bydHeadUnit && !settings.soundThroughCarBluetooth,
             // Wired USB has no radio gaps, so Low can go short; wireless keeps DiPlay's 300 ms floor.
             wiredMediaBufferMillis = when (settings.audioDelay) {
                 AudioDelay.LOW -> 100
@@ -288,23 +276,21 @@ object CarPlaySettingsPolicy {
             carHotspot = settings.carHotspot,
             homeWifi = settings.homeWifi,
             vehicle = CarPlayVehicleSettings(
-                integrations = byd,
-                // F5: DiPlay and UnifiedSettings both default the BYD output on; only BYD keeps it.
-                navigationOutput = byd && settings.bydDirections,
-                forceBydExtrasOff = !byd,
-                shareBattery = byd && settings.shareBattery,
-                shareMotion = byd && settings.shareMotion,
-                videoWhileParked = byd && settings.videoWhileParked,
-                videoInAnyGear = byd && settings.videoInAnyGear,
+                // F5: DiPlay and UnifiedSettings both default the BYD output on.
+                navigationOutput = settings.bydDirections,
+                shareBattery = settings.shareBattery,
+                shareMotion = settings.shareMotion,
+                videoWhileParked = settings.videoWhileParked,
+                videoInAnyGear = settings.videoInAnyGear,
                 chargingPlugs = settings.chargingPlugs,
-                oemLabel = if (byd) DIPLAY_DEFAULT_OEM_LABEL else brandName,
+                oemLabel = DIPLAY_DEFAULT_OEM_LABEL,
                 replaceableOemLabels = setOf(DIPLAY_DEFAULT_OEM_LABEL, brandName, ""),
             ),
             wheelKeyRemap = WheelKeys.remap(settings.wheelKeys),
             wheelKnobKeys = WheelKeys.carPlayKnobKeys(settings.wheelKeys),
-            // Only CarLink sets it (no CarLink screen shows DiPlay's switch): on exactly when a call key is learned.
-            // On a BYD the engine knows the wheel's own call buttons, so nothing has to be learned.
-            callKeys = byd || WheelKeys.needsCarPlayCallKeys(settings.wheelKeys),
+            // Only CarLink sets it (no CarLink screen shows DiPlay's switch): the engine knows the BYD wheel's
+            // own call buttons, so nothing has to be learned.
+            callKeys = true,
             mediaLevelDb = settings.mediaLevelDb,
             navigationLevelDb = settings.navigationLevelDb,
             callLevelDb = settings.callLevelDb,
@@ -314,17 +300,17 @@ object CarPlaySettingsPolicy {
             duckMusicForDirections = settings.duckMusicForDirections,
             sameWifiWired = settings.sameWifiWired,
             // DiPlay labels directions as navigation, which a BYD puts on its own slider; off sends them with the music.
-            legacyStreamTypes = if (byd && !settings.usesNaviVolume(profile)) {
-                audioStreams + ("NAVIGATION" to android.media.AudioManager.STREAM_MUSIC)
-            } else audioStreams,
+            legacyStreamTypes = if (!settings.usesNaviVolume) {
+                mapOf("NAVIGATION" to android.media.AudioManager.STREAM_MUSIC)
+            } else emptyMap(),
             pictureNote = preset?.note?.let { "Picture ${settings.picture.name.lowercase()}: $it" },
-            ambientRhythm = settings.usesAmbientRhythm(profile),
+            ambientRhythm = settings.ambientMusicRhythm,
         )
     }
 
     /** The song and calls on the dashboard follow [settings] now, also during a session of either engine. */
-    fun applyDashboardCards(context: Context, settings: UnifiedSettings, profile: VehicleProfile) =
-        DashboardCards.apply(context, settings, profile)
+    fun applyDashboardCards(context: Context, settings: UnifiedSettings) =
+        DashboardCards.apply(context, settings)
 
     /**
      * Video on the car's screen. Also called when the driver changes a switch: a running session reads
@@ -442,30 +428,13 @@ object CarPlaySettingsPolicy {
         }
 
         val vehicle = values.vehicle
-        CarPlayHostIntegration.vehicleIntegrations = vehicle.integrations
+        CarPlayHostIntegration.vehicleIntegrations = true
         BydOutputSettings.setEnabled(context, vehicle.navigationOutput)
-        if (!vehicle.forceBydExtrasOff) applyBattery(context, vehicle.shareBattery, vehicle.chargingPlugs)
-        if (!vehicle.forceBydExtrasOff && BydOutputSettings.wheelSpeedToIphone(context) != vehicle.shareMotion) {
+        applyBattery(context, vehicle.shareBattery, vehicle.chargingPlugs)
+        if (BydOutputSettings.wheelSpeedToIphone(context) != vehicle.shareMotion) {
             BydOutputSettings.setWheelSpeedToIphone(context, vehicle.shareMotion)
         }
         applyVideo(context, vehicle.videoWhileParked, vehicle.videoInAnyGear)
-        if (vehicle.forceBydExtrasOff) {
-            // Written only when on: several of DiPlay's setters commit synchronously.
-            fun off(isOn: (Context) -> Boolean, set: (Context, Boolean) -> Unit) { if (isOn(context)) set(context, false) }
-            off(BydOutputSettings::batteryToIphone, BydOutputSettings::setBatteryToIphone)
-            off(BydOutputSettings::wheelSpeedToIphone, BydOutputSettings::setWheelSpeedToIphone)
-            off(BydOutputSettings::videoWhileParked, BydOutputSettings::setVideoWhileParked)
-            off(BydOutputSettings::clusterSong, BydOutputSettings::setClusterSong)
-            off(BydOutputSettings::hudSong, BydOutputSettings::setHudSong)
-            off(BydOutputSettings::carPlayCalls, BydOutputSettings::setCarPlayCalls)
-            off(AirPlayPersistence::loadClusterMapEnabled, AirPlayPersistence::saveClusterMapEnabled)
-            off(AirPlayPersistence::loadCenterMapOverlay, AirPlayPersistence::saveCenterMapOverlay)
-            off(AirPlayPersistence::loadAdbClusterEnabled, AirPlayPersistence::saveAdbClusterEnabled)
-            off(CarHotspotSettings::enabled, CarHotspotSettings::setEnabled)
-            if (BydOutputSettings.oemClusterHold(context) != BydOemClusterHold.OFF) {
-                BydOutputSettings.setOemClusterHold(context, BydOemClusterHold.OFF)
-            }
-        }
         // Replace only a default label, so a name the driver typed in the CarPlay menu stays.
         if (AirPlayPersistence.loadOemLabel(context) in vehicle.replaceableOemLabels) {
             AirPlayPersistence.saveOemLabel(context, vehicle.oemLabel)

@@ -41,19 +41,10 @@
     <string name="carlink_home_error_engine_body">%1$s stopped unexpectedly. Try again. If it keeps happening, send a report.</string>
 
     <string name="carlink_home_forget_title">Forget %1$s?</string>
-    <string name="carlink_home_forget_body">CarLink unpairs it from this screen’s Bluetooth and forgets how it connected. If Android does not allow that, Bluetooth settings open to unpair it there. On a stereo with a separate Bluetooth module, remove it in the stereo’s own Bluetooth settings too.</string>
+    <string name="carlink_home_forget_body">CarLink unpairs it from this screen’s Bluetooth and forgets how it connected. If Android does not allow that, Bluetooth settings open to unpair it there.</string>
     <string name="carlink_home_forget_action">Forget</string>
     <string name="carlink_home_add_phone">Add phone</string>
-    <string name="carlink_home_new_iphone">Connect a new iPhone (through the stereo’s Bluetooth)</string>
-    <string name="carlink_home_new_android">Connect a new Android phone (through the stereo’s Bluetooth)</string>
     <string name="carlink_choose_phone_later">Not now</string>
-    <string name="carlink_choose_bt_title">Bluetooth</string>
-    <string name="carlink_choose_bt_body">This stereo has two: its own module and Android’s. Use the one your phone is paired with.</string>
-    <string name="carlink_choose_bt_module">Stereo’s Bluetooth module</string>
-    <string name="carlink_choose_bt_module_body">Pair phones in the stereo’s own Bluetooth app</string>
-    <string name="carlink_choose_bt_android">This screen’s Bluetooth</string>
-    <string name="carlink_choose_bt_android_body">Android’s own Bluetooth; pair phones in Android’s settings</string>
-    <string name="carlink_home_ready_module_body">This stereo’s Bluetooth is a separate module. Pair your phone in the stereo’s own Bluetooth settings or phone app; after its first connection CarLink lists it here.</string>
 
     <string name="carlink_home_phones_title">Phones</string>
     <string name="carlink_home_phones_hint">Tap a phone to connect it.</string>
@@ -72,7 +63,6 @@
     <string name="carlink_home_same_wifi_save">Save</string>
     <string name="carlink_home_same_wifi_enter">Add password</string>
     <string name="carlink_home_same_wifi_invalid">Wi-Fi passwords have 8 to 63 characters.</string>
-    <string name="carlink_home_bluetooth_settings">Bluetooth settings</string>
     <!-- A wireless attempt the phone has not answered for 10 s (connection detail "phone_not_answering"). -->
     <string name="carlink_home_not_answering">Not answering yet</string>
     <!-- On the card of a phone CarLink called before the one it is calling now. -->
@@ -135,15 +125,6 @@
     <string name="carlink_home_error_no_answer_body_iphone">Unlock your iPhone and make sure its Bluetooth is on, then try again. If it still refuses: on the iPhone, Settings › General › CarPlay must not have forgotten this car, Screen Time › Content &amp; Privacy › Allowed Apps must allow CarPlay, and Allow CarPlay While Locked must be on.</string>
     <string name="carlink_home_error_bluetooth_title">Bluetooth connection failed</string>
     <string name="carlink_home_error_bluetooth_body">On your phone, turn Bluetooth off and on, then try again. If it keeps failing, forget this screen and pair again.</string>
-    <!-- The stereo's Bluetooth is an external module apps cannot use (detect/ExternalBluetoothProbe). -->
-    <string name="carlink_home_error_external_bt_title">Wireless isn’t available on this stereo yet</string>
-    <string name="carlink_home_error_external_module_title">Couldn’t reach the stereo’s Bluetooth module</string>
-    <string name="carlink_home_error_external_module_body">Wireless through the stereo’s Bluetooth module is experimental, and it didn’t work here. On an FYT stereo, disable the stereo’s own “Car Link” app first. Otherwise connect your phone with a USB cable.</string>
-    <!-- No claim that the cable "works the same": on ZLink units the stock app competes for a wired iPhone (#97). -->
-    <string name="carlink_home_error_external_bt_body">This stereo’s Bluetooth is a separate module, so CarPlay and Android Auto can’t start wirelessly through it. Connect your phone with a USB cable, or use this screen’s own Bluetooth if your phone is paired with it.</string>
-    <!-- Only CarPlay is blocked: Android Auto still goes wirelessly through the module (ZJ socket stereos, #129). -->
-    <string name="carlink_home_error_external_bt_carplay_title">Wireless CarPlay isn’t available on this stereo yet</string>
-    <string name="carlink_home_error_external_bt_carplay_body">This stereo’s Bluetooth is a separate module, and CarPlay can’t start wirelessly through it. Connect your iPhone with a USB cable, or use this screen’s own Bluetooth if your iPhone is paired with it.</string>
     <string name="carlink_home_use_screen_bt">Use this screen’s Bluetooth</string>
     <string name="carlink_home_how_to_connect">How to connect with a cable</string>
     <string name="carlink_home_direct_restarted_title">Wi-Fi Direct restarted this stereo</string>
@@ -151,10 +132,10 @@
     <string name="carlink_home_direct_restarted_use_hotspot">Use car hotspot</string>
     <string name="carlink_home_direct_restarted_later">Not now</string>
     <string name="carlink_home_background_start_title">Let CarLink start by itself</string>
-    <string name="carlink_home_background_start_body">BYD stops CarLink from starting with the car after every update. In the car’s list of apps with background start disabled, switch CarLink off, then confirm.</string>
+    <string name="carlink_home_background_start_body">The car stops CarLink from starting with it after every update. In the car’s list of apps with background start disabled, switch CarLink off, then confirm.</string>
     <string name="carlink_home_background_start_open">Open the list</string>
     <string name="carlink_home_cable_title">Connect with a USB cable</string>
-    <string name="carlink_home_cable_body">1. Plug your phone into the stereo’s USB port with a cable that carries data (not a charge-only cable).\n2. iPhone: CarPlay starts by itself. Android phone: unlock it and allow Android Auto if it asks.\n\nWireless needs your phone to talk to this screen’s own Bluetooth. On this stereo that is a separate module apps can’t use.</string>
+    <string name="carlink_home_cable_body">1. Plug your phone into the stereo’s USB port with a cable that carries data (not a charge-only cable).\n2. iPhone: CarPlay starts by itself. Android phone: unlock it and allow Android Auto if it asks.</string>
     <string name="carlink_home_cable_ok">Got it</string>
     <string name="carlink_home_error_usb_title">USB connection failed</string>
     <string name="carlink_home_error_usb_body">Unlock your phone and accept its prompt. If it keeps failing, unplug it and plug it in again, or try another cable.</string>
@@ -228,13 +209,11 @@
     <string name="carlink_home_help">Help</string>
     <string name="carlink_home_close">Close</string>
     <string name="carlink_home_open_bluetooth">Open Bluetooth</string>
-    <string name="carlink_home_how_to_connect_short">How to connect</string>
     <string name="carlink_home_did_not_connect">Didn’t connect</string>
     <string name="carlink_home_needs_ok">Needs your OK</string>
     <string name="carlink_home_not_yet">Can’t connect yet</string>
     <string name="carlink_home_say_permission">CarLink needs permission to find your phone</string>
     <string name="carlink_home_say_bluetooth_off">Turn Bluetooth on, or plug in a cable</string>
-    <string name="carlink_home_say_cable">Plug it in with a USB cable</string>
     <string name="carlink_home_say_not_answering">Unlock it and check that its Bluetooth is on</string>
     <string name="carlink_home_say_not_answering_usb">Unlock it and accept its prompt, or plug it in again</string>
     <string name="carlink_home_say_connect_bluetooth">Connect it in Bluetooth to start</string>

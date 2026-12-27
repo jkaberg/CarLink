@@ -33,7 +33,6 @@ import com.carlink.core.core.PhoneKind
 import com.carlink.core.core.Transport
 import com.carlink.core.detect.BluetoothAvailability
 import com.carlink.core.detect.PairedPhone
-import com.carlink.core.detect.StereoBluetooth
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -67,7 +66,6 @@ class HomeStageTest {
             "ready" to at(),
             "permission" to at().copy(permissionsNeeded = true),
             "Bluetooth off" to ui(phones = phones, bluetooth = BluetoothAvailability.OFF),
-            "cable only" to ui(phones = phones, stereo = StereoBluetooth.EXTERNAL_UNKNOWN),
             "connecting" to at(connecting(1)),
             "missed" to at(connecting(1)).let { it.copy(home = it.home.copy(missed = setOf(pixel.address))) },
             "not answering" to at(connecting(1).copy(stage = LinkStage.WAITING, detail = DETAIL_PHONE_NOT_ANSWERING)),

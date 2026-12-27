@@ -7,7 +7,7 @@ description: How to build, change, test and ship the CarLink Android app (one AP
 
 CarLink is one Android app for car head units, tablets and phones used as a car display. Plug in
 or pair a phone: an iPhone gets CarPlay, an Android phone gets Android Auto, over USB or
-wirelessly. It is generic (any Android stereo or tablet), not BYD-specific. The user wants a
+wirelessly. It is for BYD DiLink cars only; the tablet is only for testing. The user wants a
 polished, single, fully integrated app: plug-and-play for beginners, every engine setting
 available to advanced users, and no trace of the two original apps.
 
@@ -45,7 +45,7 @@ entry/ (USB, boot, Bluetooth)  ui/ (Home, Settings, …)  switcher/ (bubble, swi
     auto-start is on (issue #4: never wireless on the cable);
   - an automatic start looks for whoever is in the car (`PhoneSearch`): a silent phone's turn ends
     after ~7 s and the next recent phone is called; a phone whose Bluetooth links meanwhile takes
-    over. Never after a phone answered, for a phone the driver tapped, or on a module stereo;
+    over. Never after a phone answered, for a phone the driver tapped;
   - USB is deliberate: a USB phone starts at once when idle; during a session it sets
     `pendingSwitch` ("Switch to <phone>?"); the engines' own re-enumeration is not a new session;
   - an orphaned engine session found at start-up is stopped (the driver must see what runs);
@@ -83,12 +83,10 @@ entry/ (USB, boot, Bluetooth)  ui/ (Home, Settings, …)  switcher/ (bubble, swi
   view and chrome are CarLink's (`CarPlayWaitingView`, `engine/EngineChrome`). Never route the
   driver to `DiPlayActivity`, DiAuto's `MainActivity`/`SettingsActivity` or any engine settings
   screen.
-- **Generic, not BYD.** `VehicleProfile.GENERIC` is the default; everything BYD-specific (HUD and
-  cluster outputs, wheel codes, DiLink window claims) runs only with `BYD_DILINK`.
-  The driver picks a `CarBrand` (makes popular in India, then luxury, then Other;
-  `Connection.carBrand/setCarBrand`); only `CarBrand.BYD` implies `BYD_DILINK`, every other make is
-  just a label. The brand never reaches the phone (accessory name, Android Auto car name and Wi-Fi
-  Direct identity stay the same).
+- **BYD only.** No car brand or vehicle profile exists: the BYD integrations (HUD and cluster
+  outputs, wheel codes, DiLink window claims) are always on and check at run time that the car's
+  SDK is there, so the test tablet must not crash. The UI does not say "BYD"; it is implied.
+  The accessory name, Android Auto car name and Wi-Fi Direct identity say CarLink.
 - **Reusable backend: `:carlink-core`.** `connection/`, `detect/`, `settings/`, `core/`, the USB,
   boot and Bluetooth entry points (`entry/UsbRouterActivity`, `UsbWatcher`,
   `SystemEventReceiver`), `engine/AndroidAutoSettingsProvider`, `engine/WifiDirectReset` and
@@ -122,14 +120,13 @@ The hooks CarLink sets (where):
 | | `onLearnMediaButton` (wheel Learn during Android Auto, #81) | `settings/WheelMediaLearning` (installed by `AaEngineHooks`) |
 | | `hostKey` (the learned CarLink controls wheel button opens the floating switcher, not the phone; asked by the projection's key dispatch and by `CommManager.sendKey`, so broadcast and media keys too) | `switcher/ProjectionVisibility.installInEngineProcess` (`:aa`) |
 | | `vehicleSensors` (EV routing in Google Maps, #115: sensors 23 and 6, fuel type, plugs; speed, gear, parking brake: 3, 8, 7) | `connection/aa/AaVehicleSensors` = `AaVehicleEnergy` + `AaVehicleMotion` (installed by `AaEngineHooks`; the main side is `connection/aa/EvBatteryFeed` in `AndroidAutoAdapter`) |
-| DiAuto `HostIntegration` `extraKeyActions`, `extraKey`, `carSignalKey`, `carSignalDayValue` (Coagent/Changan units: `KEY_CHANGED` wheel keys and `show_mode` lights, #99) | `settings/CoagentUnit` (installed in both processes by `CarLinkCore.install`) |
 | DiAuto `CarKeyBroadcastReceiver` | `open class`, `abortsOrderedBroadcast` (the stereo's wheel-key broadcasts read in the main process with DiAuto's mapping: Learn, and learned buttons over CarPlay) | `settings/WheelKeyBroadcasts` (used by `WheelMediaLearning.listen` and `SwitcherController.install`) |
 | DiPlay `CarPlayHostIntegration` | `homeActivity`, `appName`, `mediaSessionTag`, `toastHandler` | `CarLinkApplication.brandEngines` |
 | | `accessoryName` (from `CarLinkConfig`), `resetDebugLogsOnBootstrap`, `vehicleIntegrations`, `onHostState`, `waitingView` (`CarLinkConfig.waitingView` = `ui/home/CarPlayWaitingContent`) | `connection/CarPlayAdapter.install` (via `CarLinkCore.install`), `CarPlayWaitingView` |
 | | `hasSession`, `stopSession`, `retryNow`, `selectPhone`, `selectedPhoneAddress`, `authenticationError`, `homeIntent` (calls) | `CarPlayAdapter`, `CarPlayPreflight`, `CarPlayWaitingView` |
 | | `liveSizeWidthsMm`; `setInterfaceSizeLive` (call: the size as a smaller view area, false = reconnect) | `CarPlaySettingsPolicy.apply` (presets + the saved width, per session); `switcher/SwitcherController` |
 | | `palette`, `chromeStyler`, `menuItems` | `engine/EngineChrome` |
-| DiPlay `HostAudio` | `playbackPcm` (Sound levels), `microphonePcm`, `duckMediaForPrompts` (#83), `legacyStreamTypes` (Joying streams, `QzdHeadUnit.audioStreams`) | `CarPlaySettingsPolicy.apply` (also writes upstream's `call_media_output` for "Call audio plays as: Media") |
+| DiPlay `HostAudio` | `playbackPcm` (Sound levels), `microphonePcm`, `duckMediaForPrompts` (#83), `legacyStreamTypes` (directions on the media stream when the navigation volume is off) | `CarPlaySettingsPolicy.apply` (also writes upstream's `call_media_output` for "Call audio plays as: Media") |
 | DiPlay `CarPlayHostIntegration` | `keyRemap`, `knobKeys` (learned wheel buttons, incl. navigation) | `CarPlaySettingsPolicy.apply` |
 | | `hostKey` (the learned CarLink controls wheel button opens the floating switcher, not CarPlay; asked by the CarPlay screen's key dispatch and by its media session's buttons; first drops a press the stereo also broadcast, `WheelKeyBroadcasts.duplicateOnCarPlay`) | `switcher/SwitcherController.install` |
 | DiPlay `CarPlayController` / `CarPlayHostIntegration` | `onPhonePlaying` / `pressPlay` (resume music, `connection/ResumeMusic`) | `CarPlayAdapter.install` |

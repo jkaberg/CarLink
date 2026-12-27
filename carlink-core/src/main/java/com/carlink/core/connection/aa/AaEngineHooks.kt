@@ -21,8 +21,7 @@ import kotlinx.coroutines.launch
  *
  * - No phantom engine (DA§10.6.1): AapService is not sticky and does not restart itself from
  *   onTaskRemoved, so after a low-memory kill or a task swipe only CarLink starts it again.
- * - No BYD full-window claim unless a session's vehicle profile is BYD (DA§12 #8; set per session
- *   by [AaCommandHandler]).
+ * - The BYD full-window claim is set per session by [AaCommandHandler] (DA§12 #8).
  * - Every [HostIntegration.EngineEvent] (DA§11.5.2) and every CommManager state goes to the main
  *   process as an explicit package broadcast ([AaProtocol]).
  *
@@ -139,7 +138,7 @@ object AaEngineHooks {
         val turning = turningPicture(
             com.carlink.core.detect.HeadUnitDetector.handheld(app),
             com.carlink.core.detect.ScreenType.forcedHandheld,
-            com.carlink.core.settings.VehicleProfile.detect(app) == com.carlink.core.settings.VehicleProfile.BYD_DILINK,
+            com.carlink.core.detect.HeadUnitDetector.isDiLink(app),
         )
         HostIntegration.turningScreen = turning
         val chosen = app.getSharedPreferences(com.andrerinas.openheadunit.utils.Settings.PREFS_NAME, Context.MODE_PRIVATE)

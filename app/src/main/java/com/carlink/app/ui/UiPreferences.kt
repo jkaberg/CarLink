@@ -30,7 +30,7 @@ class UiPreferences(context: Context) : UpdatePrefs {
         get() = prefs.getBoolean(KEY_SETUP_DONE, false)
         set(value) = prefs.edit().putBoolean(KEY_SETUP_DONE, value).apply()
 
-    /** What the driver said this screen is in (setup's device step: CAR, TWO_WHEELER, TABLET, MOBILE); null until asked. */
+    /** What the driver said this screen is in (setup's device step: CAR, TABLET, MOBILE); null until asked. */
     var deviceType: String?
         get() = prefs.getString(KEY_DEVICE_TYPE, null)
         set(value) = prefs.edit().putString(KEY_DEVICE_TYPE, value).apply()

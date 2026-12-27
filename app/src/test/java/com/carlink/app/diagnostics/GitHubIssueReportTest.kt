@@ -33,7 +33,6 @@ class GitHubIssueReportTest {
         others: List<GitHubIssueReport.Session> = emptyList(),
     ) = GitHubIssueReport.Facts("1.2.0", 10200, device, listOfNotNull(session) + others, title,
         "Unlock your phone, make sure its Bluetooth is on and connected to this screen, then try again.",
-        "Hyundai", GitHubIssueReport.StereoBluetooth("FYT_MODULE", "signals FYT_SETTING,FYT_SERIAL_PORT; DiAuto: none"),
         log, secrets, now, utc)
 
     /** Query parameters of [url], decoded as a browser form would be. */
@@ -48,7 +47,7 @@ class GitHubIssueReportTest {
         val report = GitHubIssueReport.build(facts(log = listOf(line(1_000, LogSource.CARLINK, "SessionManager: ANDROID_AUTO failed #s7"))))
         assertTrue(report.url.startsWith("https://github.com/jkaberg/CarLink/issues/new?template=bug_report.yml&title="))
         val p = params(report.url)
-        assertEquals(listOf("template", "title", "version", "screen", "phone", "projection", "connection", "car_brand", "what_happened", "log"),
+        assertEquals(listOf("template", "title", "version", "screen", "phone", "projection", "connection", "what_happened", "log"),
             p.keys.toList())
         assertEquals("Android Auto · wireless · couldn't connect: Your phone didn’t answer", p["title"])
         assertEquals("1.2.0 (10200)", p["version"])
@@ -56,12 +55,10 @@ class GitHubIssueReportTest {
         assertEquals("Pixel 8 (add its Android version)", p["phone"])
         assertEquals("Android Auto", p["projection"])
         assertEquals("Wireless, Wi-Fi Direct (Automatic)", p["connection"])
-        assertEquals("Hyundai", p["car_brand"])
         val what = p.getValue("what_happened")
         assertTrue(what, what.startsWith("Home said: Your phone didn’t answer. Unlock your phone"))
         listOf("#s7", "Android Auto", "WIFI_DIRECT", "LinkProblem: PHONE_DID_NOT_ANSWER", "FailureReason: PHONE_DID_NOT_ANSWER",
-            "Engine detail: no RFCOMM answer within 30000 ms", "2025-10-15 03:46:20 +0000", "Stereo Bluetooth: FYT_MODULE",
-            "FYT_SERIAL_PORT").forEach { assertTrue(it, what.contains(it)) }
+            "Engine detail: no RFCOMM answer within 30000 ms", "2025-10-15 03:46:20 +0000").forEach { assertTrue(it, what.contains(it)) }
         val log = p.getValue("log")
         assertTrue(log, log.startsWith("```text\n") && log.endsWith("\n```"))
         assertTrue(log, log.contains("-- last session #s7, CarLink --\n") && log.contains("SessionManager: ANDROID_AUTO failed #s7"))
@@ -114,7 +111,7 @@ class GitHubIssueReportTest {
         assertEquals(6, connections.size)
         connections.forEach { assertTrue(it, field("connection").contains(it)) }
         // The text fields the builder fills exist too.
-        listOf("version", "screen", "phone", "car_brand", "what_happened", "log").forEach { id ->
+        listOf("version", "screen", "phone", "what_happened", "log").forEach { id ->
             assertTrue(id, form.any { it.trim() == "id: $id" })
         }
     }
@@ -233,8 +230,8 @@ class GitHubIssueReportTest {
             hardware = com.carlink.core.connection.DeviceSignals(1_900, true, 4, listOf("armeabi-v7a"), 1_300, null),
             quirkProfile = "unisoc-sc9863a"))
         assertEquals("Digest: AA/WIRELESS/WIFI_DIRECT failed problem=PHONE_DID_NOT_ANSWER " +
-            "stop=group-created +3000ms ram=1900MB(low) bt=FYT_MODULE quirks=unisoc-sc9863a", digest)
-        assertEquals("Digest: bt=FYT_MODULE", GitHubIssueReport.digest(facts(session = null)))
+            "stop=group-created +3000ms ram=1900MB(low) quirks=unisoc-sc9863a", digest)
+        assertEquals("Digest: ", GitHubIssueReport.digest(facts(session = null)))
         assertTrue(GitHubIssueReport.digest(facts(session = failedSession.copy(reason = FailureReason.entries.first {
             it.name != "PHONE_DID_NOT_ANSWER" }))).contains(" reason="))
     }

@@ -8,7 +8,7 @@ The index of CarLink's documentation: what each page covers and who it is for. S
 | Page | What it covers |
 |---|---|
 | [README › Install](../README.md#install) | Download, install and verify the APK |
-| [USER_GUIDE.md](USER_GUIDE.md) | First-time setup, how a phone is detected and connected, updates, the screens and settings, car brand, slower head units, connection times, known limits |
+| [USER_GUIDE.md](USER_GUIDE.md) | First-time setup, how a phone is detected and connected, updates, the screens and settings, slower head units, connection times, known limits |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Every "why it's waiting" and failure message on Home and what to do, plus how to report a problem with Diagnostics › Share log |
 | [screenshots/README.md](screenshots/README.md) | How to render every screen and state on every size |
 

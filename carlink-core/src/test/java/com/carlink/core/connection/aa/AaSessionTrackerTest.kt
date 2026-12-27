@@ -227,25 +227,6 @@ class AaSessionTrackerTest {
         assertEquals(FailureReason.BLUETOOTH, wireless().event(EngineEvent.HANDSHAKE_BACKOFF, "failures=5").failure().reason)
     }
 
-    @Test fun anExternalBluetoothModuleIsItsOwnFailureWithTheEvidence() {
-        // Not "Bluetooth failed, re-pair the phone": the stereo's own Bluetooth is out of reach.
-        val failure = wireless().event(EngineEvent.EXTERNAL_BLUETOOTH, "evidence=/dev/rf_serial exists").failure()
-        assertEquals(FailureReason.EXTERNAL_BLUETOOTH, failure.reason)
-        assertFalse(failure.reason.pathRelated)
-        assertTrue(failure.detail!!.contains("/dev/rf_serial exists"))
-        assertEquals(com.carlink.core.core.LinkProblem.EXTERNAL_BLUETOOTH, failure.reason.toLinkProblem())
-    }
-
-    @Test fun anUnreachableModuleIsItsOwnFailureWithTheReason() {
-        val failure = wireless().event(EngineEvent.EXTERNAL_MODULE_UNAVAILABLE,
-            "route=BLINK;reason=STOCK_CLIENT_ENABLED: disable com.syu.carlink").failure()
-        assertEquals(FailureReason.EXTERNAL_MODULE, failure.reason)
-        assertFalse(failure.reason.pathRelated)
-        assertTrue(failure.detail!!.contains("BLINK"))
-        assertTrue(failure.detail!!.contains("com.syu.carlink"))
-        assertEquals(com.carlink.core.core.LinkProblem.EXTERNAL_MODULE, failure.reason.toLinkProblem())
-    }
-
     @Test fun aDfsChannelIsNamedInTheLaterFailure() {
         val t = wireless()
         t.event(EngineEvent.DFS_CHANNEL, "frequency=5500")

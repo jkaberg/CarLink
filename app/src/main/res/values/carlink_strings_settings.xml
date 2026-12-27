@@ -166,7 +166,7 @@
     <string name="carlink_settings_location">Send car location</string>
     <string name="carlink_settings_location_detail">Share the car’s GPS with the phone for steadier directions</string>
     <string name="carlink_settings_byd">Directions on HUD and dashboard</string>
-    <string name="carlink_settings_byd_detail">Show the next turn on the BYD instrument cluster and head-up display</string>
+    <string name="carlink_settings_byd_detail">Show the next turn on the instrument cluster and head-up display</string>
     <!-- Share battery (issue #115) -->
     <string name="carlink_settings_group_battery">Car data</string>
     <string name="carlink_settings_battery_check">Battery reading</string>
@@ -175,10 +175,10 @@
     <string name="carlink_settings_battery_checking">Checking…</string>
     <string name="carlink_settings_battery_ready">Ready: %1$d %%</string>
     <string name="carlink_settings_battery_no_reading">Connected, no reading yet</string>
-    <string name="carlink_settings_background_start">Background start on this BYD</string>
-    <string name="carlink_settings_background_start_detail">BYD blocks it after every CarLink update. In the car\'s list, switch CarLink off, then confirm.</string>
+    <string name="carlink_settings_background_start">Background start</string>
+    <string name="carlink_settings_background_start_detail">The car blocks it after every CarLink update. In the car\'s list, switch CarLink off, then confirm.</string>
     <string name="carlink_settings_car_access_off">No access to the car</string>
-    <string name="carlink_settings_car_access_off_detail">This head unit\'s BYD system does not give CarLink its data, so battery, speed, and song and calls on the dashboard are off. Tap to check again.</string>
+    <string name="carlink_settings_car_access_off_detail">This car does not give CarLink its data, so battery, speed, and song and calls on the dashboard are off. Tap to check again.</string>
     <string name="carlink_settings_battery_unavailable">No car data on this head unit</string>
     <string name="carlink_settings_battery_failed">Could not check</string>
     <string name="carlink_settings_ev_model">Car model</string>
@@ -239,24 +239,6 @@
     <string name="carlink_settings_floating_switcher_detail">A small button over CarPlay and Android Auto to switch phones</string>
     <string name="carlink_settings_floating_switcher_permission">Allow display over other apps</string>
     <string name="carlink_settings_floating_switcher_permission_detail">Android needs this before CarLink can show the button</string>
-    <!-- Settings › Car › Car brand (core settings/CarBrand), also the setup's car step. Brand names come from CarBrand.displayName. -->
-    <string name="carlink_settings_car_brand">Car brand</string>
-    <string name="carlink_settings_car_brand_detail">BYD adds its DiLink extras; other brands only label this car</string>
-    <string name="carlink_settings_car_brand_sheet_body">Pick the make of this car. CarPlay and Android Auto work the same in every car.</string>
-    <!-- What the detection found: a generic screen, or a BYD DiLink unit. -->
-    <string name="carlink_settings_car_generic">Generic</string>
-    <string name="carlink_settings_car_byd">BYD (DiLink)</string>
-    <string name="carlink_settings_car_detected">Detected: %1$s</string>
-    <!-- The car brand when the driver never chose one and the screen is not a BYD. -->
-    <string name="carlink_settings_car_not_chosen">Other / Generic</string>
-    <string name="carlink_settings_car_other">Other / not listed</string>
-    <string name="carlink_settings_car_popular">Popular in India</string>
-    <string name="carlink_settings_car_luxury">Luxury</string>
-    <string name="carlink_settings_car_motorcycles">Motorcycles</string>
-    <string name="carlink_settings_car_byd_extras">DiLink extras</string>
-    <string name="carlink_settings_car_byd_not_dilink">This screen is not a BYD DiLink unit, so the BYD extras cannot work here. Choose your car\'s make, or Other.</string>
-    <string name="carlink_settings_car_explain_byd">BYD adds the DiLink extras: directions on the HUD and the instrument cluster, and BYD steering-wheel keys.</string>
-    <string name="carlink_settings_car_explain_other">CarPlay and Android Auto work the same as in any car. The brand only labels this car in CarLink.</string>
     <!-- Settings › Car › Steering-wheel buttons (core settings/WheelKeys). -->
     <string name="carlink_wheel_keys">Steering-wheel buttons</string>
     <string name="carlink_wheel_keys_detail">Teach CarLink your wheel\'s buttons for voice, calls and music in CarPlay and Android Auto</string>
@@ -303,7 +285,7 @@
     <string name="carlink_settings_reset_learned">Reset learned</string>
     <string name="carlink_settings_reset_learned_detail">Forget what CarLink learned on this car: picture and audio steps, which connection works best, and switched-off fixes. Settings stay.</string>
     <string name="carlink_settings_reset_learned_done">CarLink starts learning again from the next connection</string>
-    <string name="carlink_settings_setup_again_detail">Permissions, car brand and pairing a phone, step by step</string>
+    <string name="carlink_settings_setup_again_detail">Permissions and pairing a phone, step by step</string>
     <string name="carlink_settings_aa_on_screen">Android Auto on this screen (experimental)</string>
     <string name="carlink_settings_aa_on_screen_detail">Adds a Home button that runs Android Auto on this device itself, with no phone. Needs Android Auto 17.4 or newer with its head unit server started in Android Auto\'s developer settings; Home shows how.</string>
     <!-- Settings › General › Back up and Restore (ui/settings/SettingsBackup.kt). -->
@@ -335,7 +317,7 @@
     <string name="carlink_settings_advanced_intro">For experienced drivers. Changes apply at the next connection unless marked Applies now.</string>
     <string name="carlink_settings_advanced_connection">Wi-Fi Direct band, iPhone charging, the car hotspot, root mode</string>
     <string name="carlink_settings_advanced_sound">Audio delay, voice processing, audio focus, call audio, audio streams, microphone</string>
-    <string name="carlink_settings_advanced_car">Driving side, car brand, session menu gesture, rotary controller, media buttons, Back button</string>
+    <string name="carlink_settings_advanced_car">Driving side, session menu gesture, rotary controller, media buttons, Back button</string>
     <string name="carlink_settings_advanced_general">Rendering, debug logs and frame counter</string>
     <string name="carlink_settings_experimental">Experimental</string>
     <string name="carlink_settings_group_this_stereo">This stereo</string>
@@ -366,12 +348,6 @@
     <string name="carlink_settings_safe_picture_off">Off</string>
     <string name="carlink_settings_safe_picture_safe">Safe</string>
     <string name="carlink_settings_safe_picture_software">Software decoder</string>
-    <string name="carlink_settings_bluetooth_choice">Bluetooth</string>
-    <string name="carlink_settings_bluetooth_choice_detail">This stereo’s Bluetooth is a separate module. Automatic lets CarLink decide; This screen’s uses Android’s own Bluetooth; Stereo’s module always reaches the phone through the module. Applies from the next connection.</string>
-    <string name="carlink_settings_bluetooth_choice_auto">Automatic</string>
-    <string name="carlink_settings_bluetooth_choice_screen">This screen’s</string>
-    <string name="carlink_settings_bluetooth_choice_module">Stereo’s module</string>
-    <string name="carlink_settings_bluetooth_choice_fyt_note">First disable the stereo’s own “Car Link” app (com.syu.carlink) in Android Settings › Apps.</string>
     <string name="carlink_settings_wifi_direct_band">Wi-Fi Direct band</string>
     <string name="carlink_settings_wifi_direct_band_detail">Which band the phone’s Wi-Fi Direct link uses, for CarPlay and Android Auto. Pick 2.4 GHz if the link drops on 5 GHz. Automatic lets Android choose.</string>
     <string name="carlink_settings_wifi_direct_band_auto">Automatic</string>
@@ -394,15 +370,15 @@
     <string name="carlink_settings_call_screen">Answer calls in CarPlay or Android Auto</string>
     <string name="carlink_settings_call_screen_detail">Hide the car\'s own call screen while your phone is on the screen. Needs Wireless ADB debugging on the car.</string>
     <string name="carlink_settings_dashboard_cards">Song and calls on dashboard</string>
-    <string name="carlink_settings_dashboard_cards_detail">Show the artist and song, and who is calling, on the BYD instrument cluster.</string>
+    <string name="carlink_settings_dashboard_cards_detail">Show the artist and song, and who is calling, on the instrument cluster.</string>
     <string name="carlink_settings_parked_video">CarPlay video</string>
-    <string name="carlink_settings_parked_video_detail">Plays video from apps on the iPhone that offer it for CarPlay (iOS 27 or later), only while the car is in P. Protected video, such as Apple TV+, does not play. Needs a head unit whose BYD system gives CarLink the gear. Turning it on takes effect at the next connection.</string>
+    <string name="carlink_settings_parked_video_detail">Plays video from apps on the iPhone that offer it for CarPlay (iOS 27 or later), only while the car is in P. Protected video, such as Apple TV+, does not play. Needs a car that gives CarLink the gear. Turning it on takes effect at the next connection.</string>
     <string name="carlink_settings_driving_video">Video while driving</string>
     <string name="carlink_settings_driving_video_detail">Video also plays outside P, for passengers. CarLink then no longer reads the gear.</string>
     <string name="carlink_driving_video_title">Allow video while driving?</string>
     <string name="carlink_driving_video_body">Video on this screen can distract the driver, and in many countries it is illegal where the driver can see it. Use it for passengers only. CarLink will not stop it when the car moves.</string>
     <string name="carlink_driving_video_allow">Allow</string>
     <string name="carlink_settings_share_car_data">Share car data</string>
-    <string name="carlink_settings_share_car_data_detail">The phone gets the car’s battery and its wheel speed and gear. Apple Maps and Google Maps warn about a low charge and plan charging stops; CarPlay keeps the map position moving in tunnels. Android Auto may lock typing and some apps while the car moves, as in a car with Android Auto built in. On by default when the head unit’s BYD system gives CarLink its data.</string>
+    <string name="carlink_settings_share_car_data_detail">The phone gets the car’s battery and its wheel speed and gear. Apple Maps and Google Maps warn about a low charge and plan charging stops; CarPlay keeps the map position moving in tunnels. Android Auto may lock typing and some apps while the car moves, as in a car with Android Auto built in. On by default when the car gives CarLink its data.</string>
     <string name="carlink_settings_group_advanced_carlink">CarLink</string>
 </resources>

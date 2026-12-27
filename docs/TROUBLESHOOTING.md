@@ -24,30 +24,6 @@ again. **"USB connection failed"**: try another cable.
 sure its Bluetooth is on and connected to this screen. On the phone, turn Bluetooth off and on.
 If it keeps failing, forget this screen in the phone's Bluetooth settings and pair again.
 
-**"Wireless isn't available on this stereo yet".** This stereo's Bluetooth is a separate module
-run by the stereo's own firmware (common on FYT and ZLink-type units), and apps cannot use it, so
-neither CarPlay nor Android Auto can start wirelessly. Re-pairing or turning Bluetooth off and on
-does not help. Connect the phone with a USB cable (**How to connect** shows how); it works the
-same. Diagnostics shows **Car stereo Bluetooth is a separate module** with what was found. To help
-add wireless for your stereo, tap **Report on GitHub** in Diagnostics (or **Share log** and
-[open an issue](https://github.com/jkaberg/CarLink/issues/new/choose)): the report says which kind
-of module it is. Details: [design/EXTERNAL_BLUETOOTH.md](../design/EXTERNAL_BLUETOOTH.md).
-
-**Trying wireless Android Auto through the stereo's module (experimental).** Settings ›
-Connection › **Advanced** › **Wireless through the stereo's Bluetooth module (experimental)**
-(shown only on such stereos) lets Android Auto talk to the phone through the stereo's own module
-instead. It is off by default and not yet tested on a real stereo. On an FYT stereo, first disable
-the stereo's own **Car Link** app (`com.syu.carlink`) in Android Settings › Apps; CarLink does not
-do it for you. Then pair the phone with the stereo as usual, tap **Connect**, and afterwards send
-**Report on GitHub** from Diagnostics, whether it worked or not: the log shows the last step reached
-([step by step](../design/EXTERNAL_BLUETOOTH.md#trying-it-on-a-stereo-step-by-step)). CarPlay is not
-covered.
-
-**"Couldn't reach the stereo's Bluetooth module".** The experimental setting above is on, but the
-module did not answer: on an FYT stereo the stereo's own Car Link app is usually still enabled;
-otherwise this stereo's module is not one CarLink can talk to yet. Turn the setting off and use the
-USB cable, and send the report from Diagnostics so support can be added.
-
 **Android Auto 17.8: phone shows "Connecting to Android Auto" then gives up.** Android Auto
 17.8 (October 2026) starts wireless only once this screen is connected to the phone as a
 *hands-free device*, not merely over Bluetooth; earlier versions of CarLink never finished that step, so
@@ -175,31 +151,16 @@ kit, so the phone never connects to it on its own. CarLink starts the last phone
 to the front (the app opens, the screen wakes), at most once a minute. After **Disconnect** or
 **Cancel**, automatic starts pause until you connect again or for 10 minutes.
 
-**CarLink does not open when I start the car (head unit).** Turn on **Settings › Connection ›
-Start when the car turns on**. CarLink then opens when the stereo boots and when it wakes from sleep at
-ignition (FYT, GLSX, MediaTek and Microntek/MTCD units that send an "ACC on" signal instead of
-rebooting). Some stereo firmware stops every app that is not on its own list when the ignition
-goes off, so nothing of CarLink is left to wake. The reliable fix is to make CarLink the stereo's
-home screen: press Home, choose CarLink and **Always** (or set it under Android's **Settings ›
-Apps › Default apps › Home app**).
+**CarLink does not open when I start the car.** Turn on **Settings › Connection › Start when the
+car turns on**. If it still does not, make CarLink the car's home screen: press Home, choose
+CarLink and **Always** (or set it under Android's **Settings › Apps › Default apps › Home app**).
 
 **CarLink does not start by itself on a BYD.** BYD has its own list of apps with background start
 disabled, and puts CarLink back on it after every install or update. Open **Settings › Connection ›
 Background start on this BYD**, switch CarLink **off** in the list and confirm. CarLink then starts
 in the background when your phone's Bluetooth connects, without **Start when the car turns on**.
 
-**FYT stereos (UIS7862/8581, "Car Link" built in).** At ignition off the FYT firmware stops every
-app that is not on its own list (CarLink is not), and its power manager then refuses to start an
-app from the boot or "ACC on" signal. What it does do is reopen the app that was **on screen**
-when the ignition went off. So leave CarLink (or CarPlay/Android Auto) in front when you switch
-off, or make CarLink the home screen as above. On FYT, CarLink also asks the stereo's own Car Link
-app to let go of the phone and takes over the stereo's audio source when a session starts, so the
-steering-wheel media buttons go to CarPlay or Android Auto. If wired CarPlay does not start on an
-FYT stereo, report the value of `persist.lsec.iphone_usb` (Settings › About › Report a problem
-includes the stereo model): when it is on, the firmware starts its own iPhone service on every
-iPhone plug.
-
-**Android Auto drops after about 3 minutes on an aftermarket stereo.** A bug in the Android Auto
+**Android Auto drops after about 3 minutes.** A bug in the Android Auto
 app on the phone, fixed by Google in Android Auto 17.4
 ([arenaev.com](https://www.arenaev.com/two_frustrating_android_auto_bugs_are_now_been_fixed-news-6171.php)):
 update Android Auto from the Play Store on the phone.
@@ -239,10 +200,9 @@ the stereo's browser on a new bug report with everything filled in:
 
 - the title (for example "Android Auto · wireless · couldn't connect: Your phone didn't answer");
 - the CarLink version, the screen (maker, model, chip, Android version, size), the phone's name
-  and whether it is an iPhone or an Android phone, CarPlay or Android Auto, the connection type
-  and the car brand;
+  and whether it is an iPhone or an Android phone, CarPlay or Android Auto and the connection type;
 - what happened: Home's message and the technical detail (the problem and failure codes, the
-  engine's own message, the session number, the time, and what the stereo Bluetooth check found);
+  engine's own message, the session number and the time);
 - a log excerpt: the last session's CarLink lines first, then the engines' errors from the last
   10 minutes, the timing lines and the newest lines, as much as fits in a link (about 7,500
   characters). It ends with how many more lines only **Share log** has.

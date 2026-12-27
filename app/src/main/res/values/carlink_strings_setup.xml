@@ -11,7 +11,6 @@
     <string name="carlink_setup_chapter_phone">Your phone</string>
     <string name="carlink_setup_chapter_connect">Connect</string>
     <string name="carlink_setup_chapter_done">Done</string>
-    <string name="carlink_setup_badge">%1$s · %2$s</string>
 
     <!-- 1 Hello -->
     <string name="carlink_setup_welcome_eyebrow">CARLINK</string>
@@ -23,16 +22,11 @@
     <!-- 2 Device -->
     <string name="carlink_setup_device_eyebrow">1 · YOUR DEVICE</string>
     <string name="carlink_setup_device_title">What is this screen in?</string>
-    <string name="carlink_setup_device_body">Pick one. The brand is optional and only labels your screen.</string>
+    <string name="carlink_setup_device_body">Pick one.</string>
     <string name="carlink_setup_device_car">Car</string>
-    <string name="carlink_setup_device_two_wheeler">Two-wheeler</string>
     <string name="carlink_setup_device_tablet">Tablet</string>
     <string name="carlink_setup_device_mobile">Mobile</string>
-    <string name="carlink_setup_brand_label">BRAND (OPTIONAL)</string>
-    <string name="carlink_setup_brand_detected">Detected: %1$s</string>
-    <string name="carlink_setup_brand_skip">Skip brand</string>
     <string name="carlink_setup_device_note">You can change this later in Settings &gt; Car.</string>
-    <string name="carlink_setup_device_note_two_wheeler">Set up while parked. Your phone can stay in your pocket.</string>
 
     <!-- 3 Phone -->
     <string name="carlink_setup_phone_eyebrow">2 · YOUR PHONE</string>
@@ -108,7 +102,6 @@
     <string name="carlink_setup_pair_cable">Plug in a cable instead</string>
     <string name="carlink_setup_pair_skip">Skip for now</string>
     <string name="carlink_setup_pair_other">Use another phone</string>
-    <string name="carlink_setup_pair_external_bt">Wireless isn\'t available on this stereo yet. Plug your phone in with a USB cable.</string>
     <string name="carlink_setup_pair_wireless">Pair over Bluetooth instead</string>
     <string name="carlink_setup_pair_cable_title">Plug your phone into this screen</string>
     <string name="carlink_setup_pair_cable_body">Use the phone\'s charging cable in this screen\'s USB port. Unlock the phone; CarLink starts by itself.</string>

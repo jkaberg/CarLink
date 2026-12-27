@@ -4,7 +4,6 @@ import com.carlink.core.connection.aa.AaSessionSettings
 import com.carlink.core.core.Transport
 import com.carlink.core.settings.Picture
 import com.carlink.core.settings.UnifiedSettings
-import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.settings.WirelessPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,7 +136,7 @@ class PicturePolicyTest {
         assertEquals(false, choice.carPlayHevc)
         assertEquals(true, choice.carPlayDirectVideo)
         assertEquals(30, choice.aaFps)
-        val cp = CarPlaySettingsPolicy.map(UnifiedSettings(), null, VehicleProfile.GENERIC, true, picture = choice)
+        val cp = CarPlaySettingsPolicy.map(UnifiedSettings(), null, true, picture = choice)
         assertEquals(true, cp.directVideoOutput)
         // The same unit with a "2K" panel: 75 % (1500x900) instead of 2.4 MP per frame.
         val big = VideoSize(2000, 1200)
@@ -227,7 +226,7 @@ class PicturePolicyTest {
 
     @Test fun androidAutoWritesTheChoiceForAutomaticOnly() {
         fun aa(picture: Picture) = AaSessionSettings.values(UnifiedSettings(picture = picture), Transport.USB, null,
-            VehicleProfile.GENERIC, "Car", 160, picture = weakChoice).values
+            "Car", 160, picture = weakChoice).values
         val auto = aa(Picture.AUTOMATIC)
         assertEquals(2, auto["resolutionId"])
         assertEquals(30, auto["fps-limit"])
@@ -237,7 +236,7 @@ class PicturePolicyTest {
         assertEquals(60, best["fps-limit"])
         assertEquals("no row edits the codec any more, so Auto is written", "Auto", best["video-codec"])
         // Without a probe (tests, a failed read), Automatic is what it always was.
-        val plain = AaSessionSettings.values(UnifiedSettings(), Transport.USB, null, VehicleProfile.GENERIC, "Car", 160).values
+        val plain = AaSessionSettings.values(UnifiedSettings(), Transport.USB, null, "Car", 160).values
         assertEquals(0, plain["resolutionId"])
         assertEquals(60, plain["fps-limit"])
         assertEquals("Auto", plain["video-codec"])
@@ -250,7 +249,7 @@ class PicturePolicyTest {
     private val fyt75 = fyt.scaled(75).pixels
 
     private fun preset(picture: Picture, caps: DeviceCapabilities?) = CarPlaySettingsPolicy.map(UnifiedSettings(picture = picture),
-        WirelessPath.WIFI_DIRECT, VehicleProfile.GENERIC, true, decoder = caps)
+        WirelessPath.WIFI_DIRECT, true, decoder = caps)
 
     @Test fun bestOnADecoderThatCannotCarryTheFullPanelIsCapped() {
         val avc = decoder(fyt, fyt75)
@@ -310,21 +309,21 @@ class PicturePolicyTest {
 
     @Test fun carPlayWritesTheChoiceForAutomaticOnly() {
         fun cp(picture: Picture) = CarPlaySettingsPolicy.map(UnifiedSettings(picture = picture), WirelessPath.WIFI_DIRECT,
-            VehicleProfile.GENERIC, true, picture = weakChoice)
+            true, picture = weakChoice)
         val auto = cp(Picture.AUTOMATIC)
         assertEquals(75, auto.displayScalePercent)
         assertEquals(30, auto.fps)
         assertEquals(false, auto.hevc)
-        assertEquals(true, CarPlaySettingsPolicy.map(UnifiedSettings(), null, VehicleProfile.GENERIC, true,
+        assertEquals(true, CarPlaySettingsPolicy.map(UnifiedSettings(), null, true,
             picture = weakChoice.copy(carPlayDirectVideo = true)).directVideoOutput)
         assertEquals("written off every session: no row edits it any more", false, auto.directVideoOutput)
-        assertEquals(false, CarPlaySettingsPolicy.map(UnifiedSettings(picture = Picture.CUSTOM), null, VehicleProfile.GENERIC, true,
+        assertEquals(false, CarPlaySettingsPolicy.map(UnifiedSettings(picture = Picture.CUSTOM), null, true,
             picture = weakChoice.copy(carPlayDirectVideo = true)).directVideoOutput)
         val best = cp(Picture.BEST)
         assertEquals(100, best.displayScalePercent)
         assertEquals(60, best.fps)
         assertNull(best.hevc)
-        val plain = CarPlaySettingsPolicy.map(UnifiedSettings(), null, VehicleProfile.GENERIC, true)
+        val plain = CarPlaySettingsPolicy.map(UnifiedSettings(), null, true)
         assertEquals(100, plain.displayScalePercent)
         assertEquals(30, plain.fps)
         assertNull(plain.hevc)

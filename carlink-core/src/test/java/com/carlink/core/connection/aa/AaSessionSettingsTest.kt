@@ -4,7 +4,6 @@ import com.carlink.core.core.Transport
 import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.Picture
 import com.carlink.core.settings.UnifiedSettings
-import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.settings.WifiDetails
 import com.carlink.core.settings.WifiEnvironment
 import com.carlink.core.settings.WirelessPath
@@ -21,10 +20,10 @@ class AaSessionSettingsTest {
         joinedBssid = "AA:BB:CC:DD:EE:FF", joinedInterface = "wlan0")
 
     private fun values(settings: UnifiedSettings = base, transport: Transport = Transport.WIRELESS,
-                       path: WirelessPath? = WirelessPath.WIFI_DIRECT, profile: VehicleProfile = VehicleProfile.GENERIC,
-                       wifi: WifiEnvironment? = null, bydHeadUnit: Boolean = profile == VehicleProfile.BYD_DILINK,
+                       path: WirelessPath? = WirelessPath.WIFI_DIRECT,
+                       wifi: WifiEnvironment? = null, bydHeadUnit: Boolean = false,
                        bydDiLink5: Boolean = false) =
-        AaSessionSettings.values(settings, transport, path, profile, "My Car", 320, wifi, bydHeadUnit = bydHeadUnit,
+        AaSessionSettings.values(settings, transport, path, "My Car", 320, wifi, bydHeadUnit = bydHeadUnit,
             bydDiLink5 = bydDiLink5)
 
     @Test fun everySessionWritesTheHostOwnedKeys() {
@@ -52,31 +51,15 @@ class AaSessionSettingsTest {
         val session = com.carlink.core.perf.PerfSession(7, listOf(
             com.carlink.core.perf.PerfDecision("aa-ack-after-decode", com.carlink.core.perf.PerfVariant.TREATMENT, "ab"),
             com.carlink.core.perf.PerfDecision("aa-wifi-low-latency", com.carlink.core.perf.PerfVariant.CONTROL, "gated: API 28 < 29")))
-        val v = AaSessionSettings.values(base, Transport.USB, null, VehicleProfile.GENERIC, "My Car", 320, perf = session).values
+        val v = AaSessionSettings.values(base, Transport.USB, null, "My Car", 320, perf = session).values
         assertEquals(setOf("aa-ack-after-decode"), v[AaSessionSettings.PERF_ON_KEY])
         assertEquals("session=7 exp=aa-ack-after-decode=on(ab),aa-wifi-low-latency=off(gated: API 28 < 29)", v[AaSessionSettings.PERF_TOKEN_KEY])
     }
 
-    @Test fun automaticDayNightFollowsTheStereoLightsWhereItReportsThem() {
-        fun night(dayNight: com.carlink.core.settings.DayNight, lights: Boolean) = AaSessionSettings.values(
-            base.copy(dayNight = dayNight), Transport.USB, null, VehicleProfile.GENERIC, "My Car", 320, stereoLights = lights,
-        ).values["night-mode"]
-        assertEquals("sunrise/sunset", 0, night(com.carlink.core.settings.DayNight.AUTOMATIC, lights = false))
-        assertEquals("DiAuto's CAR_SIGNAL", 6, night(com.carlink.core.settings.DayNight.AUTOMATIC, lights = true))
-        assertEquals("a fixed choice wins", 1, night(com.carlink.core.settings.DayNight.DAY, lights = true))
-        assertEquals(3, night(com.carlink.core.settings.DayNight.SCHEDULE, lights = true))
-        assertEquals(com.andrerinas.openheadunit.utils.Settings.NightMode.CAR_SIGNAL.value, 6)
-    }
-
-    @Test fun theModuleRouteReachesTheEngineOnlyForWirelessSessions() {
+    @Test fun wirelessSessionsUseThisScreensBluetooth() {
         val key = com.andrerinas.openheadunit.connection.ExternalBtTransportPolicy.HOST_ROUTE_KEY
-        val blink = com.andrerinas.openheadunit.connection.ExternalBtTransportPolicy.Route.BLINK
         assertEquals("NORMAL", values().values[key])
         assertEquals("", values(transport = Transport.USB, path = null).values[key])
-        assertEquals("BLINK", AaSessionSettings.values(base, Transport.WIRELESS, WirelessPath.WIFI_DIRECT, VehicleProfile.GENERIC,
-            "My Car", 320, moduleRoute = blink).values[key])
-        assertEquals("", AaSessionSettings.values(base, Transport.USB, null, VehicleProfile.GENERIC,
-            "My Car", 320, moduleRoute = blink).values[key])
     }
 
     @Test fun wifiDirectClearsEveryAccessPointValue() {
@@ -121,18 +104,13 @@ class AaSessionSettingsTest {
         assertEquals("0", v["static-bssid"])
     }
 
-    @Test fun musicAndNavigationFollowTheProfile() {
-        val generic = values(settings = base.copy(bydDirections = true)).values
-        assertEquals(false, generic["music-via-bluetooth"])
-        assertEquals(false, generic["byd-navigation-enabled"])
+    @Test fun musicAndNavigationFollowTheSettings() {
         assertEquals(true, values(settings = base.copy(soundThroughCarBluetooth = true)).values["music-via-bluetooth"])
-
-        val byd = values(settings = base.copy(bydDirections = true), profile = VehicleProfile.BYD_DILINK).values
-        assertEquals(false, byd["music-via-bluetooth"])
-        assertEquals("directions on the car's navigation slider", true, byd["car-volume-groups"])
-        assertEquals("another stereo keeps the engine's own value", false, generic.containsKey("car-volume-groups"))
-        assertEquals(true, byd["byd-navigation-enabled"])
-        assertEquals(false, values(settings = base.copy(bydDirections = false), profile = VehicleProfile.BYD_DILINK).values["byd-navigation-enabled"])
+        val v = values(settings = base.copy(bydDirections = true)).values
+        assertEquals(false, v["music-via-bluetooth"])
+        assertEquals("directions on the car's navigation slider", true, v["car-volume-groups"])
+        assertEquals(true, v["byd-navigation-enabled"])
+        assertEquals(false, values(settings = base.copy(bydDirections = false)).values["byd-navigation-enabled"])
     }
 
     @Test fun pictureAndSizeKeepV1sTranslations() {
@@ -211,16 +189,6 @@ class AaSessionSettingsTest {
         assertEquals(false, v.containsKey("dpi-pixel-density")) // an Advanced DPI still wins
     }
 
-    @Test fun joyingStreamsUseDiAutosCarVolumeGroups() {
-        val v = AaSessionSettings.values(base, Transport.USB, null, VehicleProfile.GENERIC, "My Car", 320,
-            audioStreams = mapOf("NAVIGATION" to 4, "ASSISTANT" to 7, "PHONE" to 2)).values
-        assertEquals(true, v["car-volume-groups"])
-        assertEquals(4, v["car-navi-stream"])
-        assertEquals(7, v["car-voice-stream"])
-        // Other stereos: DiAuto's own values stay.
-        assertEquals(false, values().values.containsKey("car-volume-groups"))
-    }
-
     @Test fun headUnitServerUsesTheEnginesDiscoveryMode() { // #70
         val v = values(path = WirelessPath.HEADUNIT_SERVER).values
         assertEquals(1, v["wifi-connection-mode"])
@@ -230,31 +198,21 @@ class AaSessionSettingsTest {
         assertEquals(3, values(transport = Transport.USB, path = null).values["wifi-connection-mode"])
     }
 
-    /**
-     * A phone or tablet set to BYD keeps Android Auto's music, and so does a DiLink 3 head unit (as BYD's own
-     * receiver does) unless the driver picks Bluetooth; only a DiLink 5.1 head unit sends it over the car's Bluetooth.
-     */
     /** The phone's A2DP link to a BYD head unit is dropped exactly when Android Auto's music plays on the head unit. */
     @Test fun bydCarMusicLinkDropsOnlyWhenMusicPlaysOnTheHeadUnit() {
-        val byd = VehicleProfile.BYD_DILINK
-        assertEquals(true, AaSessionSettings.dropsCarMusicLink(base, byd, bydHeadUnit = true, bydDiLink5 = false))
-        assertEquals(false, AaSessionSettings.dropsCarMusicLink(base.copy(soundThroughCarBluetooth = true), byd,
+        assertEquals(true, AaSessionSettings.dropsCarMusicLink(base, bydHeadUnit = true, bydDiLink5 = false))
+        assertEquals(false, AaSessionSettings.dropsCarMusicLink(base.copy(soundThroughCarBluetooth = true),
             bydHeadUnit = true, bydDiLink5 = false))
-        assertEquals(false, AaSessionSettings.dropsCarMusicLink(base, byd, bydHeadUnit = true, bydDiLink5 = true))
-        assertEquals(false, AaSessionSettings.dropsCarMusicLink(base, byd, bydHeadUnit = false, bydDiLink5 = false))
-        assertEquals(false, AaSessionSettings.dropsCarMusicLink(base, VehicleProfile.GENERIC, bydHeadUnit = false, bydDiLink5 = false))
+        assertEquals(false, AaSessionSettings.dropsCarMusicLink(base, bydHeadUnit = true, bydDiLink5 = true))
+        assertEquals(false, AaSessionSettings.dropsCarMusicLink(base, bydHeadUnit = false, bydDiLink5 = false))
     }
 
+    /** Only a DiLink 5.1 head unit sends Android Auto's music over the car's Bluetooth unless the driver picks it. */
     @Test fun bydBluetoothMusicOnlyOnADiLink5() {
-        val tablet = values(profile = VehicleProfile.BYD_DILINK, bydHeadUnit = false, bydDiLink5 = true).values
-        assertEquals(false, tablet["music-via-bluetooth"])
-        val dilink3 = values(profile = VehicleProfile.BYD_DILINK, bydHeadUnit = true).values
-        assertEquals(false, dilink3["music-via-bluetooth"])
-        val dilink3Bluetooth = values(settings = base.copy(soundThroughCarBluetooth = true),
-            profile = VehicleProfile.BYD_DILINK, bydHeadUnit = true).values
-        assertEquals(true, dilink3Bluetooth["music-via-bluetooth"])
-        val dilink5 = values(profile = VehicleProfile.BYD_DILINK, bydHeadUnit = true, bydDiLink5 = true).values
-        assertEquals(true, dilink5["music-via-bluetooth"])
+        assertEquals(false, values(bydDiLink5 = true).values["music-via-bluetooth"])
+        assertEquals(false, values(bydHeadUnit = true).values["music-via-bluetooth"])
+        assertEquals(true, values(settings = base.copy(soundThroughCarBluetooth = true), bydHeadUnit = true).values["music-via-bluetooth"])
+        assertEquals(true, values(bydHeadUnit = true, bydDiLink5 = true).values["music-via-bluetooth"])
     }
 
     @Test fun safePictureWritesThePlainestStreamAndOffClearsOldChoices() {
@@ -278,11 +236,10 @@ class AaSessionSettingsTest {
         assertEquals(true, d["enable-audio-sink"]); assertEquals(false, d["use-aac-audio"])
     }
 
-    /** Ambient light follows the music: a BYD only, and only when the driver turned it on. */
-    @Test fun ambientRhythmOnlyOnABydWhenChosen() {
+    /** Ambient light follows the music only when the driver turned it on. */
+    @Test fun ambientRhythmOnlyWhenChosen() {
         val key = AaSessionSettings.AMBIENT_RHYTHM_KEY
-        assertEquals(false, values(base.copy(ambientMusicRhythm = true)).values[key])
-        assertEquals(false, values(profile = VehicleProfile.BYD_DILINK).values[key])
-        assertEquals(true, values(base.copy(ambientMusicRhythm = true), profile = VehicleProfile.BYD_DILINK).values[key])
+        assertEquals(false, values().values[key])
+        assertEquals(true, values(base.copy(ambientMusicRhythm = true)).values[key])
     }
 }

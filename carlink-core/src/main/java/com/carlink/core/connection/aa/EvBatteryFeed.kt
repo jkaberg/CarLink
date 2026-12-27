@@ -17,7 +17,6 @@ import com.carlink.core.ev.EvCarModel
 import com.carlink.core.ev.EvReading
 import com.carlink.core.ev.RoadFactor
 import com.carlink.core.settings.UnifiedSettings
-import com.carlink.core.settings.VehicleProfile
 import java.util.Locale
 
 /**
@@ -31,7 +30,6 @@ import java.util.Locale
 internal class EvBatteryFeed(
     context: Context,
     private val settings: () -> UnifiedSettings,
-    private val vehicleProfile: () -> VehicleProfile,
     /** One reading, or null while none is at hand. Starts the car's reader on first use. */
     private val read: () -> EvReading? = defaultReader(context.applicationContext),
     private val lowPercent: () -> Int = { com.shilapi.xcertplay.hud.BydOutputSettings.lowChargePercent(context.applicationContext) },
@@ -54,7 +52,7 @@ internal class EvBatteryFeed(
 
     /** The switch is on and the car is a BYD: only then is the car's reader ever started. */
     private fun enabled(): Boolean =
-        debugReading != null || (settings().shareBattery && vehicleProfile() == VehicleProfile.BYD_DILINK)
+        debugReading != null || settings().shareBattery
 
     /** What this session announces, or null (switch off, not BYD, or no pack known yet). */
     fun capability(): AaVehicleEnergy.Capability? {

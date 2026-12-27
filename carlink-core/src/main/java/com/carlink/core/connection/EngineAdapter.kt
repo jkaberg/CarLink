@@ -195,17 +195,6 @@ enum class FailureReason(val pathRelated: Boolean) {
     WIFI_SETUP_FAILED(true),
     /** Bluetooth: phone not reachable / not paired / RFCOMM failed. */
     BLUETOOTH(false),
-    /**
-     * This head unit's Bluetooth is an external module the app cannot reach
-     * (detect/ExternalBluetoothProbe); no wireless path can work until a module route is ported.
-     */
-    EXTERNAL_BLUETOOTH(false),
-    /**
-     * Wireless through the stereo's Bluetooth module (the driver's experimental opt-in) could not
-     * reach the module: no daemon, the serial port refused, or the stereo's own Car Link app holds it.
-     */
-    EXTERNAL_MODULE(false),
-    /** Legacy name kept for stored history: no longer reported (nothing proves the iPhone's Wi-Fi was off). Reads as [PHONE_DID_NOT_JOIN]. */
     PHONE_WIFI_OFF(false),
     /**
      * CarPlay: the iPhone took the Wi-Fi details but never joined the car's Wi-Fi. Its Wi-Fi being

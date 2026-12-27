@@ -47,19 +47,19 @@ class AudioBufferLadderTest {
     @Test fun sessionSettingsCarryTheLearnedStepOnlyForNormalDelay() {
         val values = com.carlink.core.connection.aa.AaSessionSettings.values(
             com.carlink.core.settings.UnifiedSettings(), com.carlink.core.core.Transport.USB, null,
-            com.carlink.core.settings.VehicleProfile.GENERIC, "Car", 160, audioAuto = AudioBufferLadder.State(1, 30)).values
+            "Car", 160, audioAuto = AudioBufferLadder.State(1, 30)).values
         assertEquals(true, values["carlink-audio-auto"])
         assertEquals(1, values["carlink-audio-level"])
         val off = com.carlink.core.connection.aa.AaSessionSettings.values(
             com.carlink.core.settings.UnifiedSettings(), com.carlink.core.core.Transport.USB, null,
-            com.carlink.core.settings.VehicleProfile.GENERIC, "Car", 160).values
+            "Car", 160).values
         assertEquals(false, off["carlink-audio-auto"])
     }
 
     @Test fun carPlayWirelessBufferFollowsTheStepOnlyOnNormal() {
         fun wireless(delay: com.carlink.core.settings.AudioDelay, step: Int) = com.carlink.core.connection.CarPlaySettingsPolicy.map(
             com.carlink.core.settings.UnifiedSettings(audioDelay = delay), com.carlink.core.settings.WirelessPath.WIFI_DIRECT,
-            com.carlink.core.settings.VehicleProfile.GENERIC, false, appearance = com.carlink.core.connection.CarLinkAppearance.DARK,
+            false, appearance = com.carlink.core.connection.CarLinkAppearance.DARK,
             audioStep = step).wirelessMediaBufferMillis
         assertEquals(1000, wireless(com.carlink.core.settings.AudioDelay.NORMAL, 1))
         assertEquals(300, wireless(com.carlink.core.settings.AudioDelay.NORMAL, 0))

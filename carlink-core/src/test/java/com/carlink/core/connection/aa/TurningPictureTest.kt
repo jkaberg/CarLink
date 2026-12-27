@@ -1,6 +1,5 @@
 package com.carlink.core.connection.aa
 
-import com.carlink.core.settings.VehicleProfile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,10 +17,10 @@ class TurningPictureTest {
     }
 
     @Test fun theTangIsRecognisedByModelOrFingerprint() {
-        assertTrue(VehicleProfile.bydBuild("BYD AUTO", "qti/x/y"))
-        assertTrue(VehicleProfile.bydBuild("DiLink", "BYD-AUTO/DiLink/x"))
-        assertFalse(VehicleProfile.bydBuild("Redmi Pad", "Xiaomi/x"))
-        assertFalse(VehicleProfile.bydBuild("BYD Seal 10.1 Android stereo", "alps/x/y"))
-        assertFalse(VehicleProfile.bydBuild(null, null))
+        assertTrue(com.carlink.core.detect.HeadUnitDetector.bydBuild("BYD AUTO", "qti/x/y"))
+        assertTrue(com.carlink.core.detect.HeadUnitDetector.bydBuild("DiLink", "BYD-AUTO/DiLink/x"))
+        assertFalse(com.carlink.core.detect.HeadUnitDetector.bydBuild("Redmi Pad", "Xiaomi/x"))
+        assertFalse(com.carlink.core.detect.HeadUnitDetector.bydBuild("BYD Seal 10.1 Android stereo", "alps/x/y"))
+        assertFalse(com.carlink.core.detect.HeadUnitDetector.bydBuild(null, null))
     }
 }

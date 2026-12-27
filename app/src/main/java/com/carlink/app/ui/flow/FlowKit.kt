@@ -183,7 +183,7 @@ internal fun <T> FlowSegmented(options: List<Pair<T, String>>, selected: T?, onS
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // [wrapBelow]: the narrowest option before the row wraps (0 dp: never, for short labels such as Off · 1 · 2 · 3).
         // The widest label in its selected (Medium) weight plus the option's padding, so a selected
-        // "Two-wheeler" never breaks mid-word.
+        // "Automatic" never breaks mid-word.
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
         val widest = options.maxOfOrNull { (_, label) ->

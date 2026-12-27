@@ -68,8 +68,6 @@ import com.carlink.app.ui.flow.flowSizes
 import com.carlink.app.ui.flow.flowText
 import com.carlink.core.settings.AudioLevels
 import com.carlink.core.settings.Applies
-import com.carlink.core.settings.CarBrand
-import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.settings.ConnectionMethod
 import com.carlink.core.settings.Control
 import com.carlink.core.settings.InterfaceSize
@@ -193,138 +191,8 @@ internal fun SettingsSheetHost(key: String?, ui: SettingsUi, actions: SettingsAc
             GroupDivider()
             LinkRow(stringResource(R.string.carlink_restore_action), { onDismiss(); actions.restoreSettings() }, stringResource(R.string.carlink_restore_detail))
         }
-        EssentialSheet.CAR_BRAND -> GlassSheet(onDismiss) {
-            SheetTitle(stringResource(R.string.carlink_settings_car_brand), stringResource(R.string.carlink_settings_car_brand_sheet_body),
-                nextConnection = true)
-            CarBrandPicker(ui.carBrand, ui.detectedBrand, onSelect = { actions.setCarBrand(it); onDismiss() })
-        }
         EssentialSheet.WHEEL_KEYS -> WheelKeysSheet(u.wheelKeys, onChange = { keys -> actions.update { it.copy(wheelKeys = keys) } },
             onDismiss = onDismiss)
-    }
-}
-
-/**
- * The car brand as a grid of large text tiles (no logos: they are trademarks): the makes popular
- * in India by sales, then luxury makes, then "Other / not listed". Below it, what the choice does
- * (only BYD changes anything) and what this screen was detected as. Settings › Car › Car brand and
- * the setup's car step. Both hosts scroll, so the grid is a plain column of rows, not a lazy grid.
- */
-@Composable
-internal fun CarBrandPicker(selected: CarBrand?, detected: CarBrand?, onSelect: (CarBrand) -> Unit, note: Boolean = true) {
-    val dimens = CarLinkTokens.dimens
-    val current = brandInEffect(selected, detected)
-    val listed = CarBrand.entries.filter { it != CarBrand.OTHER }
-    val popular = listed.filter { !it.luxury && !it.motorcycle }
-    val luxury = listed.filter { it.luxury }
-    val motorcycles = listed.filter { it.motorcycle }
-    Column(Modifier.selectableGroup()) {
-        com.carlink.app.ui.premium.Eyebrow(stringResource(R.string.carlink_settings_car_popular))
-        Spacer(Modifier.height(dimens.targetGap))
-        BrandGrid(popular, current, onSelect)
-        Spacer(Modifier.height(dimens.gutter))
-        com.carlink.app.ui.premium.Eyebrow(stringResource(R.string.carlink_settings_car_luxury))
-        Spacer(Modifier.height(dimens.targetGap))
-        BrandGrid(luxury, current, onSelect)
-        Spacer(Modifier.height(dimens.gutter))
-        com.carlink.app.ui.premium.Eyebrow(stringResource(R.string.carlink_settings_car_motorcycles))
-        Spacer(Modifier.height(dimens.targetGap))
-        BrandGrid(motorcycles, current, onSelect)
-        Spacer(Modifier.height(dimens.targetGap * 2))
-        BrandGrid(listOf(CarBrand.OTHER), current, onSelect)
-    }
-    if (note) {
-        Spacer(Modifier.height(dimens.gutter))
-        CarBrandNote(selected, detected)
-    }
-}
-
-/** Never chosen: what is in effect is the detected BYD, or a generic car ("Other"). */
-private fun brandInEffect(selected: CarBrand?, detected: CarBrand?) = selected ?: detected ?: CarBrand.OTHER
-
-/**
- * What the car brand does, in plain words (only BYD changes anything), and what this screen was
- * detected as. Under the grid in the sheet; beside it, under the step's words, in the setup.
- */
-@Composable
-internal fun CarBrandNote(selected: CarBrand?, detected: CarBrand?, showChoice: Boolean = false) {
-    val dimens = CarLinkTokens.dimens
-    val scheme = MaterialTheme.colorScheme
-    val byd = brandInEffect(selected, detected).profile == VehicleProfile.BYD_DILINK
-    if (showChoice) {
-        // The setup's grid may scroll the lit tile out of view; its name stays here.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.carlink_ic_check_circle_filled), null,
-                Modifier.size(dimens.iconTertiary + 6.dp), tint = scheme.primary)
-            Spacer(Modifier.width(if (isCar) 14.dp else 10.dp))
-            Text(carBrandLabel(selected ?: detected), style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-        }
-        Spacer(Modifier.height(dimens.targetGap * 1.5f))
-    }
-    Row(verticalAlignment = Alignment.Top) {
-        Icon(painterResource(if (byd) R.drawable.carlink_ic_info_filled else R.drawable.carlink_ic_info), null,
-            Modifier.padding(top = 2.dp).size(dimens.iconTertiary + 4.dp), tint = if (byd) scheme.primary else scheme.onSurfaceVariant)
-        Spacer(Modifier.width(if (isCar) 14.dp else 10.dp))
-        Text(stringResource(if (byd) R.string.carlink_settings_car_explain_byd else R.string.carlink_settings_car_explain_other),
-            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-    }
-    // BYD chosen on a screen that is not a BYD DiLink unit (a phone or tablet, issue #18): its
-    // extras need BYD's own services, which this screen does not have.
-    if (selected == com.carlink.core.settings.CarBrand.BYD && detected != com.carlink.core.settings.CarBrand.BYD) {
-        Spacer(Modifier.height(dimens.targetGap))
-        Text(stringResource(R.string.carlink_settings_car_byd_not_dilink), style = MaterialTheme.typography.bodyMedium,
-            color = scheme.error)
-    }
-    Spacer(Modifier.height(dimens.targetGap * 1.5f))
-    Tag(detectedCarLabel(detected), scheme.onSurfaceVariant, R.drawable.carlink_ic_search)
-}
-
-/** Rows of equal brand tiles; 2 to 5 columns by width, so a ⅓ split still gets two. */
-@Composable
-private fun BrandGrid(brands: List<CarBrand>, current: CarBrand, onSelect: (CarBrand) -> Unit) {
-    val gap = CarLinkTokens.dimens.targetGap
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val minTile = if (isCar) 250.dp else 150.dp
-        val columns = ((maxWidth + gap) / (minTile + gap)).toInt().coerceIn(2, 5)
-        // Two forced columns in a ⅓ split are narrow: the car's smallest title size (24sp) keeps names whole.
-        val narrow = (maxWidth - gap * (columns - 1)) / columns < minTile
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            brands.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    row.forEach { brand ->
-                        BrandTile(brand, brand == current, narrow, { onSelect(brand) }, Modifier.weight(1f).fillMaxHeight())
-                    }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-}
-
-/** One make as text on glass, at least 56dp (76dp in a car) tall; the chosen one is lit and ticked. */
-@Composable
-private fun BrandTile(brand: CarBrand, selected: Boolean, narrow: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    val car = isCar
-    SelectableGlass(selected, onClick, modifier.heightIn(min = if (car) 76.dp else 56.dp),
-        shape = RoundedCornerShape(if (car) 24.dp else 18.dp), role = Role.RadioButton) {
-        Row(Modifier.fillMaxSize().padding(horizontal = if (car) 18.dp else 14.dp, vertical = if (car) 12.dp else 8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                // "Mercedes-Benz" may wrap after its hyphen, never inside a word.
-                Text(carBrandLabel(brand).replace("-", "-\u200B"),
-                    style = if (narrow) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                    color = if (selected) scheme.primary else scheme.onSurface)
-                if (brand.profile == VehicleProfile.BYD_DILINK) {
-                    Text(stringResource(R.string.carlink_settings_car_byd_extras), style = MaterialTheme.typography.labelMedium,
-                        color = scheme.onSurfaceVariant)
-                }
-            }
-            if (selected) {
-                Spacer(Modifier.width(8.dp))
-                Icon(painterResource(R.drawable.carlink_ic_check_circle_filled), null,
-                    Modifier.size(CarLinkTokens.dimens.iconTertiary + 6.dp), tint = scheme.primary)
-            }
-        }
     }
 }
 

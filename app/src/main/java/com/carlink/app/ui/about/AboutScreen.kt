@@ -348,7 +348,7 @@ private fun LegalCard() {
     SettingsGroup(stringResource(R.string.carlink_about_legal)) {
         Column(Modifier.fillMaxWidth().padding(start = rowPadding, end = rowPadding, top = 8.dp, bottom = rowPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(R.string.carlink_about_trademarks, R.string.carlink_about_not_certified, R.string.carlink_about_byd).forEach {
+            listOf(R.string.carlink_about_trademarks, R.string.carlink_about_not_certified).forEach {
                 Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -369,12 +369,10 @@ private fun ColumnScope.LicensesContent(onRead: (String) -> Unit) {
         GroupDivider()
         LinkRow(stringResource(R.string.carlink_about_read_gpl), { onRead(AppInfo.GPL_ASSET) }, icon = R.drawable.carlink_ic_description)
         GroupDivider()
-        LinkRow(stringResource(R.string.carlink_about_read_bydmate), { onRead(AppInfo.BYDMATE_ASSET) }, icon = R.drawable.carlink_ic_description)
     }
     SettingsGroup(stringResource(R.string.carlink_about_components)) {
         SettingsRow(stringResource(R.string.carlink_about_lic_diplay_name), description = stringResource(R.string.carlink_about_lic_diplay))
         SettingsRow(stringResource(R.string.carlink_about_lic_diauto_name), description = stringResource(R.string.carlink_about_lic_diauto))
-        SettingsRow(stringResource(R.string.carlink_about_lic_bydmate_name), description = stringResource(R.string.carlink_about_lic_bydmate))
         SettingsRow(stringResource(R.string.carlink_about_lic_ffmpeg_name), description = stringResource(R.string.carlink_about_lic_ffmpeg))
         SettingsRow(stringResource(R.string.carlink_about_lic_libusb_name), description = stringResource(R.string.carlink_about_lic_libusb))
         SettingsRow(stringResource(R.string.carlink_about_lic_speex_name), description = stringResource(R.string.carlink_about_lic_speex))
@@ -394,15 +392,13 @@ private fun ColumnScope.CreditsContent() {
     SettingsRow(stringResource(R.string.carlink_about_lic_diauto_name), description = stringResource(R.string.carlink_about_credit_diauto))
     SettingsRow(stringResource(R.string.carlink_about_credit_openheadunit_name), description = stringResource(R.string.carlink_about_credit_openheadunit))
     SettingsRow(stringResource(R.string.carlink_about_credit_headunit_name), description = stringResource(R.string.carlink_about_credit_headunit))
-    SettingsRow(stringResource(R.string.carlink_about_credit_bydmate_name), description = stringResource(R.string.carlink_about_credit_bydmate))
     SettingsRow(stringResource(R.string.carlink_about_credit_symbols_name), description = stringResource(R.string.carlink_about_credit_symbols))
 }
 
 @Composable
 private fun licenseTitle(path: String): String = stringResource(when (path) {
     AppInfo.AGPL_ASSET -> R.string.carlink_about_read_agpl
-    AppInfo.GPL_ASSET -> R.string.carlink_about_read_gpl
-    else -> R.string.carlink_about_read_bydmate
+    else -> R.string.carlink_about_read_gpl
 })
 
 /** A full license, reflowed into paragraphs and laid out lazily (the AGPL is ~650 lines). */

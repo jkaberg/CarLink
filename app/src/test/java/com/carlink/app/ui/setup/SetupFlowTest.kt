@@ -8,7 +8,6 @@ import com.carlink.core.detect.FactSource
 import com.carlink.core.detect.HostFacts
 import com.carlink.core.detect.HostKind
 import com.carlink.core.detect.PhoneFacts
-import com.carlink.core.settings.CarBrand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,15 +47,6 @@ class SetupFlowTest {
         for (s in listOf(SetupStep.HELLO, SetupStep.DEVICE, SetupStep.PHONE, SetupStep.ALLOW, SetupStep.DONE)) {
             assertEquals(s, SetupFlow.advance(s, true, true, false))
         }
-    }
-
-    @Test fun brandChipsOnlyForCarAndTwoWheeler() {
-        val car = SetupFlow.brandsFor(DeviceType.CAR)
-        val bike = SetupFlow.brandsFor(DeviceType.TWO_WHEELER)
-        assertTrue(car.none { it.motorcycle } && CarBrand.BYD in car && car.last() == CarBrand.OTHER)
-        assertTrue(bike.dropLast(1).all { it.motorcycle } && CarBrand.TVS in bike && bike.last() == CarBrand.OTHER)
-        assertTrue(SetupFlow.brandsFor(DeviceType.TABLET).isEmpty() && SetupFlow.brandsFor(DeviceType.MOBILE).isEmpty())
-        assertEquals(listOf(true, true, false, false), DeviceType.entries.map { it.hasBrand })
     }
 
     @Test fun deviceIsPreselectedOnlyWhenSure() {

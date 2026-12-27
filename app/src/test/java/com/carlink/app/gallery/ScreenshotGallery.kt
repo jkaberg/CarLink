@@ -59,14 +59,12 @@ private val lowEndEntries = setOf("home/ready-no-phone", "home/ready-phone", "ho
     "home/connected-carplay", "home/failed-wifi-off", "home/sheet-phones", "settings/general-lab", "settings/root", "settings/display", "settings/display-advanced", "settings/sound-advanced-android-auto",
     "home/connecting-notice-wifi", "setup/hello", "setup/device-car", "setup/allow", "setup/pair-iphone", "setup/connect-iphone", "setup/done",
     "setup/pair-cable",
-    // A stereo whose Bluetooth is an external module (the user's FYT unit is a 1280×720 cheap head unit).
-    "home/failed-external-bluetooth", "home/cable-only-iphone", "diagnostics/stereo-bluetooth-external", "setup/pair-external-bluetooth",
     // Report on GitHub from the stereo itself (Diagnostics, Home's failure state).
     "diagnostics/idle", "diagnostics/report-confirm", "diagnostics/report-qr", "home/failed-engine", "home/failed-iphone-not-joined",
     // Steering-wheel buttons are set up on the stereo itself.
     "settings/sheet-wheel-keys", "settings/sheet-wheel-keys-learning",
-    // The Car page with and without the BYD-only Battery group (#115).
-    "settings/navigation-battery", "settings/car-brand")
+    // The Car page's Battery group (#115).
+    "settings/navigation-battery")
 
 val galleryConfigs = listOf(
     // The user's Redmi Pad Pro: 2560×1600px at 281dpi, about 1460×914dp in landscape (HANDHELD).

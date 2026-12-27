@@ -28,7 +28,7 @@ object CarDataSharing {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_CAR_DATA_READY, false)) { defaultOn = true; return true }
-        if (VehicleProfile.detect(app) != VehicleProfile.BYD_DILINK) return false
+        if (!com.carlink.core.detect.HeadUnitDetector.isDiLink(app)) return false
         val ready = BydCar.answers()
         if (ready) markReady(app)
         return ready

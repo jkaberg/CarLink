@@ -39,10 +39,6 @@ object DevicePreflight {
     )
 
     /**
-     * [bluetoothViaModule]: wireless Android Auto goes through the stereo's own Bluetooth module
-     * (DeviceEnvironment.moduleRoute), so Android's Bluetooth switch and bonds do not matter.
-     */
-    /**
      * [request] on [path] runs over this screen's Wi-Fi client (#167): Wi-Fi Direct, the head unit
      * server and the Same Wi-Fi. Not the car hotspot (#32), nor CarPlay's Same Wi-Fi over Ethernet ([sameWifiWired], #87).
      */
@@ -52,8 +48,7 @@ object DevicePreflight {
         WirelessPath.CAR_HOTSPOT, null -> false
     }
 
-    fun check(request: SessionRequest, path: WirelessPath?, facts: Facts, settings: UnifiedSettings, wifi: WifiEnvironment,
-              bluetoothViaModule: Boolean = false): List<Problem> =
+    fun check(request: SessionRequest, path: WirelessPath?, facts: Facts, settings: UnifiedSettings, wifi: WifiEnvironment): List<Problem> =
         buildList {
             // A cable needs none of the radio permissions (the setup's "Use a cable instead" must work with them denied).
             if (facts.missingPermissions.isNotEmpty() && request.transport == Transport.WIRELESS) add(Problem.PERMISSIONS)
@@ -67,8 +62,7 @@ object DevicePreflight {
                 if (!facts.wifiOn) add(Problem.WIFI_OFF)
                 return@buildList
             }
-            if (bluetoothViaModule) Unit
-            else if (!facts.bluetoothOn) add(Problem.BLUETOOTH_OFF)
+            if (!facts.bluetoothOn) add(Problem.BLUETOOTH_OFF)
             else if (request.phoneAddress != null && facts.phoneBonded == false) add(Problem.PHONE_NOT_PAIRED)
             else if (request.phoneAddress != null && facts.pairingLost) add(Problem.PAIRING_LOST)
             // Wi-Fi Direct and the same Wi-Fi need the radio; DiAuto aborts its P2P path silently

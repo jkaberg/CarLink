@@ -9,8 +9,7 @@ import com.carlink.core.connection.StereoVoiceKey
 import com.carlink.core.diagnostics.EventLog
 
 /**
- * The stereo's voice key as `android.intent.action.VOICE_COMMAND` (Joying's CarService sends it,
- * joying-qcm6125.md §5; once the driver picks CarLink for it). During a session it opens the
+ * The car's voice key as `android.intent.action.VOICE_COMMAND` (once the driver picks CarLink for it). During a session it opens the
  * phone's assistant (Siri or Google Assistant); otherwise it hands the press to the system's
  * assistant. No window: it finishes at once, in its own task, so the projection stays in front.
  */

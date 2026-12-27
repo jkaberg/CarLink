@@ -32,7 +32,7 @@ internal fun failedStep(link: LinkState): Int? {
     if (link.stage != LinkStage.FAILED || link.transport == null) return null
     val byProblem = when (link.problem) {
         LinkProblem.BLUETOOTH_OFF, LinkProblem.PHONE_NOT_PAIRED, LinkProblem.PAIRING_LOST, LinkProblem.NO_IPHONE_SELECTED,
-        LinkProblem.BLUETOOTH, LinkProblem.BLUETOOTH_UNUSABLE, LinkProblem.PHONE_DID_NOT_ANSWER, LinkProblem.EXTERNAL_BLUETOOTH, LinkProblem.EXTERNAL_MODULE,
+        LinkProblem.BLUETOOTH, LinkProblem.BLUETOOTH_UNUSABLE, LinkProblem.PHONE_DID_NOT_ANSWER,
         LinkProblem.USB -> 0
         LinkProblem.PHONE_REFUSED_WIFI, LinkProblem.PHONE_NEVER_REACHED_CAR, LinkProblem.PHONE_DID_NOT_JOIN,
         LinkProblem.CAR_WIFI_SETUP_FAILED -> 2
@@ -49,8 +49,7 @@ internal fun failedStep(link: LinkState): Int? {
 /** A wireless failure on the Bluetooth or handshake step: forgetting the phone and pairing again may clear it. */
 internal fun offersRepair(link: LinkState): Boolean =
     link.transport == Transport.WIRELESS && (failedStep(link) ?: -1) in 0..1 &&
-        link.problem != LinkProblem.BLUETOOTH_OFF && link.problem != LinkProblem.EXTERNAL_BLUETOOTH && link.problem != LinkProblem.BLUETOOTH_UNUSABLE &&
-        link.problem != LinkProblem.EXTERNAL_MODULE
+        link.problem != LinkProblem.BLUETOOTH_OFF && link.problem != LinkProblem.BLUETOOTH_UNUSABLE
 
 /**
  * "Forget and re-pair": asks first, names what goes, and lets the driver pick the phone when

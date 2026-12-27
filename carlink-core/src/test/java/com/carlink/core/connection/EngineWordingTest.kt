@@ -23,9 +23,7 @@ class EngineWordingTest {
     @Test fun unusableBluetoothIsNotARePairingProblem() {
         val failure = CarPlayStatus.Failed("Android Bluetooth is unusable", startupFailure = WirelessStartupFailure.BLUETOOTH_UNUSABLE)
         assertEquals(FailureReason.BLUETOOTH_UNUSABLE,
-            CarPlayEventMapping.classify(failure, null, Transport.WIRELESS, externalBluetooth = false).reason)
-        assertEquals(FailureReason.EXTERNAL_BLUETOOTH,
-            CarPlayEventMapping.classify(failure, null, Transport.WIRELESS, externalBluetooth = true).reason)
+            CarPlayEventMapping.classify(failure, null, Transport.WIRELESS).reason)
         assertEquals(LinkProblem.BLUETOOTH_UNUSABLE, FailureReason.BLUETOOTH_UNUSABLE.toLinkProblem())
     }
 }

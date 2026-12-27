@@ -14,9 +14,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [29], application = Application::class)
 class WheelKeyServiceWatchTest {
     private val app: Application = RuntimeEnvironment.getApplication()
-    private var byd = true
     private var restores = 0
-    private val watch = WheelKeyServiceWatch({ byd }, { restores++ }, {})
+    private val watch = WheelKeyServiceWatch({ restores++ }, {})
 
     private fun send(action: String) {
         app.sendBroadcast(Intent(action))
@@ -29,13 +28,5 @@ class WheelKeyServiceWatchTest {
         assertEquals(1, restores)
         send(Intent.ACTION_SCREEN_ON)
         assertEquals("the ignition signal is not the only way", 2, restores)
-    }
-
-    @Test fun nothingHappensOffAByd() {
-        byd = false
-        watch.listen(app)
-        send(Intent.ACTION_SCREEN_ON)
-        watch.check("connected")
-        assertEquals(0, restores)
     }
 }

@@ -34,11 +34,11 @@ internal class AddPhoneActions(val makeVisible: () -> Unit, val chooseKind: (Pho
 
 /**
  * Adding a phone on Home while [CarLinkViewModel.addingPhone] is set: this screen shows itself to phones, the driver picks it on
- * the phone, and the phone that pairs starts at once. An unknown kind asks first. [wireless]: this stereo can pair phones; without
- * it, or without permission, the card only says what to do.
+ * the phone, and the phone that pairs starts at once. An unknown kind asks first.
+ * Without permission the card only says what to do.
  */
 @Composable
-internal fun addPhone(vm: CarLinkViewModel, permitted: Boolean, wireless: Boolean, sessionActive: Boolean): Pair<AddingPhone?, AddPhoneActions> {
+internal fun addPhone(vm: CarLinkViewModel, permitted: Boolean, sessionActive: Boolean): Pair<AddingPhone?, AddPhoneActions> {
     val on by vm.addingPhone.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val pairing = remember(on, permitted) { PairingSession(context) }
@@ -61,13 +61,13 @@ internal fun addPhone(vm: CarLinkViewModel, permitted: Boolean, wireless: Boolea
     val connect = { phone: PairedPhone -> vm.finishSetup(); vm.addingPhone.value = false; vm.connect(phone) }
 
     DisposableEffect(pairing) {
-        if (on && permitted && wireless) pairing.start()
+        if (on && permitted) pairing.start()
         onDispose { pairing.close() }
     }
     val waiting = state is PairingSession.State.Waiting
     // Once per Add; Bluetooth may have to be turned on first.
     LaunchedEffect(on, permitted, (state as? PairingSession.State.Waiting)?.carName != null) {
-        if (on && permitted && wireless && !asked && (state as? PairingSession.State.Waiting)?.carName != null) makeVisible()
+        if (on && permitted && !asked && (state as? PairingSession.State.Waiting)?.carName != null) makeVisible()
     }
     LaunchedEffect(visibleUntil) {
         val until = visibleUntil ?: return@LaunchedEffect

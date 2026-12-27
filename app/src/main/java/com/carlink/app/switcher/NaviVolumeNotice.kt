@@ -5,7 +5,6 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.widget.Toast
 import com.carlink.app.R
-import com.carlink.core.connection.Connection
 import com.carlink.core.settings.UnifiedSettingsStore
 
 /** A BYD's navigation slider can stand at 0, and directions would then be missing without a word: said once per app start. */
@@ -17,7 +16,7 @@ internal object NaviVolumeNotice {
         if (done) return
         done = true
         runCatching {
-            if (!UnifiedSettingsStore(context).load().usesNaviVolume(Connection.vehicleProfile(context))) return
+            if (!UnifiedSettingsStore(context).load().usesNaviVolume) return
             val audio = context.getSystemService(AudioManager::class.java) ?: return
             val stream = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).build().volumeControlStream
             if (silent(stream, audio::getStreamVolume)) Toast.makeText(context, R.string.carlink_notice_navi_volume_zero, Toast.LENGTH_LONG).show()

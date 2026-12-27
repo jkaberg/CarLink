@@ -62,8 +62,6 @@ fun SettingsScreen(vm: CarLinkViewModel, page: MenuPage?, onPage: (MenuPage?) ->
     val connection by vm.connection.collectAsStateWithLifecycle()
     val display by vm.display.collectAsStateWithLifecycle()
     val network by vm.network.collectAsStateWithLifecycle()
-    val vehicle by vm.vehicle.collectAsStateWithLifecycle()
-    val stereoBluetooth by vm.stereoBluetooth.collectAsStateWithLifecycle()
     val link by vm.link.collectAsStateWithLifecycle()
     val home by vm.home.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -108,11 +106,10 @@ fun SettingsScreen(vm: CarLinkViewModel, page: MenuPage?, onPage: (MenuPage?) ->
     val toast = { res: Int -> android.widget.Toast.makeText(context, res, android.widget.Toast.LENGTH_SHORT).show() }
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val brand = vehicle.brand
         vm.viewModelScope.launch {
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
-                    val text = SettingsBackup.export(context, brand, readEngineValues(access), withPasswords)
+                    val text = SettingsBackup.export(context, readEngineValues(access), withPasswords)
                     context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
                 }.isSuccess
             }
@@ -144,9 +141,6 @@ fun SettingsScreen(vm: CarLinkViewModel, page: MenuPage?, onPage: (MenuPage?) ->
                 com.carlink.app.switcher.ScreenDimmer.set(context, level)
                 dimmer = com.carlink.app.switcher.ScreenDimmer.level
             }
-            override fun setWirelessOnExternalBluetooth(on: Boolean) = vm.setWirelessOnExternalBluetooth(on)
-            override fun setUseStereoBluetooth(on: Boolean) = vm.setUseStereoBluetooth(on)
-            override fun setBluetoothChoice(choice: com.carlink.core.settings.BluetoothChoice) = vm.setBluetoothChoice(choice)
             override fun setRootMode(on: Boolean) = vm.setRootMode(on)
             override fun setAutoCarHotspot(on: Boolean) = vm.setAutoCarHotspot(on)
             override fun setPauseHomeWifi(on: Boolean) = vm.setPauseHomeWifi(on)
@@ -163,7 +157,6 @@ fun SettingsScreen(vm: CarLinkViewModel, page: MenuPage?, onPage: (MenuPage?) ->
             override fun setRenderingMode(mode: com.carlink.app.ui.theme.RenderingMode) = vm.setRenderingMode(mode)
             override fun openBluetoothSettings() = vm.openBluetoothSettings()
             override fun openAppSettings() = vm.openAppSettings()
-            override fun setCarBrand(brand: com.carlink.core.settings.CarBrand) = vm.setCarBrand(brand)
             override fun navigate(route: Route) = goTo(route)
             override fun returnToProjection() { vm.settingsFromCar.value = false; vm.returnToProjection() }
             override suspend fun readCarHotspot() = vm.readCarHotspot()
@@ -199,10 +192,9 @@ fun SettingsScreen(vm: CarLinkViewModel, page: MenuPage?, onPage: (MenuPage?) ->
     val ethernetPresent by androidx.compose.runtime.produceState(false) {
         value = withContext(Dispatchers.IO) { com.carlink.core.connection.WiredNetwork.interfaceName(context) != null }
     }
-    val bydCar = vehicle.profile == com.carlink.core.settings.VehicleProfile.BYD_DILINK
     val backgroundStartList = remember { com.carlink.app.entry.BydBackgroundStart.present(context) }
-    val carAccess by androidx.compose.runtime.produceState<com.shilapi.xcertplay.hud.BydAdbAccess.State?>(null, bydCar) {
-        value = if (!bydCar) null else withContext(Dispatchers.IO) {
+    val carAccess by androidx.compose.runtime.produceState<com.shilapi.xcertplay.hud.BydAdbAccess.State?>(null) {
+        value = withContext(Dispatchers.IO) {
             runCatching { com.shilapi.xcertplay.hud.BydAdbAccess.checkState(context) }.getOrNull()
         }
     }
@@ -212,17 +204,9 @@ fun SettingsScreen(vm: CarLinkViewModel, page: MenuPage?, onPage: (MenuPage?) ->
         finishCount = finishCount, dimmer = dimmer,
         unified = unified, connection = connection, display = display,
         joinedWifi = network?.joinedSsid,
-        // The BYD-only rows follow the car brand the driver chose (or the detected one).
-        isByd = vehicle.profile == com.carlink.core.settings.VehicleProfile.BYD_DILINK,
         versionName = AppInfo.versionName,
         advancedValues = engineValues.value,
         overlayAllowed = overlayAllowed,
-        carBrand = vehicle.brand,
-        detectedBrand = vehicle.detected,
-        // The module's own markers: the rows stay offered where a phone bonded to Android made the
-        // probe call the module a likely false positive.
-        stereoBluetoothExternal = stereoBluetooth?.moduleOnly?.blocksWireless == true,
-        stereoBluetoothFyt = stereoBluetooth?.classification == com.carlink.core.detect.StereoBluetooth.FYT_MODULE,
         liveEngine = link.engine?.takeIf { link.stage == com.carlink.core.core.LinkStage.CONNECTED }
             ?.let { com.carlink.app.ui.components.engineName(it) },
         phones = home.phones,

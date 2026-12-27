@@ -6,7 +6,6 @@ import android.os.Looper
 import com.carlink.core.core.Engine
 import com.carlink.core.core.Transport
 import com.carlink.core.settings.UnifiedSettings
-import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.settings.WirelessPath
 import java.time.Duration
 import org.junit.Assert.assertEquals
@@ -138,10 +137,9 @@ class HomeWifiPauseTest {
         assertFalse(on.copy(showAdvanced = !on.showAdvanced).needsReconnect(on, Engine.ANDROID_AUTO))
     }
 
-    @Test fun onByDefaultForABydOnlyAndTheDriversChoiceWins() {
-        assertTrue(UnifiedSettings().pausesHomeWifi(VehicleProfile.BYD_DILINK))
-        assertFalse(UnifiedSettings().pausesHomeWifi(VehicleProfile.GENERIC))
-        assertFalse(UnifiedSettings(pauseHomeWifi = false).pausesHomeWifi(VehicleProfile.BYD_DILINK))
-        assertTrue(UnifiedSettings(pauseHomeWifi = true).pausesHomeWifi(VehicleProfile.GENERIC))
+    @Test fun onByDefaultAndTheDriversChoiceWins() {
+        assertTrue(UnifiedSettings().pausesHomeWifi)
+        assertFalse(UnifiedSettings(pauseHomeWifi = false).pausesHomeWifi)
+        assertTrue(UnifiedSettings(pauseHomeWifi = true).pausesHomeWifi)
     }
 }

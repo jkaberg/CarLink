@@ -7,8 +7,7 @@ import org.junit.Test
 
 class StereoQuirksTest {
     @Test fun matchesATokenInAnyBuildFieldIgnoringCase() {
-        assertEquals("unisoc-sc9863a", StereoQuirks.match(listOf("sprd", "S9863A1H10", null, null))?.id)
-        assertEquals("spreadtrum-sc7731e", StereoQuirks.match(listOf("alps", "sp7731e", "sc7731e_1h10", null))?.id)
+        assertEquals("qcom-sm6125", StereoQuirks.match(listOf("qti", "TRINKET", null, null))?.id)
         assertEquals("qcom-sm6125", StereoQuirks.match(listOf("QUALCOMM", "trinket", "qcom", null))?.id)
         assertNull(StereoQuirks.match(listOf("Xiaomi", "pipa", "qcom", "SM8250")))
         assertNull(StereoQuirks.match(listOf(null, null, null, null)))
@@ -16,15 +15,15 @@ class StereoQuirksTest {
 
     @Test fun overridesOnlyWhatTheProfileNames() {
         val base = PicturePolicy.ENGINE_DEFAULTS
-        val hevcOff = StereoQuirks.PROFILES.first { it.id == "spreadtrum-sc7731e" }.apply(base)
+        val hevcOff = StereoQuirks.Profile("x", listOf("x"), "test", hevc = false).apply(base)
         assertEquals(false, hevcOff.carPlayHevc)
         assertEquals(PicturePolicy.H264, hevcOff.aaCodec)
         assertNull(hevcOff.carPlayDirectVideo)
-        val direct = StereoQuirks.PROFILES.first { it.id == "unisoc-sc9863a" }.apply(base.copy(aaCodec = "H.265", carPlayHevc = true))
-        assertEquals(true, direct.carPlayDirectVideo)
-        assertEquals("H.265", direct.aaCodec)
-        assertEquals(true, direct.carPlayHevc)
-        assertEquals(base.aaSurfaceView, direct.aaSurfaceView)
+        val surface = StereoQuirks.PROFILES.first { it.id == "qcom-sm6125" }.apply(base.copy(aaCodec = "H.265", carPlayHevc = true))
+        assertEquals(true, surface.aaSurfaceView)
+        assertEquals("H.265", surface.aaCodec)
+        assertEquals(true, surface.carPlayHevc)
+        assertEquals(base.carPlayDirectVideo, surface.carPlayDirectVideo)
     }
 
     @Test fun everyProfileCitesItsEvidenceAndOverridesSomething() {

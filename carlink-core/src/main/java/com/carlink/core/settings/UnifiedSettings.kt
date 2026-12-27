@@ -95,20 +95,14 @@ data class UnifiedSettings(
     /** The car's battery is shared: the driver's choice, else on for a DiLink whose BYD system answers. */
     val shareBattery: Boolean get() = shareCarData ?: CarDataSharing.defaultOn
 
-    /** [directionsOnNaviVolume] in effect on a car with [profile]. */
-    fun usesNaviVolume(profile: VehicleProfile): Boolean = profile == VehicleProfile.BYD_DILINK && directionsOnNaviVolume != false
+    /** [directionsOnNaviVolume] in effect. */
+    val usesNaviVolume: Boolean get() = directionsOnNaviVolume != false
 
-    /** [ambientMusicRhythm] in effect on a car with [profile]. */
-    fun usesAmbientRhythm(profile: VehicleProfile): Boolean = profile == VehicleProfile.BYD_DILINK && ambientMusicRhythm
+    /** [hideCarCallScreen] in effect. Off until chosen: it needs local ADB (appops), which the BYD SDK answering says nothing about. */
+    val hidesCarCallScreen: Boolean get() = hideCarCallScreen ?: false
 
-    /** [hideCarCallScreen] in effect on a car with [profile]. */
-    fun hidesCarCallScreen(profile: VehicleProfile): Boolean =
-        // Off until chosen: it needs local ADB (appops), which the BYD SDK answering says nothing about.
-        profile == VehicleProfile.BYD_DILINK && (hideCarCallScreen ?: false)
-
-    /** [dashboardCards] in effect on a car with [profile]. */
-    fun showsDashboardCards(profile: VehicleProfile): Boolean =
-        profile == VehicleProfile.BYD_DILINK && (dashboardCards ?: CarDataSharing.defaultOn)
+    /** [dashboardCards] in effect. */
+    val showsDashboardCards: Boolean get() = dashboardCards ?: CarDataSharing.defaultOn
 
     /**
      * Whether [engine]'s running session must start again for what changed since [before]: a phone is told
@@ -120,14 +114,11 @@ data class UnifiedSettings(
             // Android Auto sends its calls only to a car that asked when it connected; off takes the cards away at once.
             (engine == com.carlink.core.core.Engine.ANDROID_AUTO && !(before.dashboardCards ?: CarDataSharing.defaultOn) && (dashboardCards ?: CarDataSharing.defaultOn))
 
-    /** [pauseHomeWifi] in effect on a car with [profile]. */
-    fun pausesHomeWifi(profile: VehicleProfile): Boolean = pauseHomeWifi ?: (profile == VehicleProfile.BYD_DILINK)
+    /** [pauseHomeWifi] in effect. */
+    val pausesHomeWifi: Boolean get() = pauseHomeWifi ?: true
 
-    /**
-     * [keepBottomBar] in effect on a car with [profile]; null = nobody chose and the car is not a BYD,
-     * so the engines keep their own setting.
-     */
-    fun keepsBottomBar(profile: VehicleProfile): Boolean? = keepBottomBar ?: true.takeIf { profile == VehicleProfile.BYD_DILINK }
+    /** [keepBottomBar] in effect. */
+    val keepsBottomBar: Boolean get() = keepBottomBar ?: true
 
     /** Video plays in any gear: only with the video switch itself on. */
     val videoInAnyGear: Boolean get() = videoWhileParked && videoWhileDriving
@@ -186,8 +177,7 @@ class UnifiedSettingsStore(context: Context) {
         dayNight = enumOr(prefs.getString("day_night", null), DayNight.AUTOMATIC),
         nightStartMinute = prefs.getInt("night_start", 19 * 60),
         nightEndMinute = prefs.getInt("night_end", 7 * 60),
-        rightHandDrive = driveSide(prefs.getBoolean(KEY_DRIVE_SIDE_CHOSEN, false), prefs.getBoolean("right_hand_drive", false),
-            if (prefs.contains(KEY_STEREO_RIGHT)) prefs.getBoolean(KEY_STEREO_RIGHT, false) else null),
+        rightHandDrive = prefs.getBoolean("right_hand_drive", false),
         soundThroughCarBluetooth = prefs.getBoolean("sound_car_bluetooth", false),
         // Until saved once, follow the Music buffer an earlier version set in DiPlay (500 ms or 1 s was High).
         audioDelay = enumOr(prefs.getString("audio_delay", null),
@@ -234,9 +224,7 @@ class UnifiedSettingsStore(context: Context) {
 
     fun save(settings: UnifiedSettings) {
         // The driving side counts as chosen once the driver changes it from what CarLink showed.
-        val sideChosen = prefs.getBoolean(KEY_DRIVE_SIDE_CHOSEN, false) || settings.rightHandDrive != load().rightHandDrive
         prefs.edit()
-            .putBoolean(KEY_DRIVE_SIDE_CHOSEN, sideChosen)
             .putString("connection_method", settings.connectionMethod.name)
             .putString("car_hotspot_ssid", settings.carHotspot.ssid)
             .putString("car_hotspot_password", settings.carHotspot.password)
@@ -248,8 +236,7 @@ class UnifiedSettingsStore(context: Context) {
             .putString("day_night", settings.dayNight.name)
             .putInt("night_start", settings.nightStartMinute)
             .putInt("night_end", settings.nightEndMinute)
-            // Unchosen, the stored side stays as it was: writing the stereo's default would make it look chosen.
-            .apply { if (sideChosen) putBoolean("right_hand_drive", settings.rightHandDrive) }
+            .putBoolean("right_hand_drive", settings.rightHandDrive)
             .putBoolean("sound_car_bluetooth", settings.soundThroughCarBluetooth)
             .putString("audio_delay", settings.audioDelay.name)
             .putBoolean("send_location", settings.sendCarLocation)
@@ -291,11 +278,6 @@ class UnifiedSettingsStore(context: Context) {
     private inline fun <reified T : Enum<T>> enumOr(name: String?, default: T): T =
         name?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: default
 
-    /** The driver side an FYT/Joying stereo reported (HeadUnitSignals); the default until the driver chooses. */
-    fun saveStereoDriveSide(right: Boolean) {
-        prefs.edit().putBoolean(KEY_STEREO_RIGHT, right).apply()
-    }
-
     companion object {
         private const val PREFS = "carlink_unified"
         private const val KEY_PERFORMANCE_LOG = "performance_log"
@@ -303,15 +285,5 @@ class UnifiedSettingsStore(context: Context) {
         /** Only [UnifiedSettings.performanceLog], for either process's start, before the store is built. */
         fun performanceLog(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_PERFORMANCE_LOG, false)
-
-        private const val KEY_DRIVE_SIDE_CHOSEN = "drive_side_chosen"
-        private const val KEY_STEREO_RIGHT = "stereo_right_hand_drive"
-
-        /**
-         * Right-hand drive: the driver's choice once made, or a stored right (before the marker existed,
-         * right could only be the driver's choice), else the stereo's driver side, else left.
-         */
-        fun driveSide(chosen: Boolean, storedRight: Boolean, stereoRight: Boolean?): Boolean =
-            if (chosen || storedRight) storedRight else stereoRight ?: false
     }
 }

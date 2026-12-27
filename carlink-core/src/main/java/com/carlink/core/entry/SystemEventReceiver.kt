@@ -177,9 +177,8 @@ class SystemEventReceiver : BroadcastReceiver() {
         private const val TAG = "CarLink-BT"
 
         /**
-         * Boot, and the wake-ups of head units that sleep at ignition off instead of shutting down
-         * (FYT, GLSX, MediaTek IPO, Microntek/MTCD): the list DiAuto's BootCompleteReceiver had.
-         * Each must also be in the manifest's intent filter (SystemEventReceiverTest).
+         * Boot, including the quick-boot variants. Each must also be in the manifest's intent filter
+         * (SystemEventReceiverTest).
          */
         internal val BOOT_ACTIONS = setOf(
             Intent.ACTION_BOOT_COMPLETED,
@@ -187,13 +186,6 @@ class SystemEventReceiver : BroadcastReceiver() {
             "com.htc.intent.action.QUICKBOOT_POWERON",
             "com.mediatek.intent.action.QUICKBOOT_POWERON",
             "com.mediatek.intent.action.BOOT_IPO",
-            "com.fyt.boot.ACCON",
-            "com.glsx.boot.ACCON",
-            "android.intent.action.ACTION_MT_COMMAND_SLEEP_OUT",
-            "com.cayboy.action.ACC_ON",
-            "com.carboy.action.ACC_ON",
-            // Autochips-style quick boot (the stereo sleeps instead of powering off).
-            "autochips.intent.action.QB_POWERON",
         )
         /**
          * The session starts behind whatever the driver is doing, and only a phone that gets in brings CarLink

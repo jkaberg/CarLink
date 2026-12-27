@@ -1,6 +1,5 @@
 package com.carlink.app.gallery
 
-import com.carlink.core.settings.CarBrand
 import com.carlink.core.settings.WheelAction
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
@@ -232,34 +231,12 @@ private fun homeEntries(): List<GalleryEntry> = with(HomeFakes) { listOf(
         HomeContent(ui(link = LinkState(LinkStage.CONNECTED, Engine.ANDROID_AUTO, Transport.USB, pixel.name, 6, 6),
             phones = listOf(pixel.copy(connected = true), iphone), connectedSince = since), actions)
     },
-    // The stereo's Bluetooth is an external module apps cannot use (ExternalBluetoothProbe): cable advice, no Try again.
-    home("failed-external-bluetooth") {
-        HomeContent(ui(link = failed(LinkProblem.EXTERNAL_BLUETOOTH, engine = Engine.ANDROID_AUTO), phones = listOf(pixel)), actions)
-    },
-    // A ZJ socket stereo (#129): Android Auto goes through the module, so only CarPlay is named.
-    home("failed-external-bluetooth-carplay") {
-        HomeContent(ui(link = failed(LinkProblem.EXTERNAL_BLUETOOTH), stereo = com.carlink.core.detect.StereoBluetooth.ZJ_SOCKET)
-            .let { it.copy(connection = it.connection.copy(wirelessOnExternalBluetooth = true)) }, actions)
-    },
-    // Idle on such a stereo (issue #6, FYT/ZJ unit): the cable, before the driver taps a Connect that can only fail.
-    home("cable-only-iphone") {
-        HomeContent(ui(stereo = com.carlink.core.detect.StereoBluetooth.EXTERNAL_UNKNOWN, network = NetworkPreview(com.carlink.core.settings.WirelessPath.WIFI_DIRECT, null)), actions)
-    },
-    // Wireless through the stereo's Bluetooth module (experimental) could not reach the module.
-    home("failed-external-module") {
-        HomeContent(ui(link = failed(LinkProblem.EXTERNAL_MODULE, engine = Engine.ANDROID_AUTO), phones = listOf(pixel)), actions)
-    },
     // Android Auto's head unit server took the connection and went silent: restart it (#84).
     home("failed-head-unit-server-stuck") {
         HomeContent(ui(link = failed(LinkProblem.HEAD_UNIT_SERVER_STUCK, engine = Engine.ANDROID_AUTO), phones = listOf(pixel)), actions)
     },
     home("failed-engine") {
         HomeContent(ui(link = failed(LinkProblem.ENGINE, engine = Engine.ANDROID_AUTO), phones = listOf(pixel, iphone)), actions)
-    },
-    // Which Bluetooth phones use, on a stereo with its own Bluetooth module.
-    home("sheet-bluetooth", opensWindow = true) {
-        HomeContent(ui(phones = listOf(iphone, pixel)), actions)
-        com.carlink.app.ui.home.BluetoothSheet(useAndroid = true, onPick = {}, onSettings = {}, onDismiss = {})
     },
     home("sheet-phones", opensWindow = true) {
         val ui = ui(phones = listOf(iphone, pixel, unknown))
@@ -277,15 +254,6 @@ private fun diagnosticsEntries(): List<GalleryEntry> = listOf(
         DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null,
             listOf(com.carlink.app.diagnostics.Checks.wifiDirect(hasFeature = true, skippedSince = 1_796_212_800_000L)), previewLog()),
             GalleryDiagnosticsActions)
-    },
-    // An FYT-type stereo whose Bluetooth is a ZLink-type module: the warning keeps the summary from "Everything looks ready".
-    GalleryEntry("diagnostics", "stereo-bluetooth-external") {
-        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null, com.carlink.app.ui.diagnostics.previewStereoChecks(),
-            previewLog()), GalleryDiagnosticsActions)
-    },
-    GalleryEntry("diagnostics", "stereo-bluetooth-maybe") {
-        DiagnosticsPage(DiagnosticsUi(LinkState.Idle, null, null, com.carlink.app.ui.diagnostics.previewStereoChecks(likely = false),
-            previewLog()), GalleryDiagnosticsActions)
     },
     GalleryEntry("diagnostics", "connecting") {
         val started = remember { SystemClock.elapsedRealtime() - 12_000 }
@@ -366,11 +334,6 @@ private fun settingsEntries(): List<GalleryEntry> = listOf(
         SettingsContent(settingsPreviewUi().copy(rootAvailable = true), SettingsPreviewActions, onBack = {},
             page = MenuPage.CONNECTION, initialAdvanced = Engine.CARPLAY)
     },
-    GalleryEntry("settings", "connection-external-module") {
-        SettingsContent(settingsPreviewUi().copy(stereoBluetoothExternal = true, stereoBluetoothFyt = true,
-            connection = settingsPreviewUi().connection.copy(wirelessOnExternalBluetooth = true)), SettingsPreviewActions, onBack = {},
-            page = MenuPage.CONNECTION, initialAdvanced = Engine.CARPLAY)
-    },
     GalleryEntry("settings", "connection-same-wifi-wired") {
         val ui = settingsPreviewUi()
         SettingsContent(ui.copy(unified = ui.unified.copy(connectionMethod = com.carlink.core.settings.ConnectionMethod.SAME_WIFI,
@@ -421,11 +384,6 @@ private fun settingsEntries(): List<GalleryEntry> = listOf(
         SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.GENERAL,
             initialSheet = SheetKey.of(EssentialSheet.BACKUP))
     },
-    // Settings › Car with the car brand row (Hyundai chosen on a generic screen); Navigation's rows are here too.
-    GalleryEntry("settings", "car-brand") {
-        SettingsContent(settingsPreviewUi(byd = false, carBrand = CarBrand.HYUNDAI), SettingsPreviewActions, onBack = {},
-            page = MenuPage.CAR)
-    },
     GalleryEntry("settings", "car-advanced") {
         SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {},
             page = MenuPage.CAR, initialAdvanced = Engine.ANDROID_AUTO)
@@ -445,27 +403,18 @@ private fun settingsEntries(): List<GalleryEntry> = listOf(
     GalleryEntry("settings", "dialog-restore", opensWindow = true) {
         SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.GENERAL)
         com.carlink.app.ui.settings.RestoreConfirmDialog(com.carlink.app.ui.settings.SettingsBackup.parse(
-            """{"format":"carlink-settings","version":1,"created":1762950000000,"passwords":false,"carBrand":"HYUNDAI",
+            """{"format":"carlink-settings","version":1,"created":1762950000000,"passwords":false,
             "settings":{"carlink_unified":{"interface_size":"LARGE","day_night":"NIGHT"},"carlink":{"theme_mode":"DARK"}}}"""),
             onConfirm = {}, onDismiss = {})
     },
-    GalleryEntry("settings", "sheet-car-brand", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(byd = false, carBrand = CarBrand.HYUNDAI), SettingsPreviewActions, onBack = {},
-            page = MenuPage.CAR, initialSheet = SheetKey.of(EssentialSheet.CAR_BRAND))
-    },
-    // The brand sheet with BYD chosen: the DiLink extras explained.
-    GalleryEntry("settings", "sheet-car-brand-byd", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(byd = true), SettingsPreviewActions, onBack = {},
-            page = MenuPage.CAR, initialSheet = SheetKey.of(EssentialSheet.CAR_BRAND))
-    },
     // Settings › Car › Steering-wheel buttons: four learned (one a vendor code with no Android name).
     GalleryEntry("settings", "sheet-wheel-keys", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(byd = false, wheelKeys = previewWheelKeys), SettingsPreviewActions, onBack = {},
+        SettingsContent(settingsPreviewUi(wheelKeys = previewWheelKeys), SettingsPreviewActions, onBack = {},
             page = MenuPage.CAR, initialSheet = SheetKey.of(EssentialSheet.WHEEL_KEYS))
     },
     // Learn pressed: waiting for the button, with the countdown and Cancel.
     GalleryEntry("settings", "sheet-wheel-keys-learning", opensWindow = true) {
-        SettingsContent(settingsPreviewUi(byd = false, wheelKeys = previewWheelKeys), SettingsPreviewActions, onBack = {},
+        SettingsContent(settingsPreviewUi(wheelKeys = previewWheelKeys), SettingsPreviewActions, onBack = {},
             page = MenuPage.CAR)
         com.carlink.app.ui.settings.WheelKeysSheet(previewWheelKeys, onChange = {}, onDismiss = {},
             initialLearning = WheelAction.ANSWER)
@@ -474,7 +423,7 @@ private fun settingsEntries(): List<GalleryEntry> = listOf(
     GalleryEntry("settings", "navigation") {
         SettingsContent(settingsPreviewUi(), SettingsPreviewActions, onBack = {}, page = MenuPage.CAR)
     },
-    // #115: Share battery on, with its car model and plugs (BYD only), scrolled to the Battery group.
+    // #115: Share battery on, with its car model and plugs, scrolled to the Battery group.
     GalleryEntry("settings", "navigation-battery") {
         SettingsContent(settingsPreviewUi(shareBattery = true), SettingsPreviewActions, onBack = {}, page = MenuPage.CAR,
             initialItem = 3)

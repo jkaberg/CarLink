@@ -117,9 +117,6 @@ object GitHubIssueReport {
         val phoneOs: String? = null,
     )
 
-    /** What the stereo Bluetooth probe found (ExternalBluetoothProbe). */
-    data class StereoBluetooth(val classification: String, val evidence: String)
-
     data class Facts(
         val versionName: String,
         val versionCode: Int,
@@ -129,8 +126,6 @@ object GitHubIssueReport {
         /** Home's message in the driver's words: its headline and sentence, when something failed. */
         val problemTitle: String?,
         val problemBody: String?,
-        val carBrand: String?,
-        val stereoBluetooth: StereoBluetooth?,
         /** The merged connection log, newest first (ConnectionLog.read: addresses already masked). */
         val log: List<LogLine>,
         /** Saved Wi-Fi and hotspot passwords: replaced wherever they appear, whatever the line says around them. */
@@ -202,7 +197,6 @@ object GitHubIssueReport {
         phone(facts.session)?.let { head["phone"] = it }
         projection(facts.session)?.let { head["projection"] = it }
         connection(facts.session)?.let { head["connection"] = it }
-        head["car_brand"] = facts.carBrand ?: "Other / Generic"
         for (key in head.keys.toList()) head[key] = clean(head.getValue(key), facts.secrets)
 
         // The short link (QR code): the form's fields, the error and as much of the error log as a QR
@@ -302,7 +296,6 @@ object GitHubIssueReport {
             s?.reason?.takeIf { it.name != s.problem?.name }?.let { "reason=$it" },
             s?.engine?.let { timeline(facts.log, it) }?.substringAfterLast(" · ")?.let { "stop=$it" },
             h?.let { "ram=${it.totalRamMb}MB" + if (it.lowRamDevice) "(low)" else "" },
-            facts.stereoBluetooth?.let { "bt=${it.classification}" },
             facts.quirkProfile?.let { "quirks=$it" },
         ).joinToString(" ")
     }
@@ -384,7 +377,6 @@ object GitHubIssueReport {
             blocks += (if (i == 0) 0 else 4) to sessionBlock(facts, session, short, labelled = facts.sessions.size > 1 && i == 0)
         }
         if (!short) facts.settings?.let { blocks += 1 to "Settings: $it" }
-        facts.stereoBluetooth?.let { blocks += 2 to "Stereo Bluetooth: ${it.classification}" + if (short) "" else " (${it.evidence})" }
         if (!short) performance(facts)?.let { blocks += 3 to it }
         val tail = if (short) "" else "\nWhat I did and what I expected (please fill in): "
         var used = encode(head + "Technical detail:\n" + tail).length

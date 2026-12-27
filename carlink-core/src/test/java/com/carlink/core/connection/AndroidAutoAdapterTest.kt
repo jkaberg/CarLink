@@ -9,7 +9,6 @@ import com.carlink.core.connection.aa.AaProtocol as P
 import com.carlink.core.connection.aa.AaSessionTracker
 import com.carlink.core.core.Engine
 import com.carlink.core.core.Transport
-import com.carlink.core.settings.VehicleProfile
 import com.carlink.core.settings.WirelessPath
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,8 +34,8 @@ class AndroidAutoAdapterTest {
 
     private var keepIdle = 0L
 
-    private fun adapter(profile: VehicleProfile = VehicleProfile.GENERIC) = AndroidAutoAdapter(
-        app, { profile }, { commands += it }, { alive }, SystemClock::elapsedRealtime,
+    private fun adapter() = AndroidAutoAdapter(
+        app, { commands += it }, { alive }, SystemClock::elapsedRealtime,
         AaSessionTracker.Limits(), stopTimeoutMillis = 20_000, removeLeftoverGroup = { done -> groupRemovals++; done() },
         keepIdleMillis = { keepIdle }, cards = cards,
     ).also { adapters += it }
@@ -60,7 +59,7 @@ class AndroidAutoAdapterTest {
 
     @Test fun `the phone's song and call reach the dashboard until the session stops`() {
         cardsOn = true
-        val adapter = adapter(VehicleProfile.BYD_DILINK)
+        val adapter = adapter()
         adapter.start(wirelessPlan()) { events += it }
         assertTrue(commands.first().getBooleanExtra(P.EXTRA_DASHBOARD, false))
         engineEvent(P.KIND_SONG, "s")
@@ -72,7 +71,7 @@ class AndroidAutoAdapterTest {
     }
 
     @Test fun `with the dashboard cards off the phone is not asked`() {
-        adapter(VehicleProfile.BYD_DILINK).start(wirelessPlan()) { events += it }
+        adapter().start(wirelessPlan()) { events += it }
         assertFalse(commands.first().hasExtra(P.EXTRA_DASHBOARD))
         assertFalse("start" in shown)
     }
@@ -106,18 +105,17 @@ class AndroidAutoAdapterTest {
         idle()
     }
 
-    private fun started(profile: VehicleProfile = VehicleProfile.GENERIC) = adapter(profile).also {
+    private fun started() = adapter().also {
         alive = true
         it.start(wirelessPlan()) { e -> events += e }
         idle()
     }
 
-    @Test fun startSendsTheWirelessCommandWithPhoneAndProfile() {
-        val a = started(VehicleProfile.BYD_DILINK)
+    @Test fun startSendsTheWirelessCommandWithPhone() {
+        val a = started()
         val start = commands.single()
         assertEquals(P.COMMAND_START_WIRELESS, command(start))
         assertEquals("AA:BB:CC:DD:EE:FF", start.getStringExtra(P.EXTRA_ADDRESS))
-        assertEquals("BYD_DILINK", start.getStringExtra(P.EXTRA_VEHICLE_PROFILE))
         assertEquals(listOf(AdapterEvent.Progress(1, 4, ProgressStage.WAITING_FOR_PHONE)), events)
         assertTrue(a.hasSession())
         assertEquals(Engine.ANDROID_AUTO, a.engine)

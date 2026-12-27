@@ -18,7 +18,6 @@ import com.carlink.core.connection.aa.AaProtocol
 import com.carlink.core.connection.aa.AaSessionTracker
 import com.carlink.core.core.Engine
 import com.carlink.core.core.Transport
-import com.carlink.core.settings.VehicleProfile
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -37,7 +36,6 @@ import java.util.concurrent.atomic.AtomicLong
  */
 class AndroidAutoAdapter internal constructor(
     context: Context,
-    private val vehicleProfile: () -> VehicleProfile,
     sendCommand: ((Intent) -> Unit)?,
     processAlive: (() -> Boolean)?,
     private val clock: () -> Long,
@@ -59,14 +57,13 @@ class AndroidAutoAdapter internal constructor(
     private val keepIdleMillis: () -> Long = { if (com.carlink.core.perf.Perf.experiments?.current?.isOn(com.carlink.core.perf.Perf.P2P_KEEP_GROUP) == true) P2pKeep.IDLE_MILLIS else 0L },
 ) : EngineAdapter {
 
-    /** [vehicleProfile] gates BYD-only engine behaviour per session (DA§12). */
-    constructor(context: Context, vehicleProfile: () -> VehicleProfile = { VehicleProfile.GENERIC }) :
-        this(context, vehicleProfile, null, null, SystemClock::elapsedRealtime, AaSessionTracker.Limits(), STOP_TIMEOUT_MILLIS,
-            ev = com.carlink.core.connection.aa.EvBatteryFeed(context, { com.carlink.core.settings.UnifiedSettingsStore(context).load() }, vehicleProfile),
+    constructor(context: Context) :
+        this(context, null, null, SystemClock::elapsedRealtime, AaSessionTracker.Limits(), STOP_TIMEOUT_MILLIS,
+            ev = com.carlink.core.connection.aa.EvBatteryFeed(context, { com.carlink.core.settings.UnifiedSettingsStore(context).load() }),
             screenOn = { context.applicationContext.getSystemService(android.os.PowerManager::class.java)?.isInteractive != false },
-            carMusicLink = com.carlink.core.connection.aa.AaCarMusicLink(context.applicationContext, vehicleProfile),
-            motion = com.carlink.core.connection.aa.AaMotionFeed(context, { com.carlink.core.settings.UnifiedSettingsStore(context).load() }, vehicleProfile),
-            cards = DashboardCards(context.applicationContext) { com.carlink.core.settings.UnifiedSettingsStore(context).load().showsDashboardCards(vehicleProfile()) })
+            carMusicLink = com.carlink.core.connection.aa.AaCarMusicLink(context.applicationContext),
+            motion = com.carlink.core.connection.aa.AaMotionFeed(context, { com.carlink.core.settings.UnifiedSettingsStore(context).load() }),
+            cards = DashboardCards(context.applicationContext) { com.carlink.core.settings.UnifiedSettingsStore(context).load().showsDashboardCards })
 
     override val engine = Engine.ANDROID_AUTO
 
@@ -133,7 +130,7 @@ class AndroidAutoAdapter internal constructor(
         val s = session ?: return@receiver
         if (kind == "SESSION_ENDED") cards?.clear()
         // Only where a restart changes something: wireless, and music that was not compressed yet.
-        if (kind == AaProtocol.KIND_MUSIC_BROKE_UP && (s.plan.transport != Transport.WIRELESS || !MusicLink(app).brokeUp(vehicleProfile()))) return@receiver
+        if (kind == AaProtocol.KIND_MUSIC_BROKE_UP && (s.plan.transport != Transport.WIRELESS || !MusicLink(app).brokeUp())) return@receiver
         if (kind == "PHONE_INFO") return@receiver learnPhone(s.plan, detail)
         deliver(s, s.tracker.onEvent(kind, detail, clock()))
     }
@@ -302,7 +299,6 @@ class AndroidAutoAdapter internal constructor(
         Log.i(TAG, "start transport=${plan.transport} path=${plan.path} phone=${plan.phoneAddress != null} attempt=${plan.attempt} self=${plan.selfMode}")
         deliver(s, tracker.begin(now))
         deliver(s, tracker.onScreen(screenOn(), now))
-        val profile = vehicleProfile().name
         val batteryExtras = runCatching { ev?.startExtras() }.onFailure { Log.w(TAG, "EV: $it") }.getOrNull() ?: {}
         val motionExtras = runCatching { motion?.startExtras() }.getOrNull() ?: {}
         val dashboard = cards?.wanted() == true
@@ -316,16 +312,14 @@ class AndroidAutoAdapter internal constructor(
             batteryExtras(); motionExtras(); ttffExtras()
             if (dashboard) putExtra(AaProtocol.EXTRA_DASHBOARD, true)
         }
-        if (plan.selfMode) send(AaProtocol.COMMAND_START_SELF) { putExtra(AaProtocol.EXTRA_VEHICLE_PROFILE, profile); evExtras() }
+        if (plan.selfMode) send(AaProtocol.COMMAND_START_SELF) { evExtras() }
         else when (plan.transport) {
             Transport.WIRELESS -> send(AaProtocol.COMMAND_START_WIRELESS) {
                 putExtra(AaProtocol.EXTRA_ADDRESS, plan.pokeAddress)
-                putExtra(AaProtocol.EXTRA_VEHICLE_PROFILE, profile)
                 evExtras()
             }
             Transport.USB -> send(AaProtocol.COMMAND_START_USB) {
                 putExtra(AaProtocol.EXTRA_ADDRESS, plan.phoneAddress)
-                putExtra(AaProtocol.EXTRA_VEHICLE_PROFILE, profile)
                 plan.usbAttach?.let(::usbDevice)?.let { putExtra(AaProtocol.EXTRA_USB_DEVICE, it) }
                 evExtras()
             }

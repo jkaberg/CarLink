@@ -91,15 +91,12 @@ object CarLinkCore {
         installed = config
         // Both processes ask for USB access; each times the attaches itself (UsbAttachTimes).
         com.carlink.core.detect.UsbAttachTimes.watch(app)
-        com.carlink.core.settings.CoagentUnit.install(app) // Changan/Coagent units only (#99)
-        ScreenIll.install(app) // units with SETTING_SCREEN_ILL only (#125)
         // The BYD SDK in this process, the only way to the car's data (both engines use it); nothing loads before a call.
         com.carlink.byd.BydCar.logSink = { EventLog.add("BydCar", it) }
         com.carlink.byd.BydCar.install(app)
         if (isAndroidAutoProcess(app)) {
             nameCarForPhone(app, config.accessoryName)
-            // No sticky or self-restarting engine (DA§10.6.1), no BYD window claim off a BYD
-            // (DA§12 #8), engine events and states to the main process.
+            // No sticky or self-restarting engine (DA§10.6.1), engine events and states to the main process.
             AaEngineHooks.install(app)
         } else {
             EventLog.attachFile(java.io.File(app.filesDir, "logs"))
@@ -109,15 +106,11 @@ object CarLinkCore {
             val paths = PathMemory(app)
             com.carlink.core.detect.KnownPhones(app).dropUnprovenAndroid { paths.lastWorking(com.carlink.core.core.Engine.ANDROID_AUTO, it) != null }
                 .takeIf { it.isNotEmpty() }?.let { EventLog.add("CarLink", "dropped ${it.size} guessed Android phone type(s)") }
-            // Once per app start: what this stereo's Bluetooth is (its own thread; ~300 ms at most
-            // for the port check). Its block goes into carlink.log; pre-flight reads it.
-            com.carlink.core.detect.ExternalBluetoothProbe.start(app)
             nameCarForIphone(app, config.accessoryName)
-            // The car's name, the vehicle profile's BYD gate, the waiting view (DIPLAY.md §12, F2).
-            CarPlayAdapter.install(app, Connection.vehicleProfile(app))
+            // The car's name, the BYD integrations, the waiting view (DIPLAY.md §12, F2).
+            CarPlayAdapter.install(app)
             CarPlayWaitingView.register(config.waitingView)
             UsbWatcher.get(app).start()
-            HeadUnitSignals.install(app)
             app.registerComponentCallbacks(MemoryTrimmer)
             deferStartupWork(app)
         }

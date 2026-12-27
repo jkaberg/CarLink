@@ -21,7 +21,6 @@ import com.carlink.core.detect.HostFacts
 import com.carlink.core.detect.HostKind
 import com.carlink.core.detect.PairedPhone
 import com.carlink.core.detect.PhoneFacts
-import com.carlink.core.settings.CarBrand
 import com.carlink.core.settings.InterfaceSize
 import com.carlink.core.settings.WirelessPath
 
@@ -37,12 +36,10 @@ enum class SetupStep(val chapter: Chapter?) {
     CONNECT(Chapter.CONNECT), DONE(Chapter.DONE),
 }
 
-/** What this screen is in. Mobile: this phone is the screen. Only the first two take a brand. */
+/** What this screen is in. Mobile: this phone is the screen. */
 enum class DeviceType(@param:StringRes val label: Int) {
-    CAR(R.string.carlink_setup_device_car), TWO_WHEELER(R.string.carlink_setup_device_two_wheeler),
-    TABLET(R.string.carlink_setup_device_tablet), MOBILE(R.string.carlink_setup_device_mobile);
-
-    val hasBrand: Boolean get() = this == CAR || this == TWO_WHEELER
+    CAR(R.string.carlink_setup_device_car),
+    TABLET(R.string.carlink_setup_device_tablet), MOBILE(R.string.carlink_setup_device_mobile)
 }
 
 /** The setup's rules as pure functions: the walk between screens, and what is answered from facts already known. */
@@ -66,13 +63,6 @@ object SetupFlow {
     /** Back from the first screen (or the one the setup opened at) only leaves; null means leave. */
     fun back(step: SetupStep, start: SetupStep): SetupStep? =
         if (step == start || step == SetupStep.HELLO) null else SetupStep.entries[step.ordinal - 1]
-
-    /** The brand chips for [type]: its own makes then Other; none for Tablet and Mobile. */
-    fun brandsFor(type: DeviceType): List<CarBrand> = when (type) {
-        DeviceType.CAR -> CarBrand.entries.filter { !it.motorcycle && it != CarBrand.OTHER } + CarBrand.OTHER
-        DeviceType.TWO_WHEELER -> CarBrand.entries.filter { it.motorcycle } + CarBrand.OTHER
-        else -> emptyList()
-    }
 
     /** What this device already says it is: only when the detection is sure. The driver can still change it. */
     fun deviceFrom(facts: HostFacts): DeviceType? = if (facts.confidence != Confidence.HIGH) null else when (facts.kind) {
@@ -208,10 +198,6 @@ object SetupPermissions {
 data class SetupUi(
     val step: SetupStep,
     val permissions: List<SetupPermission>,
-    /** The driver's car brand; null until they choose. */
-    val carBrand: CarBrand?,
-    /** BYD on a BYD DiLink unit, else null. */
-    val detectedBrand: CarBrand?,
     val pairing: PairingSession.State,
     /** This screen's Bluetooth name, as phones list it; null while Bluetooth is off or unreadable. */
     val carName: String?,
@@ -225,11 +211,9 @@ data class SetupUi(
     val knownPhones: List<PairedPhone> = emptyList(),
     /** "Plug in with a cable instead" was chosen. */
     val cable: Boolean = false,
-    /** This stereo's Bluetooth is an external module apps cannot use: wireless cannot start here yet. */
-    val wirelessUnavailable: Boolean = false,
     /** CarPlay's and Android Auto's interface size, offered on [SetupStep.DONE]. */
     val interfaceSize: InterfaceSize = InterfaceSize.MEDIUM,
-    /** Enabled vendor projection apps that take the phone first (ZLink, FYT's Car Link), by name. */
+    /** Enabled vendor projection apps that take the phone first (ZLink and the like), by name. */
     val otherApps: List<String> = emptyList(),
     /** What this screen is in. */
     val deviceType: DeviceType = DeviceType.CAR,
@@ -273,7 +257,6 @@ interface SetupActions {
     /** "Not now" on a just-in-time ask. */
     fun decline(item: SetupItem) {}
     fun chooseDevice(type: DeviceType) {}
-    fun setCarBrand(brand: CarBrand) {}
     fun choosePhone(kind: PhoneKind) {}
     fun setInterfaceSize(size: InterfaceSize) {}
     fun makeVisible() {}

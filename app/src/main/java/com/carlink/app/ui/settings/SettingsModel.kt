@@ -23,8 +23,6 @@ import com.carlink.core.settings.Picture
 import com.carlink.core.settings.SettingsCategory
 import com.carlink.core.settings.Tier
 import com.carlink.core.settings.UnifiedSettings
-import com.carlink.core.settings.CarBrand
-import com.carlink.core.settings.VehicleProfile
 import java.util.Locale
 import kotlin.math.abs
 
@@ -39,8 +37,6 @@ data class SettingsUi(
     val display: DisplayPrefs,
     /** The car's current Wi-Fi when readable: offered as a one-tap fill for "Same Wi-Fi". */
     val joinedWifi: String?,
-    /** BYD head units also show directions on the HUD and instrument cluster. */
-    val isByd: Boolean,
     val versionName: String,
     /**
      * The engines' current values of Advanced and Lab settings by [AdvancedSetting.id]: "true" or
@@ -49,22 +45,13 @@ data class SettingsUi(
     val advancedValues: Map<String, String>?,
     /** Android lets CarLink draw over other apps (the floating switcher needs it). */
     val overlayAllowed: Boolean = true,
-    /** Settings › Car › Car brand: the driver's choice, and what this screen looks like. */
-    /** The driver's car brand; null until they choose. */
-    val carBrand: CarBrand? = null,
-    /** BYD on a BYD DiLink unit, else null. */
-    val detectedBrand: CarBrand? = null,
-    /** This stereo's Bluetooth looks like an external module (detect/ExternalBluetoothProbe found signs of one). */
-    val stereoBluetoothExternal: Boolean = false,
-    /** That module is FYT's, whose own "Car Link" app (com.syu.carlink) must be disabled for the module route. */
-    val stereoBluetoothFyt: Boolean = false,
     /** "CarPlay" / "Android Auto" while a session shows a picture: Settings offers the way back to it. */
     val liveEngine: String? = null,
     /** Paired phones: Connection › "Forget and re-pair" offers them. */
     val phones: List<com.carlink.core.detect.PairedPhone> = emptyList(),
     /** An `su` binary exists on disk (checked by file, never by running it): Root mode is offered. */
     val rootAvailable: Boolean = false,
-    /** Enabled vendor projection apps that take the phone first (ZLink, FYT's Car Link), by name. */
+    /** Enabled vendor projection apps that take the phone first (ZLink and the like), by name. */
     val otherProjectionApps: List<String> = emptyList(),
     /** An Ethernet network with an address is up (read off the main thread when Settings opens): "Same Wi-Fi over cable" is offered. */
     val ethernetPresent: Boolean = false,
@@ -72,7 +59,7 @@ data class SettingsUi(
     val finishCount: Int = 0,
     /** BYD's "Background start disabled" list exists here. */
     val backgroundStartList: Boolean = false,
-    /** Whether the BYD system gave CarLink data when Settings opened; null while unknown or not a BYD. */
+    /** Whether the car gave CarLink data when Settings opened; null while unknown. */
     val carAccess: com.shilapi.xcertplay.hud.BydAdbAccess.State? = null,
     /** The screen dimmer's step (0 = off), offered while a phone's picture runs. */
     val dimmer: Int = 0,
@@ -87,17 +74,11 @@ interface SettingsActions {
     fun setAutoConnectBluetooth(on: Boolean) {}
     /** "Start when a phone connects": the cable and Bluetooth start switches together. */
     fun setAutoStart(on: Boolean) { setAutoConnectUsb(on); setAutoConnectBluetooth(on) }
-    /** The Bluetooth chooser (a stereo whose Bluetooth is a separate module). */
-    fun setBluetoothChoice(choice: com.carlink.core.settings.BluetoothChoice) {}
     fun setAutoConnectUsb(on: Boolean) {}
     fun setStartOnBoot(on: Boolean) {}
     fun setFloatingSwitcher(on: Boolean) {}
     /** The screen dimmer (switcher/ScreenDimmer): stays on until the session ends or the driver turns it off. */
     fun setDimmer(level: Int) {}
-    /** "Wireless through the stereo's Bluetooth module (experimental)" (CarLinkPreferences.wirelessOnExternalBluetooth). */
-    fun setWirelessOnExternalBluetooth(on: Boolean) {}
-    /** "Always use the stereo's Bluetooth" (CarLinkPreferences.useStereoBluetooth; Home's chooser). */
-    fun setUseStereoBluetooth(on: Boolean) {}
     /** Root mode (CarLinkPreferences.rootMode). */
     fun setRootMode(on: Boolean) {}
     /** "Switch the car hotspot on" (CarLinkPreferences.autoCarHotspot). */
@@ -119,8 +100,6 @@ interface SettingsActions {
     fun setAdvanced(setting: AdvancedSetting, value: String) {}
     fun openBluetoothSettings() {}
     fun openAppSettings() {}
-    /** Stores the car brand (applies from the next connection). */
-    fun setCarBrand(brand: CarBrand) {}
     fun navigate(route: Route) {}
     /** Brings the live projection back to the front. */
     fun returnToProjection() {}
@@ -179,7 +158,7 @@ internal val SettingsCategory.icon: Int
 
 /** The bottom sheets Settings opens; saved by [key] so a rotation keeps the sheet open. */
 internal enum class EssentialSheet {
-    CONNECTION_METHOD, CAR_HOTSPOT, SAME_WIFI, PICTURE, INTERFACE_SIZE, NIGHT_START, NIGHT_END, CAR_BRAND, WHEEL_KEYS, MIC_GAIN,
+    CONNECTION_METHOD, CAR_HOTSPOT, SAME_WIFI, PICTURE, INTERFACE_SIZE, NIGHT_START, NIGHT_END, WHEEL_KEYS, MIC_GAIN,
     /** Media, directions and call levels together. */
     LEVELS,
     /** Back up and restore. */
@@ -222,27 +201,6 @@ internal fun connectionMethodLabel(method: ConnectionMethod): String = stringRes
         ConnectionMethod.HEADUNIT_SERVER -> R.string.carlink_settings_method_server
     },
 )
-
-@Composable
-internal fun vehicleLabel(profile: VehicleProfile): String = stringResource(
-    when (profile) {
-        VehicleProfile.GENERIC -> R.string.carlink_settings_car_generic
-        VehicleProfile.BYD_DILINK -> R.string.carlink_settings_car_byd
-    },
-)
-
-/** What a car brand reads as: its name, "Other / not listed", or "Other / Generic" when none was chosen or detected. */
-@Composable
-internal fun carBrandLabel(brand: CarBrand?): String = when (brand) {
-    null -> stringResource(R.string.carlink_settings_car_not_chosen)
-    CarBrand.OTHER -> stringResource(R.string.carlink_settings_car_other)
-    else -> brand.displayName
-}
-
-/** "Detected: BYD (DiLink)" or "Detected: Generic", the hint under the car brand. */
-@Composable
-internal fun detectedCarLabel(detected: CarBrand?): String =
-    stringResource(R.string.carlink_settings_car_detected, vehicleLabel(detected?.profile ?: VehicleProfile.GENERIC))
 
 @Composable
 internal fun pictureLabel(picture: Picture): String = stringResource(

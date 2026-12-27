@@ -189,8 +189,6 @@ private fun pathLabel(path: String): String =
 private fun problemName(record: ProblemRecord): String = stringResource(when (record.kind) {
     FailureReason.PHONE_DID_NOT_ANSWER.name -> R.string.carlink_diag_problem_no_answer
     FailureReason.BLUETOOTH.name, FailureReason.BLUETOOTH_UNUSABLE.name -> R.string.carlink_diag_problem_bluetooth
-    FailureReason.EXTERNAL_BLUETOOTH.name -> R.string.carlink_diag_problem_external_bt
-    FailureReason.EXTERNAL_MODULE.name -> R.string.carlink_diag_problem_external_module
     FailureReason.PHONE_REFUSED_WIFI.name -> R.string.carlink_diag_problem_refused_wifi
     FailureReason.PHONE_NEVER_REACHED_CAR.name -> R.string.carlink_diag_problem_unreached
     FailureReason.PHONE_WIFI_OFF.name, FailureReason.PHONE_DID_NOT_JOIN.name -> R.string.carlink_diag_problem_wifi_off

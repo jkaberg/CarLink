@@ -2,9 +2,6 @@ package com.carlink.core.settings
 
 import android.content.Context
 
-/** Which Bluetooth carries wireless projection on a stereo whose Bluetooth is a separate module (Settings › Connection). */
-enum class BluetoothChoice { AUTOMATIC, SCREEN, MODULE }
-
 /**
  * How and when phones connect. Engine settings stay in each engine; a host's own screen
  * preferences (CarLink's are `ui.UiPreferences`) live in the host.
@@ -27,13 +24,6 @@ class CarLinkPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_START_ON_BOOT, false)
         set(value) = prefs.edit().putBoolean(KEY_START_ON_BOOT, value).apply()
 
-    /**
-     * "Wireless through the stereo's Bluetooth module (experimental)": where this stereo's
-     * Bluetooth is an external module (detect/ExternalBluetoothProbe), CarLink stops blocking
-     * wireless and wireless Android Auto runs its handshake through the module
-     * (DeviceEnvironment.moduleRoute). Off by default: untested on hardware. It replaced "Try
-     * wireless on this stereo anyway" and keeps its key.
-     */
     /** Settings › Connection › Root mode (advanced): grants and projection tweaks through `su` (RootMode). */
     var rootMode: Boolean
         get() = prefs.getBoolean(KEY_ROOT_MODE, false)
@@ -48,46 +38,6 @@ class CarLinkPreferences(context: Context) {
     var androidAutoOnScreen: Boolean
         get() = prefs.getBoolean(KEY_AA_ON_SCREEN, false)
         set(value) = prefs.edit().putBoolean(KEY_AA_ON_SCREEN, value).apply()
-
-    // On by default (2026-11-04): a stereo with an external module connects wirelessly through it
-    // out of the box, CarPlay included; the driver can still turn it off (Settings › Connection).
-    /**
-     * The driver chose this screen's own (Android) Bluetooth over a detected external module (Home's
-     * Bluetooth chip). CarLink then treats the stereo as one without a module.
-     */
-    var useAndroidBluetooth: Boolean
-        get() = prefs.getBoolean(KEY_USE_ANDROID_BT, false)
-        set(value) = prefs.edit().putBoolean(KEY_USE_ANDROID_BT, value).apply()
-
-    /**
-     * The driver chose the stereo's Bluetooth module (Home's chip, or Settings › Connection). CarLink
-     * then uses the module even when the probe judged it a likely false positive because a phone is
-     * also paired with Android's Bluetooth: on a ZLink head unit that re-pairs the iPhone with Android
-     * at every start, only the module carries CarPlay's iAP2.
-     */
-    var useStereoBluetooth: Boolean
-        get() = prefs.getBoolean(KEY_USE_STEREO_BT, false)
-        set(value) = prefs.edit().putBoolean(KEY_USE_STEREO_BT, value).apply()
-
-    var wirelessOnExternalBluetooth: Boolean
-        get() = prefs.getBoolean(KEY_WIRELESS_EXTERNAL_BT, true)
-        set(value) = prefs.edit().putBoolean(KEY_WIRELESS_EXTERNAL_BT, value).apply()
-
-    /**
-     * The three Bluetooth switches as one choice: this screen's own Bluetooth ([useAndroidBluetooth]), the stereo's module
-     * ([useStereoBluetooth]), or CarLink's own judgement (neither). Setting it keeps "wireless through the module" on.
-     */
-    var bluetoothChoice: BluetoothChoice
-        get() = when {
-            useAndroidBluetooth -> BluetoothChoice.SCREEN
-            useStereoBluetooth -> BluetoothChoice.MODULE
-            else -> BluetoothChoice.AUTOMATIC
-        }
-        set(value) {
-            useAndroidBluetooth = value == BluetoothChoice.SCREEN
-            useStereoBluetooth = value == BluetoothChoice.MODULE
-            wirelessOnExternalBluetooth = true
-        }
 
     /**
      * Set when the driver cancels or disconnects; cleared when they connect again, and on its own
@@ -107,9 +57,6 @@ class CarLinkPreferences(context: Context) {
         private const val KEY_AUTO_USB = "auto_connect_usb"
         private const val KEY_AUTO_BLUETOOTH = "auto_connect_bluetooth"
         private const val KEY_START_ON_BOOT = "start_on_boot"
-        private const val KEY_WIRELESS_EXTERNAL_BT = "wireless_on_external_bluetooth"
-        private const val KEY_USE_ANDROID_BT = "use_android_bluetooth"
-        private const val KEY_USE_STEREO_BT = "use_stereo_bluetooth"
         private const val KEY_ROOT_MODE = "root_mode"
         private const val KEY_AUTO_CAR_HOTSPOT = "auto_car_hotspot"
         private const val KEY_AA_ON_SCREEN = "android_auto_on_screen"

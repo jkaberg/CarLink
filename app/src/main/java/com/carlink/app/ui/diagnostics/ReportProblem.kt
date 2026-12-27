@@ -107,7 +107,7 @@ fun rememberReportProblem(vm: CarLinkViewModel): () -> Unit {
             if (stage == ReportStage.Closed) {
                 stage = ReportStage.Confirm(null)
                 updater.refreshNewer()
-                val inputs = IssueReporter.Inputs(vm.lastSessions(), vm.health.value, vm.carBrandName(), vm.savedSecrets(),
+                val inputs = IssueReporter.Inputs(vm.lastSessions(), vm.health.value, vm.savedSecrets(),
                     vm.reportSettings())
                 scope.launch {
                     val built = withContext(Dispatchers.IO) {
@@ -249,7 +249,6 @@ private fun ColumnScope.Included(report: GitHubIssueReport.Report) {
         "title" to R.string.carlink_report_field_title, "version" to R.string.carlink_report_field_version,
         "screen" to R.string.carlink_report_field_screen, "phone" to R.string.carlink_report_field_phone,
         "projection" to R.string.carlink_report_field_projection, "connection" to R.string.carlink_report_field_connection,
-        "car_brand" to R.string.carlink_report_field_car_brand,
     )
     labels.forEach { (key, label) ->
         val value = report.fields[key] ?: return@forEach
@@ -319,7 +318,7 @@ internal fun IssueQrSheet(report: GitHubIssueReport.Report, onShareLog: () -> Un
     }
 }
 
-/** A report for previews and the screenshot gallery: wireless Android Auto on an FYT stereo, the phone did not answer; an earlier USB CarPlay session. */
+/** A report for previews and the screenshot gallery: wireless Android Auto, the phone did not answer; an earlier USB CarPlay session. */
 internal fun previewIssueReport(now: Long = System.currentTimeMillis()): GitHubIssueReport.Report {
     val aa = com.carlink.app.diagnostics.LogSource.ANDROID_AUTO
     val cp = com.carlink.app.diagnostics.LogSource.CARPLAY
@@ -329,7 +328,7 @@ internal fun previewIssueReport(now: Long = System.currentTimeMillis()): GitHubI
     return GitHubIssueReport.build(
         GitHubIssueReport.Facts(
             versionName = "1.2.0", versionCode = 10200,
-            device = GitHubIssueReport.Device("FYT", "UIS7862", "ums512", "s9863a", "10", 29, 1280, 720, 1280, 720, 160),
+            device = GitHubIssueReport.Device("BYD", "BYD AUTO", "trinket", "qcom", "10", 29, 1920, 1080, 1920, 1080, 240),
             sessions = listOf(
                 GitHubIssueReport.Session(com.carlink.core.core.Engine.ANDROID_AUTO, com.carlink.core.core.Transport.WIRELESS,
                     com.carlink.core.settings.WirelessPath.WIFI_DIRECT, "Pixel 8", failed = true,
@@ -342,8 +341,6 @@ internal fun previewIssueReport(now: Long = System.currentTimeMillis()): GitHubI
             ),
             problemTitle = "Your phone didn’t answer",
             problemBody = "Unlock your phone, make sure its Bluetooth is on and connected to this screen, then try again.",
-            carBrand = "Hyundai",
-            stereoBluetooth = GitHubIssueReport.StereoBluetooth("NONE", "signals none; DiAuto: none; module port CLOSED"),
             log = listOf(
                 line(40_000, cl, "CarLink: ANDROID_AUTO failed on WIFI_DIRECT (PHONE_DID_NOT_ANSWER) #s4"),
                 line(41_000, aa, "RFCOMM connect failed: read failed, socket might closed", 'E'),
@@ -359,7 +356,7 @@ internal fun previewIssueReport(now: Long = System.currentTimeMillis()): GitHubI
             secrets = emptyList(),
             nowMillis = now,
             settings = "connection AUTOMATIC; picture AUTOMATIC; Direct video output off; root mode off; overlay granted; " +
-                "VPN consent granted; auto-connect USB on, Bluetooth on, on boot off; car HYUNDAI (GENERIC); UI profile AUTO, scale 1.0",
+                "VPN consent granted; auto-connect USB on, Bluetooth on, on boot off; UI profile AUTO, scale 1.0",
             hardware = com.carlink.core.connection.DeviceSignals(2_900, false, 8, listOf("arm64-v8a"), 1_600, "PowerVR Rogue GE8322"),
         ),
     )

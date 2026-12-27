@@ -13,7 +13,6 @@ import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.carlink.core.core.PhoneKind
-import com.carlink.core.detect.HeadUnitDetector
 import com.carlink.core.detect.PhoneClassifier
 import com.carlink.core.connection.AdbVpnConsent
 import com.carlink.core.connection.Connection
@@ -25,8 +24,7 @@ import com.carlink.core.connection.Connection
  * An iPhone also exposes a PTP (photo) interface, so Photos and the MTP host compete for it and
  * the system may show a chooser or pick another app. While CarLink runs, it therefore scans the
  * connected devices and listens for attach/detach itself; each engine then asks for USB access.
- * On FYT units the system sends an iPhone's attach broadcast only to FYT's own app, so there it
- * also re-scans for Apple devices every [APPLE_SCAN_MS]. After each [start] it looks again for a
+ * After each [start] it looks again for a
  * while ([UsbRescanPolicy]): after boot or ignition the controller can list a phone seconds late.
  */
 class UsbWatcher private constructor(context: Context) {
@@ -39,14 +37,6 @@ class UsbWatcher private constructor(context: Context) {
     /** One retry of an already-routed iPhone per [start] ([SessionManager.onUsbPhoneStillPlugged]). */
     private var recoverPending = false
     private val rescan = Runnable { scan() }
-    private val appleScan = object : Runnable {
-        override fun run() {
-            // Guarded like scan(): the list can throw while the controller comes up after boot (#141).
-            runCatching { usb?.deviceList?.values?.toList() }.getOrNull().orEmpty()
-                .filter { it.vendorId == PhoneClassifier.APPLE_VENDOR_ID }.forEach(::route)
-            handler.postDelayed(this, APPLE_SCAN_MS)
-        }
-    }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -78,7 +68,6 @@ class UsbWatcher private constructor(context: Context) {
                 addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
             }
             ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
-            if (HeadUnitDetector.isFyt) handler.postDelayed(appleScan, APPLE_SCAN_MS)
         }
         handler.removeCallbacks(rescan)
         rescanStep = 0
@@ -108,7 +97,6 @@ class UsbWatcher private constructor(context: Context) {
     fun stop() {
         if (!registered) return
         registered = false
-        handler.removeCallbacks(appleScan)
         handler.removeCallbacks(rescan)
         runCatching { app.unregisterReceiver(receiver) }
     }
@@ -180,7 +168,6 @@ class UsbWatcher private constructor(context: Context) {
 
     companion object {
         private const val TAG = "CarLink-USB"
-        private const val APPLE_SCAN_MS = 2_000L
         private const val POLL_MS = 500L
         private const val SYSTEM_DISPATCH_MS = 1_000L
         private const val COVERED_WAIT_MS = 8_000L

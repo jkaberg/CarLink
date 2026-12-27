@@ -1,9 +1,7 @@
 package com.carlink.app.switcher
 
 import android.content.Context
-import com.carlink.core.connection.Connection
 import com.carlink.core.settings.UnifiedSettingsStore
-import com.carlink.core.settings.VehicleProfile
 import com.shilapi.xcertplay.hud.BydCarCallScreen
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -35,8 +33,7 @@ internal object CarCallScreen {
     private fun apply(app: Context) {
         retry?.cancel(false)
         retry = null
-        val hide = projectionInFront && Connection.vehicleProfile(app) == VehicleProfile.BYD_DILINK &&
-            UnifiedSettingsStore(app).load().hidesCarCallScreen(VehicleProfile.BYD_DILINK)
+        val hide = projectionInFront && UnifiedSettingsStore(app).load().hidesCarCallScreen
         if (!hide && !BydCarCallScreen.isOurs(app)) return
         val done = runCatching { BydCarCallScreen.set(app, hide) }.getOrDefault(false)
         // Looked at again while hidden: a helper that lost its link has put the screen back.

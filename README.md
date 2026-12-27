@@ -8,7 +8,7 @@
 
 # CarLink
 
-**CarPlay and Android Auto in one app, for Android car stereos and tablets.**
+**CarPlay and Android Auto in one app, for BYD cars.**
 
 [![Release](https://img.shields.io/github/v/release/jkaberg/CarLink?label=release)](https://github.com/jkaberg/CarLink/releases)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -26,7 +26,7 @@
 > **This is a fork of [F-e-n-y-x/CarLink](https://github.com/F-e-n-y-x/CarLink)** with two goals:
 > **performance** (a fast first picture, low delay, stable wireless) and **BYD DiLink 3**
 > compatibility. It is developed against a BYD Tang (DiLink 3, Android 10), with BYD's own CarPlay
-> and Android Auto apps as the baseline. Other head units should still work, but are not tested here.
+> and Android Auto apps as the baseline. Only BYD DiLink cars are supported.
 >
 > Notable changes from the original:
 >
@@ -78,17 +78,17 @@ dongle, account or ads.
 - **Wireless over Wi-Fi Direct:** no router or hotspot needed. The car's hotspot or a shared Wi-Fi
   network also work.
 - **Portrait and landscape:** CarPlay, Android Auto and CarLink's own screens follow a rotating screen.
-  On a BYD the phone reconnects after a turn.
+  The phone reconnects after a turn.
 - **Several phones:** switch with the floating button.
 - **Steering-wheel buttons:** voice, calls, media and navigation knob.
 - **Diagnostics:** a shareable log that shows what went wrong, and how the connection performed.
 
-- **BYD extras:** charge planning, turn-by-turn directions on the dashboard and head-up display, and
+- **Car extras:** charge planning, turn-by-turn directions on the dashboard and head-up display, and
   the integration listed above.
 
 ## Install
 
-You need Android 7.1 or newer on the car stereo or tablet. Install CarLink there, not on your phone.
+You need a BYD DiLink car (Android 7.1 or newer). Install CarLink on the car's screen, not on your phone.
 
 1. Download the APK from the [latest release](https://github.com/jkaberg/CarLink/releases/latest).
 2. Open it, and allow installs from that source when Android asks.

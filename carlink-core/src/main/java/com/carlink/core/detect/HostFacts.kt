@@ -16,7 +16,7 @@ enum class Confidence { LOW, MEDIUM, HIGH }
 data class HostEvidence(
     val automotive: Boolean = false,
     val carUiMode: Boolean = false,
-    /** A known stereo firmware or maker: BYD, FYT, Joying. */
+    /** The head unit firmware found: BYD. */
     val stereoMarker: String? = null,
     val telephony: Boolean = false,
     val battery: Boolean = true,
@@ -64,16 +64,10 @@ data class HostFacts(val kind: HostKind, val confidence: Confidence, val evidenc
         fun read(context: Context): HostFacts {
             val pm = context.packageManager
             val sensors = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-            val vendor = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase(Locale.ROOT)
             return classify(HostEvidence(
                 automotive = pm.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE),
                 carUiMode = context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_CAR,
-                stereoMarker = when {
-                    "byd" in vendor -> "BYD"
-                    HeadUnitDetector.isFyt -> "FYT"
-                    com.carlink.core.connection.QzdHeadUnit.present(context) -> "Joying"
-                    else -> null
-                },
+                stereoMarker = "BYD".takeIf { HeadUnitDetector.bydHardware },
                 telephony = pm.hasSystemFeature(PackageManager.FEATURE_TELEPHONY),
                 battery = HeadUnitDetector.hasBattery(context),
                 accelerometer = sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null,

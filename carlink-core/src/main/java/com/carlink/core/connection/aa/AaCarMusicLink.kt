@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import com.carlink.core.diagnostics.EventLog
 import com.carlink.core.settings.UnifiedSettingsStore
-import com.carlink.core.settings.VehicleProfile
 import com.shilapi.xcertplay.hud.CarMusicLinkDrop
 
 /**
@@ -20,13 +19,13 @@ import com.shilapi.xcertplay.hud.CarMusicLinkDrop
  * a BYD head unit whose Android Auto music plays on the head unit. Runs in the main process, like DiPlay's own
  * drop, so one owner holds the link.
  */
-internal class AaCarMusicLink(private val context: Context, private val vehicleProfile: () -> VehicleProfile) {
+internal class AaCarMusicLink(private val context: Context) {
 
     /** Starts the drop for a session to [phoneAddress]; [stillActive] guards a start that lands after its stop. */
     fun start(phoneAddress: String?, stillActive: () -> Boolean) {
         val settings = runCatching { UnifiedSettingsStore(context).load() }.getOrNull() ?: return
-        val enabled = AaSessionSettings.dropsCarMusicLink(settings, vehicleProfile(),
-            bydHeadUnit = VehicleProfile.detect(context) == VehicleProfile.BYD_DILINK,
+        val enabled = AaSessionSettings.dropsCarMusicLink(settings,
+            bydHeadUnit = com.carlink.core.detect.HeadUnitDetector.isDiLink(context),
             bydDiLink5 = Build.MODEL == "DiLink5.1")
         if (!enabled) {
             // Ends a drop an earlier session left (and restores the link), without a log line per session.

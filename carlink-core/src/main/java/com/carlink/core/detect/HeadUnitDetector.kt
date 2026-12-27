@@ -53,13 +53,6 @@ object HeadUnitDetector {
     }
 
     /**
-     * An FYT (Unisoc UIS7862/8581 "lsec") head unit. Its framework sends the iPhone's
-     * USB_DEVICE_ATTACHED only to FYT's own com.syu.carlink (services.jar
-     * UsbProfileGroupSettingsManager.deviceAttached), so CarLink has to look for iPhones itself.
-     */
-    val isFyt: Boolean by lazy { FYT_PROPERTIES.any { SystemProps.get(it) != null } }
-
-    /**
      * BYD's own hardware. A DiLink 3 Tang reports manufacturer QUALCOMM and brand qti; only its
      * model ("BYD AUTO") and some fingerprints ("BYD-AUTO/") name BYD.
      */
@@ -68,7 +61,22 @@ object HeadUnitDetector {
             Build.FINGERPRINT.orEmpty().startsWith("BYD-AUTO/")
     }
 
-    private val FYT_PROPERTIES = listOf("ro.lsec.platform", "ro.build.fytmanufacturer", "ro.fyt.uiid")
+    /**
+     * This screen is a BYD DiLink head unit: DiPlay's own detection finds BYD packages or build
+     * identifiers (`BydOutputSettings.available`, DIPLAY.md §12), or the build names BYD. A runtime
+     * check for what only the car has; on any other Android device CarLink simply finds nothing.
+     */
+    fun isDiLink(context: Context): Boolean =
+        runCatching { com.shilapi.xcertplay.hud.BydOutputSettings.available(context) }.getOrDefault(false) ||
+            bydBuild(Build.MODEL, Build.FINGERPRINT)
+
+    /**
+     * Build fields that name BYD although manufacturer and brand do not: a DiLink 3 Tang reports
+     * manufacturer QUALCOMM and brand qti, with the model "BYD AUTO" and a "BYD-AUTO/" fingerprint.
+     * The model must be exactly "BYD AUTO", not merely contain "BYD".
+     */
+    internal fun bydBuild(model: String?, fingerprint: String?): Boolean =
+        model?.trim().equals("BYD AUTO", ignoreCase = true) || fingerprint.orEmpty().startsWith("BYD-AUTO/")
 
     internal fun hasBattery(context: Context): Boolean {
         val status = runCatching {

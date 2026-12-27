@@ -4,7 +4,6 @@ import android.hardware.usb.UsbDevice
 import android.util.Log
 import com.andrerinas.openheadunit.HostIntegration.EngineEvent
 import com.andrerinas.openheadunit.aap.AapService
-import com.carlink.core.settings.VehicleProfile
 
 /**
  * What the ":aa" process remembers about the engine between commands: the wireless settings it was
@@ -72,12 +71,12 @@ internal class AaCommandHandler(
      * `ACTION_START_WIRELESS` followed by `ACTION_NATIVE_AA_POKE(mac)`. The service is restarted only
      * when [WirelessStartPolicy] finds it wedged; a session that is connecting or up is left alone.
      */
-    fun startWireless(address: String?, profile: VehicleProfile) {
+    fun startWireless(address: String?) {
         engine.setKeepGroupOnStop(false)
         if (monitor.keptGroup.cancel()) Log.i(TAG, "reusing kept group") // the engine adopts it
         engine.setUsbOnlySession(false)
-        engine.setClaimHiddenBottomStrip(profile == VehicleProfile.BYD_DILINK)
-        engine.setQuickOpener(profile == VehicleProfile.BYD_DILINK) // measured on the Tang only
+        engine.setClaimHiddenBottomStrip(true)
+        engine.setQuickOpener(true) // measured on the Tang only
         // Exactly the chosen phone (DA§10.5, §10.7): an empty list pokes every bonded device, and a
         // long one pokes absent phones and wakes unwanted ones every 15 s cycle.
         if (address != null) engine.setPokeTargets(address)
@@ -125,11 +124,11 @@ internal class AaCommandHandler(
      * 127.0.0.1:5277 (Android Auto 17.4+). No wireless route arms (usb-only flag: no Wi-Fi Direct
      * group, no pokes). A closed port comes back as `HEAD_UNIT_SERVER_CLOSED`.
      */
-    fun startSelf(profile: VehicleProfile) {
+    fun startSelf() {
         engine.setKeepGroupOnStop(false)
         engine.setEarlyListener(false)
         engine.setUsbOnlySession(true)
-        engine.setClaimHiddenBottomStrip(profile == VehicleProfile.BYD_DILINK)
+        engine.setClaimHiddenBottomStrip(true)
         if (!start(AapService.ACTION_START_SELF_MODE)) emit(AaProtocol.KIND_START_REFUSED, "action=${AapService.ACTION_START_SELF_MODE}")
         report()
     }
@@ -151,7 +150,7 @@ internal class AaCommandHandler(
      * engine's own USB auto-switch off (`auto-connect-last-session=false`). AapService is started
      * first so its USB receiver sees the phone re-enumerate as an accessory and connects it.
      */
-    fun startUsb(attached: UsbDevice?, address: String?, profile: VehicleProfile) {
+    fun startUsb(attached: UsbDevice?, address: String?) {
         // A restart (interface size, Try again) can come without the attach: a phone still in accessory
         // mode is then the one to reset, not left to an 8 s dead handshake (tablet, 2026-11-11).
         val device = attached ?: engine.accessoryDevice()
@@ -160,7 +159,7 @@ internal class AaCommandHandler(
         engine.setKeepGroupOnStop(false)
         engine.setEarlyListener(false)
         engine.setUsbOnlySession(true)
-        engine.setClaimHiddenBottomStrip(profile == VehicleProfile.BYD_DILINK)
+        engine.setClaimHiddenBottomStrip(true)
         if (address != null) engine.setPokeTargets(address)
         // A phone already in accessory mode that this process never switched is still in the session
         // of a CarLink that is gone (restart, update, crash): its handshake can only fail on the old

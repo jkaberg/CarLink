@@ -15,7 +15,6 @@ import com.carlink.core.connection.SessionState
 import com.carlink.core.connection.toLinkProblem
 import com.carlink.core.core.Engine
 import com.carlink.core.core.Transport
-import com.carlink.core.detect.ExternalBluetoothProbe
 import com.carlink.core.settings.WirelessPath
 
 /** A session state other than Idle, and when CarLink last saw it change (epoch millis). */
@@ -32,13 +31,12 @@ object IssueReporter {
         /** This process's last session of each engine. */
         val lastSessions: Map<Engine, LastSession>,
         val health: List<PhoneHealth>,
-        val carBrand: String?,
         val secrets: List<String>,
         /** One line of the settings that shape a session ([GitHubIssueReport.Facts.settings]). */
         val settings: String? = null,
     )
 
-    /** Builds the report. Reads the logs and waits for the Bluetooth probe: call off the main thread. */
+    /** Builds the report. Reads the logs: call off the main thread. */
     fun build(context: Context, inputs: Inputs): GitHubIssueReport.Report {
         val log = runCatching { ConnectionLog.read(context) }.getOrDefault(emptyList())
         val sessions = sessions(inputs.lastSessions, inputs.health).map { s ->
@@ -47,11 +45,10 @@ object IssueReporter {
             withPhone(context, numbered, log, start?.timeMillis)
         }
         val session = sessions.firstOrNull()
-        val (titleRes, bodyRes) = failureCopyRes(session?.problem, session?.engine)
+        val (titleRes, bodyRes) = failureCopyRes(session?.problem)
         val engineName = session?.engine?.let {
             context.getString(if (it == Engine.CARPLAY) R.string.carlink_engine_carplay else R.string.carlink_engine_android_auto)
         } ?: ""
-        val probe = runCatching { ExternalBluetoothProbe.await(context) }.getOrNull()
         val facts = GitHubIssueReport.Facts(
             versionName = AppInfo.versionName,
             versionCode = AppInfo.versionCode,
@@ -60,15 +57,6 @@ object IssueReporter {
             problemTitle = if (session?.failed == true) context.getString(titleRes,
                 context.getString(R.string.carlink_home_error_pairing_lost_phone)) else null,
             problemBody = if (session?.failed == true) context.getString(bodyRes, engineName) else null,
-            carBrand = inputs.carBrand,
-            stereoBluetooth = probe?.let { report ->
-                GitHubIssueReport.StereoBluetooth(report.classification.name, buildString {
-                    append("signals ").append(report.signals.joinToString(",").ifEmpty { "none" })
-                    append("; DiAuto: ").append(report.diAutoEvidence ?: "none")
-                    append("; module port ").append(report.daemonPort)
-                    report.hardware?.let { append("; hardware ").append(it) }
-                })
-            },
             log = log,
             secrets = inputs.secrets,
             nowMillis = System.currentTimeMillis(),

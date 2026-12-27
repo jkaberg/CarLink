@@ -41,16 +41,6 @@ object StereoQuirks {
     }
 
     val PROFILES = listOf(
-        // UIS8581A / SC9863A (PowerVR GE8322, 8x A55 at 1.6 GHz): CarPlay lagged with the TextureView
-        // and Direct video output was the fix (issue #4, commit e0348dcaa); the issue #5 unit reports
-        // "sprd s9863a1h10" (docs/LOW_END_PERFORMANCE.md, rounds 3 and 4). The GPU probe finds the
-        // GE8322 when GL answers; this keeps the fix when it does not.
-        Profile("unisoc-sc9863a", listOf("s9863a"), "issues #4 and #5, docs/LOW_END_PERFORMANCE.md rounds 3-4",
-            carPlayDirectVideo = true),
-        // Spreadtrum SC7731E (Android 8.1): no hardware HEVC; Android picked OMX.google.hevc.decoder and
-        // decoded every CarPlay session in software (DiPlay docs/RELEASE-NOTES-0.2.20.md).
-        Profile("spreadtrum-sc7731e", listOf("sc7731e"), "DiPlay 0.2.20 release notes (software HEVC on SC7731E)",
-            hevc = false),
         // Snapdragon SM6125 ("trinket", Adreno 610; BYD DiLink 3 Tang, Android 10): with the TextureView
         // 12-13 fps of Android Auto reached the screen while the decoder rendered 26-42 fps; the
         // SurfaceView showed 20-31 fps under the same map panning (#117, 2026-12-01). The token

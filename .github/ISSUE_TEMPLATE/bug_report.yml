@@ -47,12 +47,6 @@ body:
       placeholder: "USB cable"
     validations:
       required: true
-  - type: input
-    id: car_brand
-    attributes:
-      label: Car brand chosen in CarLink
-      description: Settings › Car › Car brand. Only BYD changes CarLink's behaviour.
-      placeholder: "Other / Generic"
   - type: textarea
     id: what_happened
     attributes:

@@ -8,7 +8,6 @@ import com.carlink.core.settings.AudioDelay
 import com.carlink.core.settings.AudioFocusMode
 import com.carlink.core.settings.SafePicture
 import com.carlink.core.settings.WifiDirectBand
-import com.carlink.core.settings.CarBrand
 import com.carlink.core.settings.CarLinkPreferences
 import com.carlink.core.settings.Control
 import com.carlink.core.settings.DayNight
@@ -56,10 +55,9 @@ class SettingsBackupTest {
     @Test fun everyValueSurvivesARoundTrip() {
         setUp()
         val toggle = AdvancedSettings.all.first { it.control is Control.Toggle }
-        val text = SettingsBackup.export(app, CarBrand.HYUNDAI, mapOf(toggle.id to "true", "not-a-setting" to "x"), withPasswords = true)
+        val text = SettingsBackup.export(app, mapOf(toggle.id to "true", "not-a-setting" to "x"), withPasswords = true)
         wipe()
         val backup = SettingsBackup.parse(text)
-        assertEquals(CarBrand.HYUNDAI, backup.carBrand)
         assertEquals(mapOf(toggle.id to "true"), backup.advanced)
         SettingsBackup.applyPreferences(app, backup)
         assertEquals(custom, UnifiedSettingsStore(app).load())
@@ -74,7 +72,7 @@ class SettingsBackupTest {
 
     @Test fun passwordsStayOutUnlessAskedAndTheSavedOnesAreKept() {
         setUp()
-        val text = SettingsBackup.export(app, null, null, withPasswords = false)
+        val text = SettingsBackup.export(app, null, withPasswords = false)
         assertFalse(text.contains("hotspot-pass") || text.contains("home-pass"))
         UnifiedSettingsStore(app).save(custom.copy(homeWifi = WifiDetails("Home", "newer-pass"), interfaceSize = InterfaceSize.SMALL))
         SettingsBackup.applyPreferences(app, SettingsBackup.parse(text))
@@ -84,7 +82,7 @@ class SettingsBackupTest {
     }
 
     @Test fun aRestoreResetsValuesTheBackupDoesNotHold() {
-        val text = SettingsBackup.export(app, null, null, withPasswords = false) // all defaults: nothing stored
+        val text = SettingsBackup.export(app, null, withPasswords = false) // all defaults: nothing stored
         UiPreferences(app).themeMode = ThemeMode.DARK
         SettingsBackup.applyPreferences(app, SettingsBackup.parse(text))
         assertEquals(ThemeMode.FOLLOW_SYSTEM, UiPreferences(app).themeMode)
@@ -101,7 +99,6 @@ class SettingsBackupTest {
             """{"format":"carlink-settings","version":1,"settings":{"carlink_unified":{"night_start":5000}}}""",
             """{"format":"carlink-settings","version":1,"settings":{"carlink":{"interface_scale":9.0}}}""",
             """{"format":"carlink-settings","version":1,"settings":{"carlink":{"start_on_boot":"yes"}}}""",
-            """{"format":"carlink-settings","version":1,"carBrand":"DELOREAN"}""",
         ).forEach { text ->
             try {
                 SettingsBackup.parse(text)
@@ -110,6 +107,12 @@ class SettingsBackupTest {
                 assertTrue(expected.message!!.isNotBlank())
             }
         }
+    }
+
+    @Test fun aBackupThatStillNamesACarBrandRestores() {
+        val text = """{"format":"carlink-settings","version":1,"carBrand":"HYUNDAI","settings":{"carlink":{"theme_mode":"DARK"}}}"""
+        SettingsBackup.applyPreferences(app, SettingsBackup.parse(text))
+        assertEquals(ThemeMode.DARK, UiPreferences(app).themeMode)
     }
 
     @Test fun aBackupWithRemovedRowsStillRestoresAndTheirValuesMoveOver() {

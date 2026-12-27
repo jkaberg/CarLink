@@ -34,27 +34,6 @@
     <permission android:name="com.andrerinas.openheadunit.permission.NAVIGATION_UPDATE" tools:node="remove" />
     <permission android:name="${applicationId}.permission.NAVIGATION_UPDATE" android:protectionLevel="signature" />
 
-    <!-- detect/ExternalBluetoothProbe names the vendor projection apps a stereo with an external
-         Bluetooth module ships (versions only), for the shared log. Android 11+ hides other apps'
-         packages unless they are named here or reachable through a declared intent; vendor
-         projection apps all have a launcher entry. The stereos in question run Android 10. -->
-    <queries>
-        <package android:name="com.syu.carlink" />
-        <package android:name="com.zjinnova.zlink" />
-        <package android:name="com.heytap.opluscarlink" />
-        <!-- FYT's main service (toolkit binder) and floating button: FytHeadUnit. -->
-        <package android:name="com.syu.ms" />
-        <package android:name="com.fyt.screenbutton" />
-        <!-- Joying/QZD CarService (IRemote binder): QzdHeadUnit. -->
-        <package android:name="com.car.service" />
-        <!-- Changan/Coagent (ChinaTSP) voice assistant, the marker of that firmware: CoagentUnit. -->
-        <package android:name="com.chinatsp.ifly" />
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-    </queries>
-
     <application>
 
         <!-- ============================== Backend ============================== -->
@@ -76,7 +55,7 @@
                 android:resource="@xml/carlink_usb_device_filter" />
         </activity>
 
-        <!-- The stereo's voice key (Joying sends VOICE_COMMAND): the phone's assistant during a session. -->
+        <!-- The car's voice key (VOICE_COMMAND): the phone's assistant during a session. -->
         <activity
             android:name="com.carlink.core.entry.VoiceCommandActivity"
             android:excludeFromRecents="true"
@@ -100,13 +79,6 @@
                 <!-- MediaTek IPO (Instant Power On) -->
                 <action android:name="com.mediatek.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.mediatek.intent.action.BOOT_IPO" />
-                <!-- Ignition (ACC) wake on stereos that sleep: FYT, GLSX, MediaTek, Microntek/MTCD -->
-                <action android:name="com.fyt.boot.ACCON" />
-                <action android:name="com.glsx.boot.ACCON" />
-                <action android:name="android.intent.action.ACTION_MT_COMMAND_SLEEP_OUT" />
-                <action android:name="com.cayboy.action.ACC_ON" />
-                <action android:name="com.carboy.action.ACC_ON" />
-                <action android:name="autochips.intent.action.QB_POWERON" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />

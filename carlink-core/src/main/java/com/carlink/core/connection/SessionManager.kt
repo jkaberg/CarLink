@@ -47,12 +47,6 @@ enum class Problem {
     SAME_WIFI_NOT_JOINED,
     CAR_HOTSPOT_DETAILS,
     CAR_HOTSPOT_OFF,
-    /**
-     * Wireless only: this stereo's Bluetooth is an external module the app cannot reach
-     * ([SessionManager.Environment.wirelessUnavailable] for the engine); USB works. No one-tap fix.
-     */
-    EXTERNAL_BLUETOOTH,
-    /** Android 16+ lost this phone's Bluetooth key (`ACTION_KEY_MISSING`): pair again. See detect/PairingLoss. */
     PAIRING_LOST,
     /** USB phone that records audio, Microphone access (Quick settings) is off: Android blocks the USB device. */
     MIC_PRIVACY,
@@ -186,22 +180,6 @@ class SessionManager(
         var autoConnectPaused: Boolean
 
         /**
-         * True when wireless [engine] cannot start on this device: its Bluetooth is an external
-         * module the app cannot reach (detect/ExternalBluetoothProbe), and for Android Auto the
-         * driver did not opt into the module route (CarPlay has none). Wireless requests are then
-         * [Problem.EXTERNAL_BLUETOOTH] before any engine starts, and automatic wireless starts are
-         * skipped. USB is never affected.
-         */
-        fun wirelessUnavailable(engine: Engine): Boolean = false
-
-        /**
-         * The stereo-Bluetooth probe may still change its answer (taken before the module started):
-         * take it again until it is final or wireless becomes available for [engine], then call
-         * [changed] on any thread. No-op when the probe is final.
-         */
-        fun recheckStereo(engine: Engine, changed: () -> Unit) {}
-
-        /**
          * Calls [changed] (any thread) whenever a Wi-Fi or Ethernet network comes up or its
          * addresses change, until the returned call stops watching (#144).
          */
@@ -236,17 +214,12 @@ class SessionManager(
         /** The USB serial of the phone in [attach] (readable while CarLink has USB permission for it); null when unknown. */
         fun usbSerial(attach: Intent?): String? = null
 
-        /** How long the stereo's Bluetooth module may take to reach the phone for [request]; null when Android's radio is used. */
-        fun modulePhoneWaitMillis(request: SessionRequest): Long? = null
-
         /** Known phones whose Bluetooth is connected to this stereo now (PhoneChoice); none where unknown. */
         fun connectedPhones(): List<PhoneOption> = emptyList()
 
         /** Every known phone an automatic start may call, most recently used first ([PhoneSearch]). */
         fun startablePhones(): List<PhoneOption> = emptyList()
 
-        /** The phone the stereo's Bluetooth module reported for [engine]'s last link (address, name), if any. */
-        fun modulePhone(engine: Engine): Pair<String, String?>? = null
         fun usbPhonePresent(engine: Engine): Boolean
         /** The phone of a USB session was unplugged: bring CarLink's Home back in front. */
         fun returnHome()
@@ -663,8 +636,6 @@ class SessionManager(
         }
         when {
             !environment.autoConnectBluetooth -> note("Bluetooth $engine phone: automatic start is off")
-            // Nothing wireless can start here; neither a start nor a switch offer would help.
-            environment.wirelessUnavailable(engine) -> note("Bluetooth $engine phone: wireless is not available on this stereo")
             environment.autoConnectPaused -> note("Bluetooth $engine phone: paused by the driver")
             usbHolds(engine) -> note("Bluetooth $engine phone: a $engine phone is on USB; not starting wireless")
             _state.value.isActive -> {
@@ -719,7 +690,7 @@ class SessionManager(
     /** [phone] could start now: a phone that would only show a problem must not end the search. */
     private fun startable(phone: PhoneOption): Boolean {
         val engine = phone.kind.engine ?: return false
-        if (environment.wirelessUnavailable(engine) || usbHolds(engine)) return false
+        if (usbHolds(engine)) return false
         val request = SessionRequest(engine, Transport.WIRELESS, phone.address, phone.name)
         return environment.preflight(request, environment.wirelessPaths(request).firstOrNull()).isEmpty()
     }
@@ -731,8 +702,7 @@ class SessionManager(
     private fun turnEndsAt(a: Attempt): Long? {
         val s = search ?: return null
         if (s.last || a.turnOver || phoneAnswered || everConnected || a.stage != ProgressStage.WAITING_FOR_PHONE) return null
-        // A stereo's module calls the phone itself, for up to 25 s.
-        if (a.request.phoneAddress == null || environment.modulePhoneWaitMillis(a.request) != null) return null
+        if (a.request.phoneAddress == null) return null
         return a.stageSince + PhoneSearch.turnMillis(a.plan.engine, profiles.usualMillis(a.request, a.plan.path, a.stage))
     }
 
@@ -810,8 +780,6 @@ class SessionManager(
             _state.value !is SessionState.Idle -> return
             // Waking the screen shows Home again, which asks again.
             !environment.screenOn() -> return note("Home shown: the screen is off; not connecting until it wakes")
-            // No Bluetooth attempt and no Wi-Fi Direct churn on a stereo where wireless cannot start.
-            environment.wirelessUnavailable(engine) -> return note("Home shown: wireless is not available on this stereo; not connecting")
             usbHolds(engine) -> return note("Home shown: a $engine phone is on USB; not connecting wirelessly")
             now - lastHomeAutoStart < HOME_AUTO_START_COOLDOWN_MILLIS -> return
             // Home coming back because a session just ended is not "the car started".
@@ -841,8 +809,8 @@ class SessionManager(
         if (waitsForOrphanCheck("Home shown") { onHomeShown(options, lastPhone) }) return
         if (keptProjectionRuns()) return note("Home shown: the projection kept after a restart runs; not connecting")
         if (!environment.screenOn()) return note("Home shown: the screen is off; not connecting until it wakes")
-        // Phones that cannot start wirelessly here (or are on USB) are no candidates.
-        val usable = options.filter { o -> o.kind.engine?.let { !environment.wirelessUnavailable(it) && !usbHolds(it) } == true }
+        // Phones on USB are no candidates.
+        val usable = options.filter { o -> o.kind.engine?.let { !usbHolds(it) } == true }
         when (val decision = PhoneChoice.decide(usable, lastPhone)) {
             is PhoneChoice.Decision.Start -> onHomeShown(decision.phone.address, decision.phone.kind, decision.phone.name, usable)
             is PhoneChoice.Decision.Ask -> {
@@ -871,18 +839,6 @@ class SessionManager(
     private var lastSessionEndedAt = -HOME_AUTO_START_COOLDOWN_MILLIS
 
     /**
-     * The stereo reported ACC on (HeadUnitSignals): the car did start, so the next Home-shown start
-     * is not held back by the cooldowns, which only guess that (uptime stops while the stereo sleeps,
-     * so the session that ended at ACC off still looks recent). The driver's pause still holds.
-     */
-    fun onCarStarted() {
-        noteTrigger("acc")
-        lastHomeAutoStart = -HOME_AUTO_START_COOLDOWN_MILLIS
-        lastSessionEndedAt = -HOME_AUTO_START_COOLDOWN_MILLIS
-        note("the stereo reported ACC on")
-    }
-
-    /**
      * The driver asked for Android Auto on this screen ([SessionRequest.selfMode]); experimental.
      * Needs no phone, Bluetooth or Wi-Fi, so pre-flight is skipped.
      */
@@ -899,7 +855,7 @@ class SessionManager(
         _pendingChoice.value = null // the driver chose
         environment.autoConnectPaused = false
         // The kind came from Home's list, which may be an old guess; saving it made the guess stick
-        // (an iPhone on a module stereo started as Android Auto on every tap, 2026-11-08). The
+        // (an iPhone once started as Android Auto on every tap, 2026-11-08). The
         // driver's own type pick is saved by PhonesRepository.setKind; a connection saves proof.
         address?.let { environment.rememberPhone(it, null, labelled(it, phoneName)) }
         // The same phone asked again (a second tap, Home's automatic start racing the tap): restarting
@@ -961,14 +917,6 @@ class SessionManager(
         if (s.problems.none { it in privacy } || environment.preflight(s.request, null).any { it in privacy }) return
         note("Microphone/Camera access changed; checking the blocked request again")
         retry()
-    }
-
-    /** The stereo-Bluetooth probe changed: a start blocked on the external module starts once wireless is available. */
-    fun onStereoProbe() {
-        val s = _state.value as? SessionState.Blocked ?: return
-        if (Problem.EXTERNAL_BLUETOOTH !in s.problems || environment.wirelessUnavailable(s.request.engine)) return
-        note("stereo Bluetooth probe changed; starting the blocked request again")
-        start(s.request, sameAttempt = true, search = search)
     }
 
     /**
@@ -1221,16 +1169,6 @@ class SessionManager(
         wirelessRecoveryCount = 0
         redialSince = null
         redialAttempts = 0
-        // Before any engine, warm-up or path: a wireless start cannot work on this stereo.
-        if (request.transport == Transport.WIRELESS && !request.selfMode && environment.wirelessUnavailable(request.engine)) {
-            note("${request.engine} blocked: wireless is not available on this stereo (external Bluetooth module)")
-            _state.value = SessionState.Blocked(request, listOf(Problem.EXTERNAL_BLUETOOTH))
-            // A probe taken while the car woke said "external module"; the next one, a second later,
-            // did not, and the start stayed blocked for 20 min (a contributor's log, 2026-11-15).
-            val blockedToken = token
-            environment.recheckStereo(request.engine) { main.post { if (blockedToken == token) onStereoProbe() } }
-            return
-        }
         // CarLink perf: the experiments (and the A/B arm) are decided here, once per connection
         // request, and kept across retries, recoveries and path fall-backs of that request.
         if (!keepArm) {
@@ -1474,10 +1412,6 @@ class SessionManager(
                 }
                 val kind = if (plan.engine == Engine.CARPLAY) PhoneKind.IPHONE else PhoneKind.ANDROID
                 request.phoneAddress?.let { environment.rememberPhone(it, kind, request.phoneName) }
-                // A phone reached through the stereo's module is remembered with the module's own report.
-                environment.modulePhone(plan.engine)?.let { (address, name) ->
-                    if (address != request.phoneAddress) environment.rememberPhone(address, kind, name)
-                }
                 _state.value = current.copy(phase = SessionState.Phase.Connected, notice = null, connectedAt = connectedSince,
                     stageMillis = if (current.stageMillis.containsKey(a.stage)) current.stageMillis
                     else current.stageMillis + (a.stage to now - a.stageSince))
@@ -1583,26 +1517,11 @@ class SessionManager(
         if (a.stage == ProgressStage.JOINING_WIFI && a.switchedFrom != null) {
             usual = maxOf(usual, SwitchJoinPolicy.decide(a.switchedFrom, 0, a.plan.path, usual).deadlineMillis)
         }
-        return moduleWait(a)?.let { maxOf(usual, it) } ?: usual
-    }
-
-    /**
-     * A stereo's Bluetooth module pages the phone itself and takes up to its own wait (a cold page
-     * took 25 s): saying "not answering" at 10 s made drivers tap again and restart it.
-     */
-    private fun moduleWait(a: Attempt): Long? {
-        val wait = environment.modulePhoneWaitMillis(a.request) ?: return null
-        return when (a.stage) {
-            ProgressStage.WAITING_FOR_PHONE, ProgressStage.PHONE_NOT_ANSWERING -> wait
-            // Over the module the engine repeats its opener while the phone is silent and ends a
-            // dead attempt itself (15 s); a restart at the 6 s floor only redid Wi-Fi Direct (2026-11-04).
-            ProgressStage.HANDSHAKE -> MODULE_HANDSHAKE_MILLIS
-            else -> null
-        }
+        return usual
     }
 
     private fun hintAfter(a: Attempt, deadline: Long) =
-        moduleWait(a)?.takeIf { a.stage != ProgressStage.HANDSHAKE } ?: minOf(AdaptiveDeadlines.HINT_MILLIS, deadline)
+        minOf(AdaptiveDeadlines.HINT_MILLIS, deadline)
     private fun totalDeadline(a: Attempt) = profiles.deadline(a.request, a.plan.path, null)
 
     private fun armWatchdog() {
@@ -1985,9 +1904,6 @@ class SessionManager(
         /** A "Try again" this soon after the engine's own retry started is ignored: that dial is still under way. */
         const val RETRY_GRACE_MILLIS = 3_000L
 
-        /** The handshake's least deadline over a stereo's Bluetooth module: DiAuto's 15 s wait for the phone's request, plus a margin. */
-        const val MODULE_HANDSHAKE_MILLIS = 16_000L
-
         /** A failed or cancelled automatic start is not retried every time Home reappears. */
         const val HOME_AUTO_START_COOLDOWN_MILLIS = 60_000L
 
@@ -2061,8 +1977,6 @@ fun FailureReason.retryText(engine: Engine): String {
         FailureReason.PICTURE_DECODER -> "this screen's video decoder could not show the picture"
         FailureReason.WIFI_SETUP_FAILED -> "the car's Wi-Fi link could not be set up"
         FailureReason.BLUETOOTH -> "the $phone did not answer over Bluetooth"
-        FailureReason.EXTERNAL_BLUETOOTH -> "this stereo's Bluetooth cannot be used for wireless"
-        FailureReason.EXTERNAL_MODULE -> "the stereo's Bluetooth module could not be reached"
         FailureReason.PHONE_DID_NOT_ANSWER -> "the $phone did not answer"
         FailureReason.USB -> "the USB link restarted"
         FailureReason.BLOCKED -> "a permission or switch is missing"

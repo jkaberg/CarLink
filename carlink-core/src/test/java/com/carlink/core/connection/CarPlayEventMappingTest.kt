@@ -197,11 +197,6 @@ class CarPlayEventMappingTest {
             // #11: a screen with no Wi-Fi Direct.
             Triple(CarPlayStatus.Failed("Could not establish WIFI_P2P hotspot: Wi-Fi P2P createGroup failed: Wi-Fi P2P is unsupported (code=1)"),
                 CarPlayStatus.StartingHotspot, FailureReason.WIFI_SETUP_FAILED),
-            // #11: the FYT module route cannot open its port, or the stock app holds it.
-            Triple(CarPlayStatus.Failed("the stereo's Bluetooth module port /dev/rf_serial cannot be opened: Permission denied"),
-                CarPlayStatus.MfiReady, FailureReason.EXTERNAL_MODULE),
-            Triple(CarPlayStatus.Failed("the stereo's own Car Link app (com.syu.carlink) is enabled and reads the same port; disable it first"),
-                CarPlayStatus.MfiReady, FailureReason.EXTERNAL_MODULE),
         )
         for ((failure, stage, reason) in cases) {
             val tracker = CarPlaySessionTracker(Transport.WIRELESS)
@@ -263,24 +258,6 @@ class CarPlayEventMappingTest {
             tracker.onHostState(HostState.RetriesStopped(unusable, WirelessStartupFailure.BLUETOOTH_UNUSABLE, 0, exhausted = false)))
         assertTrue(tracker.lastFailure!!.hard)
         assertEquals(WirelessStartupFailure.BLUETOOTH_UNUSABLE, tracker.lastFailure?.startupFailure)
-    }
-
-    @Test fun unusableBluetoothOnAStereoWithAnExternalModuleIsTheExternalBluetoothProblem() {
-        val unusable = CarPlayStatus.Failed("Android Bluetooth on this head unit connects without reaching a phone",
-            startupFailure = WirelessStartupFailure.BLUETOOTH_UNUSABLE)
-        val tracker = CarPlaySessionTracker(Transport.WIRELESS, externalBluetooth = true)
-        tracker.started()
-        tracker.onStatus(CarPlayStatus.ConnectingBluetooth)
-        assertEquals(listOf(AdapterEvent.Failed(FailureReason.EXTERNAL_BLUETOOTH, unusable.message)),
-            tracker.onHostState(HostState.RetriesStopped(unusable, WirelessStartupFailure.BLUETOOTH_UNUSABLE, 0, exhausted = false)))
-        assertTrue(tracker.lastFailure!!.hard)
-        assertEquals(com.carlink.core.core.LinkProblem.EXTERNAL_BLUETOOTH, FailureReason.EXTERNAL_BLUETOOTH.toLinkProblem())
-        assertTrue(!FailureReason.PHONE_DID_NOT_JOIN.pathRelated) // unchanged policy: no automatic other path for a phone that never joined
-        // Without the probe's signals it is its own problem (a cable, a report), not a re-pairing one.
-        assertEquals(FailureReason.BLUETOOTH_UNUSABLE, CarPlayEventMapping.classify(unusable, CarPlayStatus.ConnectingBluetooth, Transport.WIRELESS).reason)
-        // Other Bluetooth failures on such a stereo keep their own meaning.
-        assertEquals(FailureReason.BLUETOOTH, CarPlayEventMapping.classify(CarPlayStatus.Failed("Bluetooth is not enabled"),
-            CarPlayStatus.WaitingForPairedIphone, Transport.WIRELESS, externalBluetooth = true).reason)
     }
 
     @Test fun unusableBluetoothIsNotAPathProblem() {

@@ -44,9 +44,8 @@ internal object HomeFakes {
         network: NetworkPreview? = hotspot,
         connectedSince: Long? = null,
         permissionsNeeded: Boolean = false,
-        stereo: com.carlink.core.detect.StereoBluetooth? = null,
         missed: Set<String> = emptySet(),
-    ) = HomeUi(HomeState(link, phones, bluetooth, defaultPhone, connectedSince, missed = missed), prefs, network, permissionsNeeded, stereo = stereo)
+    ) = HomeUi(HomeState(link, phones, bluetooth, defaultPhone, connectedSince, missed = missed), prefs, network, permissionsNeeded)
 
     fun failed(problem: LinkProblem, engine: Engine = Engine.CARPLAY, transport: Transport = Transport.WIRELESS) =
         LinkState(LinkStage.FAILED, engine, transport, if (engine == Engine.CARPLAY) iphone.name else pixel.name,

@@ -146,12 +146,6 @@ object SettingsMigration {
                 val start = p.autoConnectUsb || p.autoConnectBluetooth
                 if (p.autoConnectUsb != start) p.autoConnectUsb = start
                 if (p.autoConnectBluetooth != start) p.autoConnectBluetooth = start
-                // Three Bluetooth switches became one chooser: "wireless through the module" off meant this screen's own.
-                if (!p.wirelessOnExternalBluetooth) {
-                    p.useAndroidBluetooth = true
-                    p.useStereoBluetooth = false
-                    p.wirelessOnExternalBluetooth = true
-                }
             }
             flags.edit().putBoolean(MAIN_DONE, true).apply()
             mainDone = true

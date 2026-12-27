@@ -109,7 +109,6 @@ import com.carlink.app.ui.premium.TellTale
 import com.carlink.app.ui.settings.GlassGroup
 import com.carlink.app.ui.settings.GroupDivider
 import com.carlink.app.ui.settings.SettingsRow
-import com.carlink.app.ui.settings.carBrandLabel
 import com.carlink.app.ui.settings.interfaceSizeLabel
 import com.carlink.app.ui.settings.isCar
 import com.carlink.app.ui.theme.CarLinkTokens
@@ -128,7 +127,6 @@ import com.carlink.core.core.Transport
 import com.carlink.core.detect.HostFacts
 import com.carlink.core.detect.KnownPhones
 import com.carlink.core.detect.PairedPhone
-import com.carlink.core.settings.CarBrand
 import com.carlink.core.settings.InterfaceSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -182,9 +180,7 @@ fun SetupScreen(vm: CarLinkViewModel, start: SetupStep, onExit: () -> Unit) {
         }
     }
 
-    val vehicle by vm.vehicle.collectAsStateWithLifecycle()
     val unified by vm.unified.collectAsStateWithLifecycle()
-    val wirelessUnavailable by vm.wirelessUnavailable.collectAsStateWithLifecycle()
     val home by vm.home.collectAsStateWithLifecycle()
     val pairing = remember { PairingSession(context) }
     val scope = rememberCoroutineScope()
@@ -230,8 +226,6 @@ fun SetupScreen(vm: CarLinkViewModel, start: SetupStep, onExit: () -> Unit) {
     LaunchedEffect(step, pairState is PairingSession.State.BluetoothOff) {
         if (step == SetupStep.PAIR && !cable && !askedVisible && found == null && pairState is PairingSession.State.Waiting) makeVisible()
     }
-    // A stereo whose Bluetooth apps cannot use goes straight to the cable.
-    LaunchedEffect(step, wirelessUnavailable) { if (step == SetupStep.PAIR && wirelessUnavailable) cable = true }
     // No phone for a minute: the pairing words say so and offer another way.
     LaunchedEffect(step, found == null, cable) {
         noPhoneYet = false
@@ -296,7 +290,6 @@ fun SetupScreen(vm: CarLinkViewModel, start: SetupStep, onExit: () -> Unit) {
         }
         override fun decline(item: SetupItem) { declined = declined + item.name }
         override fun chooseDevice(type: DeviceType) { deviceType = type.name }
-        override fun setCarBrand(brand: CarBrand) = vm.setCarBrand(brand)
         override fun choosePhone(kind: PhoneKind) {
             phoneKind = kind.name
             if (kind == PhoneKind.UNKNOWN) next()
@@ -346,8 +339,6 @@ fun SetupScreen(vm: CarLinkViewModel, start: SetupStep, onExit: () -> Unit) {
     val ui = SetupUi(
         step = step,
         permissions = permissions,
-        carBrand = vehicle.brand,
-        detectedBrand = vehicle.detected,
         pairing = pairState,
         carName = (pairState as? PairingSession.State.Waiting)?.carName ?: lastCarName,
         visible = now < visibleUntil,
@@ -355,7 +346,6 @@ fun SetupScreen(vm: CarLinkViewModel, start: SetupStep, onExit: () -> Unit) {
         phone = found,
         knownPhones = home.phones.filter { it.kind != PhoneKind.UNKNOWN }.take(3),
         cable = cable,
-        wirelessUnavailable = wirelessUnavailable,
         interfaceSize = unified.interfaceSize,
         otherApps = otherApps?.apps.orEmpty(),
         deviceType = device,
@@ -482,11 +472,9 @@ private fun SetupTopBar(ui: SetupUi, actions: SetupActions, margin: Dp) {
                 }
             }
             Spacer(Modifier.weight(1f))
-            // What was chosen so far, as a plain badge ("Hyundai · Car"): never a logo.
+            // What was chosen so far, as a plain badge.
             if (wide && ui.step.ordinal > SetupStep.DEVICE.ordinal) {
-                val brand = (ui.carBrand ?: ui.detectedBrand)?.takeIf { ui.deviceType.hasBrand }?.let { carBrandLabel(it) }
-                Text(if (brand != null) stringResource(R.string.carlink_setup_badge, brand, stringResource(ui.deviceType.label))
-                    else stringResource(ui.deviceType.label), style = flowText(flowSizes.label), color = c.dim, maxLines = 1)
+                Text(stringResource(ui.deviceType.label), style = flowText(flowSizes.label), color = c.dim, maxLines = 1)
                 Spacer(Modifier.width(dimens.gutter))
             }
             if (wide) {
@@ -598,8 +586,7 @@ private fun pairCopy(ui: SetupUi): Copy {
         // A known problem (blocked before starting, or a precise failure) in Home's words, never "try again".
         session?.stage == LinkStage.FAILED && knownProblem(session) != null -> {
             val (title, body) = failureCopy(session)
-            val external = session.problem == LinkProblem.EXTERNAL_BLUETOOTH || session.problem == LinkProblem.EXTERNAL_MODULE
-            Copy(stringResource(R.string.carlink_home_eyebrow_problem), if (external) c.warn else c.err, plain(title), body)
+            Copy(stringResource(R.string.carlink_home_eyebrow_problem), c.err, plain(title), body)
         }
         session?.stage == LinkStage.FAILED -> Copy(stringResource(R.string.carlink_home_eyebrow_problem), c.err,
             plain(stringResource(R.string.carlink_setup_pair_failed_title)), stringResource(R.string.carlink_setup_pair_failed_body))
@@ -686,43 +673,10 @@ private fun DeviceControls(ui: SetupUi, actions: SetupActions, first: Modifier) 
     val c = flowColors
     val dimens = CarLinkTokens.dimens
     FlowSegmented(DeviceType.entries.map { it to stringResource(it.label) }, ui.deviceType, actions::chooseDevice, Modifier.widthIn(max = 640.dp))
-    if (ui.deviceType.hasBrand) {
-        Column {
-            Eyebrow(stringResource(R.string.carlink_setup_brand_label))
-            Spacer(Modifier.height(dimens.targetGap))
-            BrandChips(ui, actions)
-            ui.detectedBrand?.takeIf { ui.deviceType == DeviceType.CAR }?.let {
-                Spacer(Modifier.height(dimens.targetGap))
-                Text(stringResource(R.string.carlink_setup_brand_detected, carBrandLabel(it)), style = flowText(flowSizes.label), color = c.ok)
-            }
-        }
-    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(dimens.targetGap), verticalArrangement = Arrangement.spacedBy(dimens.targetGap)) {
         IonButton(stringResource(R.string.carlink_setup_continue), actions::next, first)
-        if (ui.deviceType.hasBrand) GlassButton(stringResource(R.string.carlink_setup_brand_skip), actions::next)
     }
-    Text(stringResource(if (ui.deviceType == DeviceType.TWO_WHEELER) R.string.carlink_setup_device_note_two_wheeler
-        else R.string.carlink_setup_device_note), style = flowText(flowSizes.label), color = c.faint)
-}
-
-/** The brand as plain name chips (never a logo); the chosen one, or BYD when detected, is lit. */
-@Composable
-private fun BrandChips(ui: SetupUi, actions: SetupActions) {
-    val c = flowColors
-    val current = ui.carBrand ?: ui.detectedBrand
-    val shape = RoundedCornerShape(50)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
-        SetupFlow.brandsFor(ui.deviceType).forEach { brand ->
-            val on = brand == current && (ui.carBrand != null || ui.detectedBrand != null)
-            Box(Modifier.heightIn(min = if (isCar) 56.dp else 40.dp).flowFocus(shape).clip(shape)
-                .background(if (on) c.acc.copy(alpha = 0.22f) else Color.Transparent)
-                .border(1.dp, if (on) c.acc else c.line, shape)
-                .selectable(on, role = Role.RadioButton) { actions.setCarBrand(brand) }
-                .padding(horizontal = if (isCar) 22.dp else 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                Text(carBrandLabel(brand), style = flowText(flowSizes.body), color = if (on) c.fg else c.dim, maxLines = 1)
-            }
-        }
-    }
+    Text(stringResource(R.string.carlink_setup_device_note), style = flowText(flowSizes.label), color = c.faint)
 }
 
 @Composable
@@ -842,8 +796,6 @@ private fun PairControls(ui: SetupUi, actions: SetupActions, first: Modifier) {
     if (!ui.cable) NameCard(ui, actions) else if (sessionOf(ui) == null) CableCard()
     // The first cable connection's two one-time prompts, said before they appear.
     if (ui.cable) NoticeLine(stringResource(R.string.carlink_setup_pair_cable_prompts), R.drawable.carlink_ic_info)
-    // On a stereo whose Bluetooth apps cannot use, say so before the driver pairs.
-    if (ui.wirelessUnavailable) NoticeLine(stringResource(R.string.carlink_setup_pair_external_bt), R.drawable.carlink_ic_usb)
     val waiting = ui.phone == null && !ui.cable && ui.pairing is PairingSession.State.Waiting
     if (waiting) {
         LitStatus(stringResource(when {
@@ -966,8 +918,6 @@ private fun ConnectControls(ui: SetupUi, actions: SetupActions, first: Modifier)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(dimens.targetGap), verticalArrangement = Arrangement.spacedBy(dimens.targetGap),
         itemVerticalAlignment = Alignment.CenterVertically) {
         when {
-            // Retrying cannot help on this stereo; the cable button below can.
-            problem == LinkProblem.EXTERNAL_BLUETOOTH || problem == LinkProblem.EXTERNAL_MODULE -> Unit
             problem != null && fix != null && !vpnAsk -> IonButton(stringResource(fix), { actions.fix(problem) }, first)
             session?.stage == LinkStage.FAILED ->
                 IonButton(stringResource(R.string.carlink_home_try_again), actions::retry, first)
