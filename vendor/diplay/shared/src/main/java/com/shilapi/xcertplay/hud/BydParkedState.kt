@@ -19,7 +19,7 @@ internal object BydParkedState {
 
     /** Null when the gear cannot be read (no BYD SDK, or another car). Blocking. */
     fun parked(context: Context): Boolean? {
-        val code = BydWheelSpeed.gearAddress(context, car).read(car)?.toInt()
+        val code = BydWheelSpeed.gearCode(context, car) // CarLink: + DiLink 5's TS car adapter
         return parked(code).also { parked ->
             lastUnreadable = if (parked != null) null else GearUnreadable(answered = code != null)
         }

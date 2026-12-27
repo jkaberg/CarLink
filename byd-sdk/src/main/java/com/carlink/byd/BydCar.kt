@@ -89,6 +89,7 @@ object BydCar : BydCarApi {
     /** Gives the SDK the app's context. Cheap: nothing is loaded before the first call. Any process, any time. */
     fun install(context: Context) {
         if (base == null) base = context.applicationContext
+        TsCarAdapter.install(context) // DiLink 5's fallback for speed, gear and battery
     }
 
     val ready: Boolean get() = state == State.READY

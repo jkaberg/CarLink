@@ -83,7 +83,21 @@ internal object BydBattery {
     private fun canRemaining(car: BydCarApi, percent: Double): Double? =
         remaining(car)?.takeIf { it in 0.0..300.0 && percent > 0 && it / (percent / 100) >= MIN_CAN_PACK_KWH }
 
-    fun read(context: Context, car: BydCarApi = BydCar): BydBatteryReading? {
+    /** CarLink: the BYD SDK's reading, else DiLink 5's TS car adapter's (only for the real car, not a test's fake). */
+    fun read(context: Context, car: BydCarApi = BydCar): BydBatteryReading? =
+        readSdk(context, car) ?: if (car === BydCar) tsReading() else null
+
+    /**
+     * CarLink: DiLink 5's TS car adapter. It reports no charging state, so a reading is never "charging"; a reading
+     * without a range (no range getter and no average consumption yet) is no reading, as on the SDK path.
+     */
+    private fun tsReading(): BydBatteryReading? {
+        val ts = com.carlink.byd.TsCarAdapter.battery() ?: return null
+        val range = ts.rangeKm?.takeIf { it in 0..3000 } ?: return null
+        return BydBatteryReading(ts.percent, range, ts.remainingKwh, charging = false)
+    }
+
+    private fun readSdk(context: Context, car: BydCarApi): BydBatteryReading? {
         if (!BydOutputSettings.legacyVehicleProbe(context)) return read(car)
         val cached = BydVehicleFieldStore.load(context)
             ?: return null

@@ -68,7 +68,8 @@ object HeadUnitDetector {
      */
     fun isDiLink(context: Context): Boolean =
         runCatching { com.shilapi.xcertplay.hud.BydOutputSettings.available(context) }.getOrDefault(false) ||
-            bydBuild(Build.MODEL, Build.FINGERPRINT)
+            bydBuild(Build.MODEL, Build.FINGERPRINT) ||
+            com.carlink.byd.TsCarAdapter.present // DiLink 5's TS car adapter is in no other firmware
 
     /**
      * Build fields that name BYD although manufacturer and brand do not: a DiLink 3 Tang reports

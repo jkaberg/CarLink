@@ -29,6 +29,14 @@ internal object BydWheelSpeed {
             BydVehicleFieldStore.load(context)?.result(field)?.address
         } else null) ?: BydVehicleFieldStore.defaultAddress(field, car)
 
+    /** CarLink: km/h from the BYD SDK, else DiLink 5's TS car adapter (only for the real car, not a test's fake). */
+    fun speedKmh(context: Context, car: BydCarApi = BydCar): Double? =
+        speedAddress(context, car).read(car) ?: if (car === BydCar) com.carlink.byd.TsCarAdapter.speedKmh() else null
+
+    /** CarLink: the gearbox code from the BYD SDK, else DiLink 5's TS car adapter (1 P, 3 N, 4 D; never R). */
+    fun gearCode(context: Context, car: BydCarApi = BydCar): Int? =
+        gearAddress(context, car).read(car)?.toInt() ?: if (car === BydCar) com.carlink.byd.TsCarAdapter.gearCode() else null
+
     fun metersPerSecond(kmh: Double?): Double? = kmh?.takeIf { it in 0.0..300.0 }?.div(3.6)
 
     fun gear(code: Int?): VehicleGear? = when (code) {
@@ -94,7 +102,7 @@ internal object BydWheelSpeedSource : VehicleSpeedSource {
     private fun poll() {
         val app = context ?: return
         if (reads++ % GEAR_EVERY_READS == 0) {
-            val reply = BydWheelSpeed.gearAddress(app, car).read(car)?.toInt()
+            val reply = BydWheelSpeed.gearCode(app, car) // CarLink: + DiLink 5's TS car adapter
             val read = BydWheelSpeed.gear(reply)
             synchronized(this) { readLog.gear(reply, read) }
             read?.let { next ->
@@ -103,7 +111,7 @@ internal object BydWheelSpeedSource : VehicleSpeedSource {
             }
         }
         val before = SystemClock.elapsedRealtime()
-        val reply = BydWheelSpeed.speedAddress(app, car).read(car)
+        val reply = BydWheelSpeed.speedKmh(app, car) // CarLink: + DiLink 5's TS car adapter
         val read = BydWheelSpeed.metersPerSecond(reply)
         synchronized(this) { readLog.speed(reply, read) }
         val speed = read ?: return
