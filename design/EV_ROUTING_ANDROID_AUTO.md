@@ -165,6 +165,27 @@ stretches' ratios agree with each other, that Maps' arrival % gets closer, and t
 Maps at all during a drive. With CarLink in the background, Android 10 may stop GPS; learning then goes on
 without the height.
 
+## BYD's own energy data, weighed (2026-12-27)
+
+google-maps-automotive-patches (patched Google Maps Automotive on DiLink 3) feeds Maps from five BYD sources. Weighed
+against what this model already does:
+
+- **DiLink 5's battery** (TS car adapter, Sealion 7): adopted. Without it a DiLink 5 car sent no battery at all
+  (`byd-sdk` `TsCarAdapter`, the fallback in DiPlay's `BydBattery.read`).
+- **BYD's energy tables** (Google VehicleEnergyModel parts inside DiCarServer, `com.byd.car.server`): not adopted.
+  BYD's tables still had to be scaled on the car, by 1.12 to 1.17 on a Dolphin's guided routes, which is what the
+  learned road factor already does here from the second drive. The tables cover few models, give no DC curve above
+  11 kW in the 81_* sets and none on DiLink 5, and reading them means deserializing another app's Java objects (about
+  1,600 lines there). Small gain for a large, fragile reader.
+- **BYD's trip log** (`/sdcard/energydata/EC_database.db`): not adopted. It would seed the road factor before the first
+  drive, but its trips leave out stop-and-go (ratio 1.29 against 1.12 measured on routes), so the patches move their
+  centre only half way and only when it lands outside the normal bounds: for a Dolphin, never. It also needs the
+  storage permission or ADB. The 60 km prior here reaches the same value within a drive or two.
+- **Auxiliary power from the BMS current while standing**, and **DC curves learned from the car's charges**: not now.
+  Both are real but small for routing: the A/C's extra draw while driving is folded into the learned factor, and the
+  generic LFP curve with each model's DC peak times stops well enough. Worth a look if forecasts on hot days or charging
+  stops prove wrong in the car.
+
 ## Data flow
 
 ```
