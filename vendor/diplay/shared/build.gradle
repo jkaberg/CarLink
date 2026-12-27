@@ -37,6 +37,7 @@ android {
     }
 }
 dependencies {
+    implementation project(':byd-sdk') // CarLink: the BYD SDK in the app's process, no ADB
     implementation libs.androidx.app
     implementation libs.bouncycastle
     implementation libs.jmdns

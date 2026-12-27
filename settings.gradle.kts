@@ -36,6 +36,9 @@ include(":app")
 // docs/LOW_END_PERFORMANCE.md "Round 2"). Runs on a CarLink emulator; never part of the APK.
 include(":baselineprofile")
 
+// CarLink's one way to the BYD SDK, from the app's own process; both engines and carlink-core use it.
+include(":byd-sdk")
+
 // The connection backend as a reusable library (detection, sessions, engine adapters, settings).
 include(":carlink-core")
 

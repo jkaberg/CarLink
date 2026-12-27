@@ -2,24 +2,24 @@ package com.shilapi.xcertplay.hud
 
 import android.content.Context
 import android.os.Build
+import com.carlink.byd.BydCar // CarLink
+import com.carlink.byd.BydCarApi // CarLink
 
 /** The small read-only BYD data surface DiPlay can forward to CarPlay. */
 enum class BydVehicleField(
     internal val symbol: String,
     internal val symbolAliases: List<String>,
-    internal val deviceName: String,
     internal val defaultDevice: Int,
     internal val defaultFid: Int,
     internal val transaction: Int,
 ) {
-    SPEED("Speed.SPEED_AUTO_SPEED", emptyList(), "SPEED", 1013, -1807745016, 7),
-    GEAR("Gearbox.GEARBOX_AUTO_MODE_TYPE", emptyList(), "GEARBOX", 1011, 555745336, 5),
-    SOC("Statistic.STATISTIC_ELEC_PERCENTAGE", emptyList(), "STATISTIC", 1014, 1246777400, 7),
-    RANGE("Statistic.STATISTIC_ELEC_DRIVING_RANGE", emptyList(), "STATISTIC", 1014, 1246765118, 5),
+    SPEED("Speed.SPEED_AUTO_SPEED", emptyList(), 1013, -1807745016, 7),
+    GEAR("Gearbox.GEARBOX_AUTO_MODE_TYPE", emptyList(), 1011, 555745336, 5),
+    SOC("Statistic.STATISTIC_ELEC_PERCENTAGE", emptyList(), 1014, 1246777400, 7),
+    RANGE("Statistic.STATISTIC_ELEC_DRIVING_RANGE", emptyList(), 1014, 1246765118, 5),
     REMAINING_KWH(
         "Power.POWER_BATTERY_REMAIN_ELECTRICITY",
         emptyList(),
-        "POWER",
         1005,
         882901008,
         7,
@@ -27,11 +27,17 @@ enum class BydVehicleField(
     BMS_STATE(
         "Charging.CHARGING_BATTERRY_DEVICE_STATE",
         listOf("Charging.CHARGING_BATTERY_DEVICE_STATE"),
-        "CHARGING",
         1009,
         876609560,
         5,
     ),
+    ;
+
+    /** CarLink: this firmware's own id for the field, by its SDK name; null when the SDK has none. */
+    internal fun sdkFid(car: BydCarApi): Int? = (listOf(symbol) + symbolAliases).firstNotNullOfOrNull(car::fid)
+
+    /** CarLink: the firmware's device id (BYDAutoConstants.BYDAUTO_DEVICE_ and the symbol's table, SPEED for Speed.*), else the constant. */
+    internal fun sdkDevice(car: BydCarApi): Int = car.deviceType(symbol.substringBefore('.').uppercase(java.util.Locale.ROOT)) ?: defaultDevice
 }
 
 enum class BydFieldSource { FIRMWARE, KNOWN_13, DEFAULT }
@@ -42,7 +48,9 @@ data class BydReadAddress(
     val transaction: Int,
     val source: BydFieldSource,
 ) {
-    fun command(): String = "service call autoservice $transaction i32 $device i32 $fid"
+    /** CarLink: [transaction] is autoservice's: 7 reads a float, 5 an int. */
+    internal fun read(car: BydCarApi): Double? =
+        if (transaction == 7) car.getFloat(device, fid)?.toDouble() else car.getInt(device, fid)?.toDouble()
 }
 
 data class BydFieldProbeResult(
@@ -190,16 +198,20 @@ object BydVehicleFieldStore {
         return true
     }
 
-    /** Cached firmware address when available, otherwise the release's DiLink 5 constant. */
+    /** Cached firmware address when available, otherwise [defaultAddress]. */
     fun address(context: Context, field: BydVehicleField): BydReadAddress =
         load(context)?.result(field)?.address ?: defaultAddress(field)
 
-    fun defaultAddress(field: BydVehicleField) = BydReadAddress(
-        field.defaultDevice,
-        field.defaultFid,
-        field.transaction,
-        BydFieldSource.DEFAULT,
-    )
+    /** CarLink: the SDK's id by name, else the release's DiLink 5 constant. */
+    fun defaultAddress(field: BydVehicleField, car: BydCarApi = BydCar): BydReadAddress {
+        val named = field.sdkFid(car)
+        return BydReadAddress(
+            if (named != null) field.sdkDevice(car) else field.defaultDevice, // CarLink: the firmware's device id
+            named ?: field.defaultFid,
+            field.transaction,
+            if (named != null) BydFieldSource.FIRMWARE else BydFieldSource.DEFAULT,
+        )
+    }
 
     /** Test-only cache reset; production keeps the last successful probe until it is replaced. */
     fun clearMemoryForTests() {

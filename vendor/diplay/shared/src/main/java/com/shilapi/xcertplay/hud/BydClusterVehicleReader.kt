@@ -2,6 +2,8 @@ package com.shilapi.xcertplay.hud
 
 import android.content.Context
 import android.os.SystemClock
+import com.carlink.byd.BydCar // CarLink
+import com.carlink.byd.BydCarApi // CarLink
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -23,7 +25,7 @@ data class ClusterVehicleReading(
 object BydClusterVehicleReader {
     fun observe(context: Context, changed: (ClusterVehicleReading) -> Unit): () -> Unit {
         val app = context.applicationContext
-        val shell = BydAdbShell("DiPlay-Cluster-Vehicle")
+        BydCar.install(app) // CarLink
         val worker = Executors.newSingleThreadScheduledExecutor { task ->
             Thread(task, "diplay-cluster-vehicle").apply { isDaemon = true }
         }
@@ -35,12 +37,12 @@ object BydClusterVehicleReader {
             val gear = runCatching {
                 if (BydOutputSettings.legacyVehicleProbe(app) &&
                     BydVehicleFieldStore.load(app)?.gearSupported != true) null
-                else BydWheelSpeed.gear(shell.run(app, BydWheelSpeed.gearCommand(app)))?.letter?.toString()
+                else BydWheelSpeed.gear(BydWheelSpeed.gearAddress(app).read(BydCar)?.toInt())?.letter?.toString()
             }.getOrNull()
             reading = reading.copy(gear = gear, gearAt = gearAt)
             if (gearAt >= nextBatteryAt) {
                 val batteryAt = SystemClock.elapsedRealtime()
-                val battery = runCatching { readBattery(app) { shell.run(app, it) } }
+                val battery = runCatching { readBattery(app, BydCar) }
                     .getOrDefault(null to null)
                 reading = reading.copy(batteryPercent = battery.first, rangeKm = battery.second, batteryAt = batteryAt)
                 nextBatteryAt = batteryAt + 10_000
@@ -49,29 +51,25 @@ object BydClusterVehicleReader {
         }, 0, 1, TimeUnit.SECONDS)
         return {
             poll.cancel(false)
-            worker.execute { shell.close() }
             worker.shutdown()
         }
     }
 
-    private fun readBattery(context: Context, shell: (String) -> String?): Pair<Double?, Int?> {
+    private fun readBattery(context: Context, car: BydCarApi): Pair<Double?, Int?> {
         if (BydOutputSettings.legacyVehicleProbe(context)) {
             val fields = BydVehicleFieldStore.load(context)
-            return decodeBattery(
-                fields?.result(BydVehicleField.SOC)?.takeIf { it.supported }?.address?.command()?.let(shell),
-                fields?.result(BydVehicleField.RANGE)?.takeIf { it.supported }?.address?.command()?.let(shell),
+            return plausibleBattery(
+                fields?.result(BydVehicleField.SOC)?.takeIf { it.supported }?.address?.read(car),
+                fields?.result(BydVehicleField.RANGE)?.takeIf { it.supported }?.address?.read(car)?.toInt(),
             )
         }
-        return readBattery(shell)
+        val protocol = BydBattery.protocol() ?: return null to null
+        return readBattery(car, protocol)
     }
 
-    internal fun readBattery(shell: (String) -> String?): Pair<Double?, Int?> {
-        val protocol = BydBattery.protocol(shell) ?: return null to null
-        return decodeBattery(BydBattery.percentReply(shell, protocol), BydBattery.rangeReply(shell, protocol))
-    }
+    internal fun readBattery(car: BydCarApi, protocol: BydBatteryProtocol): Pair<Double?, Int?> =
+        plausibleBattery(BydBattery.percent(car, protocol), BydBattery.range(car, protocol))
 
-    private fun decodeBattery(percentReply: String?, rangeReply: String?): Pair<Double?, Int?> =
-        BydParcel.value(percentReply)?.let { java.lang.Float.intBitsToFloat(it).toDouble() }
-            ?.takeIf { it.isFinite() && it in 0.0..100.0 } to
-            BydParcel.value(rangeReply)?.takeIf { it in 0..3000 }
+    private fun plausibleBattery(percent: Double?, range: Int?): Pair<Double?, Int?> =
+        percent?.takeIf { it.isFinite() && it in 0.0..100.0 } to range?.takeIf { it in 0..3000 }
 }

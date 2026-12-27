@@ -1,35 +1,35 @@
 package com.carlink.core.settings
 
 import android.content.Context
-import com.shilapi.xcertplay.hud.BydAdbAccess
+import com.carlink.byd.BydCar
 
 /**
- * Whether "Share car data" is on before the driver chose: on for a BYD DiLink whose local ADB the car has approved
- * (DiPlay's reader needs that approval, so without it the switch would only produce a failing reader). The approval
- * is learned once, off the main thread, and remembered; [defaultOn] is a plain flag, read by [UnifiedSettings] with no disk access.
+ * Whether "Share car data" is on before the driver chose: on for a BYD DiLink whose BYD system answers CarLink (without
+ * that the switch would only produce a failing reader). Learned once, off the main thread, and remembered; [defaultOn]
+ * is a plain flag, read by [UnifiedSettings] with no disk access.
  */
 object CarDataSharing {
-    const val KEY_ADB_READY = "adb_ready"
+    const val KEY_CAR_DATA_READY = "car_data_ready"
     private const val PREFS = "carlink_unified"
 
     @Volatile var defaultOn: Boolean = false
 
-    /** Remembers an approval seen elsewhere (the Settings check, a session's reader). */
+    /** Remembers an answer seen elsewhere (the Settings check). */
     fun markReady(context: Context) {
         defaultOn = true
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ADB_READY, true).apply()
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_CAR_DATA_READY, true).apply()
     }
 
     /**
-     * Once per app start while unknown, on a DiLink only: a quiet ADB handshake (never asks the car). Blocking, up to
-     * the ADB connect time: call on a background thread. Returns whether it is approved.
+     * Once per app start while unknown, on a DiLink only: one read through the BYD SDK. Blocking: call on a background
+     * thread. Returns whether the car answers.
      */
     fun probe(context: Context): Boolean {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_ADB_READY, false)) { defaultOn = true; return true }
+        if (prefs.getBoolean(KEY_CAR_DATA_READY, false)) { defaultOn = true; return true }
         if (VehicleProfile.detect(app) != VehicleProfile.BYD_DILINK) return false
-        val ready = runCatching { BydAdbAccess.checkState(app, mayAsk = false) == BydAdbAccess.State.READY }.getOrDefault(false)
+        val ready = BydCar.answers()
         if (ready) markReady(app)
         return ready
     }

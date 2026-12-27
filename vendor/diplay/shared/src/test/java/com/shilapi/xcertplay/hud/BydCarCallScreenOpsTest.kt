@@ -2,7 +2,6 @@ package com.shilapi.xcertplay.hud
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,9 +44,8 @@ class BydCarCallScreenOpsTest {
         assertFalse(ops.hidden)
     }
 
-    @Test fun `only the fixed requests reach the helper`() {
-        assertEquals("popup hide", BydAutoReader.request(BydCarCallScreen.HIDE))
-        assertEquals("popup show", BydAutoReader.request(BydCarCallScreen.SHOW))
-        assertNull(BydAutoReader.request("carlink popup reboot"))
+    @Test fun `only the fixed requests do anything`() {
+        assertEquals("popup=ERR", ops.handle("reboot"))
+        assertEquals("default", mode)
     }
 }

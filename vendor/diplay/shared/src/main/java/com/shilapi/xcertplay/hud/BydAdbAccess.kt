@@ -1,13 +1,17 @@
 package com.shilapi.xcertplay.hud
 
 import android.content.Context
-import com.shilapi.xcertplay.adb.AdbKeys
-import com.shilapi.xcertplay.adb.LocalAdb
+import com.carlink.byd.BydCar // CarLink
+import com.carlink.byd.BydCarApi // CarLink
 import com.shilapi.xcertplay.transport.VehicleGear
 
-/** What the settings page shows about the ADB link that DiPlay's optional BYD features need. */
+/**
+ * What the settings page shows about access to the car's data. CarLink: through the BYD SDK only; the
+ * name is DiPlay's, kept for its callers.
+ */
 object BydAdbAccess {
-    enum class State { READY, NOT_APPROVED, ADB_OFF, PAIRING_ONLY }
+    /** UNAVAILABLE: no BYD SDK here, or it refused the app, or it gives nothing. */
+    enum class State { READY, UNAVAILABLE }
 
     class Status(
         val state: State,
@@ -19,38 +23,40 @@ object BydAdbAccess {
         val gear: VehicleGear? = null,
     )
 
-    /** Blocking: run off the main thread. [mayAsk] lets the car show its approval dialog for DiPlay's key. */
-    fun check(context: Context, mayAsk: Boolean): Status {
-        LocalAdb(AdbKeys.load(context)).use { adb ->
-            val state = state(adb.connect(mayAsk))
-            if (state != State.READY) return Status(state)
-            return readStatus(context, adb::shell)
-        }
+    /** Blocking: run off the main thread. */
+    fun check(context: Context): Status {
+        val state = checkState(context)
+        return if (state == State.READY) readStatus(context, BydCar) else Status(state)
     }
 
-    /** ADB handshake only; does not read any BYD service or offer feature conclusions. */
-    fun checkState(context: Context, mayAsk: Boolean): State =
-        LocalAdb(AdbKeys.load(context)).use { state(it.connect(mayAsk)) }
+    /** Whether the car answers; reads nothing else and offers no feature conclusions. Blocking. */
+    fun checkState(context: Context): State {
+        BydCar.install(context)
+        return state(BydCar)
+    }
 
-    internal fun state(access: LocalAdb.Access): State = when (access) {
-        LocalAdb.Access.READY -> State.READY
-        LocalAdb.Access.NOT_APPROVED -> State.NOT_APPROVED
-        LocalAdb.Access.UNREACHABLE -> State.ADB_OFF
-        LocalAdb.Access.UNSUPPORTED -> State.PAIRING_ONLY
+    internal fun state(car: BydCarApi): State {
+        val answers = if (car === BydCar) BydCar.answers()
+        else car.getInt(BydCar.GEARBOX_DEVICE, BydCar.GEARBOX_MODE) != null
+        return if (answers) State.READY else State.UNAVAILABLE
     }
 
     /** Read and publish the same battery data that the settings page reports as ready. */
-    internal fun readStatus(context: Context, shell: (String) -> String?): Status {
-        val mode = BydClusterNaviMode.parseRead(shell(BydClusterNaviMode.READ_COMMAND))
-        val battery = BydBatteryStatus.read(context) { BydBattery.read(context, shell) }
-        val speedKmh = BydWheelSpeed.metersPerSecond(shell(BydWheelSpeed.speedCommand(context)))?.times(3.6)
-        val gear = BydWheelSpeed.gear(shell(BydWheelSpeed.gearCommand(context)))
+    internal fun readStatus(
+        context: Context,
+        car: BydCarApi,
+        battery: () -> BydBatteryReading? = { BydBattery.read(context, car) },
+    ): Status {
+        val mode = BydClusterNaviMode.read(car)
+        val reading = BydBatteryStatus.read(context, battery)
+        val speedKmh = BydWheelSpeed.metersPerSecond(BydWheelSpeed.speedAddress(context, car).read(car))?.times(3.6)
+        val gear = BydWheelSpeed.gear(BydWheelSpeed.gearAddress(context, car).read(car)?.toInt())
         return Status(
             state = State.READY,
             dashboardMode = mode,
             dashboardShowsMap = mode?.showsMap != false,
-            batteryPercent = battery?.percent,
-            rangeKm = battery?.rangeKm,
+            batteryPercent = reading?.percent,
+            rangeKm = reading?.rangeKm,
             speedKmh = speedKmh,
             gear = gear,
         )

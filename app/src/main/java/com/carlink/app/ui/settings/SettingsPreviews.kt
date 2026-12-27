@@ -57,7 +57,7 @@ fun settingsPreviewUi(
     joinedWifi = "Garage Wi-Fi",
     isByd = byd,
     backgroundStartList = byd,
-    carAccess = if (byd && !shareBattery) com.shilapi.xcertplay.hud.BydAdbAccess.State.ADB_OFF else null,
+    carAccess = if (byd && !shareBattery) com.shilapi.xcertplay.hud.BydAdbAccess.State.UNAVAILABLE else null,
     carBrand = carBrand ?: if (byd) com.carlink.core.settings.CarBrand.BYD else null,
     detectedBrand = null,
     versionName = "1.0.0",

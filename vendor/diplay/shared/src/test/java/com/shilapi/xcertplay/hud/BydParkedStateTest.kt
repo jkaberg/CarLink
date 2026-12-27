@@ -6,17 +6,17 @@ import org.junit.Test
 
 class BydParkedStateTest {
     @Test
-    fun readsTheGearboxReply() {
-        assertEquals(true, BydParkedState.parked("Result: Parcel(00000000 00000001   '........')"))
-        assertEquals(false, BydParkedState.parked("Result: Parcel(00000000 00000004   '........')"))
-        assertEquals(false, BydParkedState.parked("Result: Parcel(00000000 00000006   '........')"))
-        assertEquals(false, BydParkedState.parked("Result: Parcel(00000000 00000002   '........')"))
+    fun readsTheGearboxValue() {
+        assertEquals(true, BydParkedState.parked(1))
+        assertEquals(false, BydParkedState.parked(2))
+        assertEquals(false, BydParkedState.parked(4))
+        assertEquals(false, BydParkedState.parked(6))
     }
 
     @Test
     fun unknownGearIsNotParked() {
-        assertNull(BydParkedState.parked(null))
-        assertNull(BydParkedState.parked("Result: Parcel(00000000 00000000   '........')"))
-        assertNull(BydParkedState.parked("Result: Parcel(ffffffff 00000001   '........')"))
+        assertNull(BydParkedState.parked(null as Int?))
+        assertNull(BydParkedState.parked(0))
+        assertNull(BydParkedState.parked(-10011))
     }
 }

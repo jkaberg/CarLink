@@ -153,6 +153,7 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.17")
 
     api(project(":androidauto-contract"))
+    implementation(project(":byd-sdk")) // CarLink: the BYD SDK in the app's process, no ADB
 
     // Multidex
     implementation("androidx.multidex:multidex:2.0.1")

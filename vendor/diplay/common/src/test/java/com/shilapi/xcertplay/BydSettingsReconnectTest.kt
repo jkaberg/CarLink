@@ -87,7 +87,7 @@ class BydSettingsReconnectTest {
     }
 
     @Test fun unavailableAdbDoesNotReconnectEvenIfTheHotspotCardIsReady() {
-        backend.result = BydAdbAccess.Status(BydAdbAccess.State.ADB_OFF)
+        backend.result = BydAdbAccess.Status(BydAdbAccess.State.UNAVAILABLE)
         beginBatteryReconnect()
         renderHotspotCard()
         backend.complete()
@@ -121,8 +121,7 @@ class BydSettingsReconnectTest {
         checkVehicleState()
         assertEquals(1, backend.tasks.size)
     }
-    private fun checkVehicleState() = ReflectionHelpers.callInstanceMethod<Unit>(activity, "checkAdbState",
-        ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, true))
+    private fun checkVehicleState() = ReflectionHelpers.callInstanceMethod<Unit>(activity, "checkAdbState")
     private fun renderHotspotCard() = ReflectionHelpers.callInstanceMethod<Unit>(activity, "renderBydAdbControls",
         ReflectionHelpers.ClassParameter.from(LinearLayout::class.java, LinearLayout(activity)),
         ReflectionHelpers.ClassParameter.from(LocalAdb.Access::class.java, LocalAdb.Access.READY))
@@ -131,8 +130,8 @@ class BydSettingsReconnectTest {
         var result = BydAdbAccess.Status(BydAdbAccess.State.READY, batteryPercent = 51.0, rangeKm = 100)
         var checks = 0
         val tasks = mutableListOf<() -> Unit>()
-        override fun check(context: Context, mayAsk: Boolean): BydAdbAccess.Status { checks++; return result }
-        override fun checkState(context: Context, mayAsk: Boolean) = result.state
+        override fun check(context: Context): BydAdbAccess.Status { checks++; return result }
+        override fun checkState(context: Context) = result.state
         override fun probe(context: Context, persist: Boolean) = BydVehicleProbeOutcome(result.state)
         override fun execute(name: String, block: () -> Unit) { tasks.add(block) }
         fun complete() {

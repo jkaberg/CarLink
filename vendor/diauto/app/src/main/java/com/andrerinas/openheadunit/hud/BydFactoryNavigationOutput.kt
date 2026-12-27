@@ -2,9 +2,9 @@ package com.andrerinas.openheadunit.hud
 
 import android.content.Context
 import android.util.Log
-import java.lang.reflect.InvocationTargetException
+import com.carlink.byd.BydCar // CarLink: the SDK through :byd-sdk
 
-/** Temporary HUD-test output using the installed factory SDK and the app's own identity. */
+/** Temporary HUD-test output using the installed factory SDK. */
 internal class BydFactoryNavigationOutput(private val context: Context) {
     private var device: Any? = null
     private var disabled = false
@@ -16,19 +16,20 @@ internal class BydFactoryNavigationOutput(private val context: Context) {
         val turn = BydFactoryTurnCode.map(icon, exit) ?: run { clear(); return }
         if (distance !in 0..16777214) { clear(); return }
         try {
-            val sdk = device ?: Class.forName("android.hardware.bydauto.instrument.BYDAutoInstrumentDevice")
-                .getMethod("getInstance", Context::class.java).invoke(null, context).also { device = it }
+            // CarLink: built and called through BydCar (permission context, failures logged there).
+            BydCar.install(context)
+            val sdk = checkNotNull(device ?: BydCar.device("instrument.BYDAutoInstrumentDevice")) { "no instrument device" }
+            device = sdk
             if (!showing) {
-                checkResult("start", sdk.javaClass.getMethod("sendAutoNaviStatus", Int::class.javaPrimitiveType).invoke(sdk, 2))
+                checkResult("start", BydCar.invokeOn(sdk, "sendAutoNaviStatus", 2))
                 showing = true
             }
-            val idsClass = Class.forName("android.hardware.bydauto.BYDAutoFeatureIds\$Instrument")
             val ids = arrayOf("INSTRUMENT_FRONT_CROSSING_DISTANCE_SET", "INSTRUMENT_GUIDE_INFO_SIMPLE_SET", "INSTRUMENT_GUIDE_INFO_AND_ROAD_AHEAD_DISTANCE_SET")
-                .map { idsClass.getField(it).getInt(null) }.toIntArray()
+                .map { checkNotNull(BydCar.fid("Instrument.$it")) { "no feature $it" } }.toIntArray()
             val valueClass = Class.forName("android.hardware.bydauto.BYDAutoEventValue")
             val value = valueClass.getConstructor().newInstance()
             valueClass.getField("intArrayValue").set(value, intArrayOf(distance, turn, turn))
-            checkResult("guidance", sdk.javaClass.getMethod("set", IntArray::class.java, valueClass).invoke(sdk, ids, value))
+            checkResult("guidance", BydCar.invokeOn(sdk, "set", ids, value))
             if (!logged) {
                 Log.i(TAG, "Factory navigation accepted turn=$turn distance=$distance; visible HUD output unconfirmed")
                 logged = true
@@ -37,8 +38,7 @@ internal class BydFactoryNavigationOutput(private val context: Context) {
             // If start succeeded but guidance failed, end our own navigation state once.
             clear()
             disabled = true
-            val cause = (error as? InvocationTargetException)?.targetException ?: error
-            Log.w(TAG, "Factory navigation disabled: ${cause.javaClass.simpleName}: ${cause.message}")
+            Log.w(TAG, "Factory navigation disabled: ${error.javaClass.simpleName}: ${error.message}")
         }
     }
 
@@ -48,12 +48,11 @@ internal class BydFactoryNavigationOutput(private val context: Context) {
         logged = false
         try {
             val sdk = device ?: return
-            checkResult("end", sdk.javaClass.getMethod("sendAutoNaviStatus", Int::class.javaPrimitiveType).invoke(sdk, 1))
+            checkResult("end", BydCar.invokeOn(sdk, "sendAutoNaviStatus", 1)) // CarLink
             Log.i(TAG, "Factory navigation ended")
         } catch (error: Exception) {
             disabled = true
-            val cause = (error as? InvocationTargetException)?.targetException ?: error
-            Log.w(TAG, "Factory navigation cleanup failed: ${cause.message}")
+            Log.w(TAG, "Factory navigation cleanup failed: ${error.message}")
         }
     }
 

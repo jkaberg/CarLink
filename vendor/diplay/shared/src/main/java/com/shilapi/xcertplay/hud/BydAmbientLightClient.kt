@@ -2,31 +2,26 @@ package com.shilapi.xcertplay.hud
 
 import android.content.Context
 import android.util.Log
-import com.shilapi.xcertplay.adb.AdbKeys
-import com.shilapi.xcertplay.adb.LocalAdb
-import java.security.SecureRandom
+import com.carlink.byd.BydCar
+import com.carlink.byd.BydCarApi
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-/** Async API for UI/music callers. All ADB startup, reads, writes and restore waits run on its executor. */
-internal class BydAmbientLightClient(context: Context) : AutoCloseable {
+/** Async API for UI/music callers. All car reads, writes and restore waits run on its executor. */
+internal class BydAmbientLightClient(context: Context, private val car: BydCarApi = BydCar) : AutoCloseable {
     data class State(val frontColor: Int, val backColor: Int, val frontBrightness: Int, val backBrightness: Int, val area: Int)
     enum class Phase { IDLE, STARTING, ACTIVE, RESTORING, FAILED, CLOSED }
     data class Status(val phase: Phase, val generation: Long, val lastError: String? = null)
-    /** The lamp after one apply; [held] when the worker wrote nothing because the lamp changed outside DiPlay. */
+    /** The lamp after one apply; [held] when nothing was written because the lamp changed outside DiPlay. */
     data class Applied(val state: State, val held: Boolean)
 
     private val app = context.applicationContext
     private val executor = ScheduledThreadPoolExecutor(1) { r -> Thread(r, "diplay-ambient-light").apply { isDaemon = true } }
     private val generation = AtomicLong(0)
     @Volatile private var status = Status(Phase.IDLE, 0)
-    private var adb: LocalAdb? = null
-    private var stream: LocalAdb.InteractiveShell? = null
-    private var token: String? = null
-    private var keepAlive: ScheduledFuture<*>? = null
+    private var lamp: BydAmbientLamp? = null // executor
     private var pending: Pending? = null
     private var lastApplyAtNanos = 0L
     @Volatile private var closed = false
@@ -37,8 +32,7 @@ internal class BydAmbientLightClient(context: Context) : AutoCloseable {
 
     fun read(): CompletableFuture<State> = submit {
         val ticket = generation.get()
-        ensure(ticket)
-        val result = parseState(exchange("read")?.takeIf { it.startsWith("state=") }?.removePrefix("state=") ?: error("worker-read-failed"))
+        val result = onLamp(ticket) { it.read() }.state()
         check(ticket == generation.get()) { "stale-generation" }
         result
     }
@@ -50,21 +44,12 @@ internal class BydAmbientLightClient(context: Context) : AutoCloseable {
         val ticket = generation.incrementAndGet()
         status = Status(Phase.STARTING, ticket)
         try {
-            ensure(ticket)
-            val command = restoreSeed?.let { "begin ${it.frontColor} ${it.backColor} ${it.frontBrightness} ${it.backBrightness} ${it.area}" } ?: "begin"
-            val result = parseState(exchange(command)?.takeIf { it.startsWith("begun=") }?.removePrefix("begun=") ?: error("worker-begin-failed"))
+            // CarLink: a process that died mid-session could not restore; its original outranks what the lamp shows now.
+            val seed = restoreSeed?.snapshot() ?: unrestored()
+            val result = onLamp(ticket) { it.begin(seed) }
+            keep(result)
             status = Status(Phase.ACTIVE, ticket)
-            keepAlive?.cancel(false)
-            keepAlive = executor.scheduleWithFixedDelay({
-                if (generation.get() == ticket && status.phase == Phase.ACTIVE) {
-                    try {
-                        if (exchange("ping") != "ready") fail(ticket, "worker-heartbeat-failed")
-                    } catch (error: Throwable) {
-                        fail(ticket, "worker-heartbeat-exception:" + error.javaClass.simpleName)
-                    }
-                }
-            }, 5, 5, TimeUnit.SECONDS)
-            result
+            result.state()
         } catch (t: Throwable) {
             fail(ticket, safe(t)); throw t
         }
@@ -89,8 +74,8 @@ internal class BydAmbientLightClient(context: Context) : AutoCloseable {
     }
 
     /**
-     * The lamp as the worker reads it now becomes the value the next apply is compared with, which ends a hold
-     * (#1332). Runs on the executor like [apply], never in the middle of another exchange.
+     * The lamp as read now becomes the value the next apply is compared with, which ends a hold
+     * (#1332). Runs on the executor like [apply], never in the middle of another operation.
      */
     fun rebase(): CompletableFuture<Unit> {
         val result = CompletableFuture<Unit>()
@@ -100,7 +85,7 @@ internal class BydAmbientLightClient(context: Context) : AutoCloseable {
                 result.completeExceptionally(IllegalStateException("ambient-session-not-active")); return@execute
             }
             try {
-                check(exchange("rebase") == "rebased") { "worker-rebase-failed" }
+                onLamp(ticket) { it.rebase() }
                 result.complete(Unit)
             } catch (t: Throwable) {
                 result.completeExceptionally(t)
@@ -114,20 +99,18 @@ internal class BydAmbientLightClient(context: Context) : AutoCloseable {
     fun stop(): CompletableFuture<State?> = submit {
         val ticket = generation.get()
         pending?.future?.completeExceptionally(java.util.concurrent.CancellationException("session-stopping")); pending = null
-        keepAlive?.cancel(false); keepAlive = null
         if (status.phase != Phase.ACTIVE && status.phase != Phase.FAILED) {
-            closeTransport(); status = Status(Phase.IDLE, ticket); return@submit null
+            release(); status = Status(Phase.IDLE, ticket); return@submit null
         }
         status = Status(Phase.RESTORING, ticket)
         try {
-            val response = exchange("stop", 10000) ?: error("worker-restore-failed")
-            check(response.startsWith("restored=") || response == "no-snapshot") { response }
-            val restored = if (response.startsWith("restored=")) parseState(response.removePrefix("restored=")) else null
-            closeTransport()
+            // CarLink: a clean restore also drops the saved original, or the next session would write it back.
+            val restored = synchronized(lampLock) { lamp?.stop()?.also { forget() } }?.state()
+            release()
             status = Status(Phase.IDLE, ticket)
             restored
         } catch (t: Throwable) {
-            closeTransport() // EOF makes the worker attempt its saved snapshot in finally.
+            release()
             status = Status(Phase.FAILED, ticket, safe(t))
             throw t
         }
@@ -140,44 +123,35 @@ internal class BydAmbientLightClient(context: Context) : AutoCloseable {
             check(ticket == generation.get()) { "stale-generation" }
             pending?.future?.completeExceptionally(java.util.concurrent.CancellationException("session-stopping"))
             pending = null
-            keepAlive?.cancel(false)
-            keepAlive = null
             if (status.phase != Phase.ACTIVE && status.phase != Phase.FAILED) {
-                closeTransport()
+                release()
                 status = Status(Phase.IDLE, ticket)
                 return@submit null
             }
             status = Status(Phase.RESTORING, ticket)
             try {
-                val response = exchange("minimum-stop", 10000) ?: error("worker-minimum-failed")
-                check(response.startsWith("minimum=")) { response }
-                val minimum = parseState(response.removePrefix("minimum="))
+                val minimum = onLamp(ticket) { it.stopAtMinimum() }.state()
                 check(minimum.frontBrightness == 1 && minimum.backBrightness == 1) { "minimum-not-confirmed" }
                 check(ticket == generation.get()) { "stale-generation" }
-                closeTransport()
+                release()
                 status = Status(Phase.IDLE, ticket)
                 minimum
             } catch (t: Throwable) {
-                // An uncommitted minimum transaction retains the worker's original restore snapshot.
-                closeTransport()
+                // An uncommitted minimum transaction writes the original back.
+                release()
                 if (ticket == generation.get()) status = Status(Phase.FAILED, ticket, safe(t))
                 throw t
             }
         }
     }
 
-    /** Invalidates outstanding work without restarting. EOF invokes the worker's restore-on-close path. */
+    /** Invalidates outstanding work without restarting; [release] restores the lamp. */
     fun cancelGeneration(): CompletableFuture<Unit> {
         val next = generation.incrementAndGet()
         return submit {
         pending?.future?.completeExceptionally(java.util.concurrent.CancellationException("stale-generation")); pending = null
-        keepAlive?.cancel(false); keepAlive = null
-        val wasActive = status.phase == Phase.ACTIVE || status.phase == Phase.RESTORING
-        if (wasActive) {
-            status = Status(Phase.RESTORING, next)
-            runCatching { exchange("stop") }
-        }
-        closeTransport()
+        if (status.phase == Phase.ACTIVE || status.phase == Phase.RESTORING) status = Status(Phase.RESTORING, next)
+        release()
         status = Status(Phase.IDLE, next)
         Unit
         }
@@ -192,13 +166,11 @@ internal class BydAmbientLightClient(context: Context) : AutoCloseable {
         }
         pending = null
         try {
-            val reply = exchange("apply ${command.area} ${command.color} ${command.brightness}")
-            val held = reply?.startsWith("held=") == true
-            val result = reply?.takeIf { held || it.startsWith("applied=") }?.substringAfter('=') ?: error("worker-apply-failed")
+            val applied = onLamp(ticket) { it.apply(command.area, command.color, command.brightness) }
             lastApplyAtNanos = System.nanoTime()
             // A held lamp may show values outside DiPlay's range; they are only reported, never written.
-            val state = if (held) parseFields(result) else parseState(result)
-            if (ticket == generation.get()) command.future.complete(Applied(state, held))
+            val state = applied.lamp.state()
+            if (ticket == generation.get()) command.future.complete(Applied(state, applied.held))
             else command.future.completeExceptionally(java.util.concurrent.CancellationException("stale-generation"))
         } catch (t: Throwable) {
             command.future.completeExceptionally(t)
@@ -213,50 +185,55 @@ internal class BydAmbientLightClient(context: Context) : AutoCloseable {
         return f
     }
 
-    private fun ensure(ticket: Long) {
+    /** One operation on the lamp; [lampLock] keeps two clients (a support check, a session) from writing at once. */
+    private fun <T> onLamp(ticket: Long, block: (BydAmbientLamp) -> T): T {
         check(ticket == generation.get() && !closed) { "stale-generation" }
-        if (stream != null) return
-        val client = LocalAdb(AdbKeys.load(app)); adb = client
-        check(client.connect(mayAsk = false) == LocalAdb.Access.READY) { "adb-unavailable" }
-        val next = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-        token = next
-        val apk = "'" + app.applicationInfo.sourceDir.replace("'", "'\\''") + "'"
-        stream = client.openShell("CLASSPATH=$apk app_process /system/bin ${BydAmbientLightTool::class.java.name} --stdin $next")
-        check(stream != null) { "worker-launch-failed" }
-        check(exchange("ping", 10000) == "ready") { "worker-not-ready" }
+        return synchronized(lampLock) {
+            val owned = lamp ?: BydAmbientLamp(car).also { lamp = it }
+            // CarLink: only a lamp this client changed and has now restored drops the saved original; a plain read
+            // (the support check) must not wipe another session's crash backup.
+            val changed = owned.original != null
+            try { block(owned) } finally { if (changed && owned.original == null) forget() }
+        }
     }
-
-    private fun exchange(command: String, timeout: Int = 5000): String? =
-        BydAmbientLightWorkerProtocol.reply(token?.let { stream?.exchangeBounded("$it $command", timeout) })
 
     private fun fail(ticket: Long, reason: String) {
         if (generation.get() != ticket) return
-        keepAlive?.cancel(false); keepAlive = null
         status = Status(Phase.FAILED, ticket, reason)
-        runCatching { closeTransport() }
-        Log.w("DiPlay-Ambient", "worker failed: $reason")
+        runCatching { release() }
+        Log.w("DiPlay-Ambient", "lamp failed: $reason")
     }
 
-    private fun closeTransport() {
-        val oldStream = stream; stream = null
-        val oldAdb = adb; adb = null
-        token = null
-        try { oldStream?.close() } finally { oldAdb?.close() }
+    /** Drops the lamp, writing its original back first; kept in [PREFS] when that fails. */
+    private fun release() {
+        val owned = lamp ?: return
+        synchronized(lampLock) {
+            val pending = owned.original != null
+            if (runCatching { owned.stop() }.isSuccess && pending) forget()
+        }
+        lamp = null
     }
 
-    private fun parseFields(value: String): State {
-        val fields = value.trim().split(',').map { it.toInt() }
-        require(fields.size == 5)
-        return State(fields[0], fields[1], fields[2], fields[3], fields[4])
+    private fun prefs() = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun keep(s: BydAmbientLightPolicy.Snapshot) {
+        prefs().edit().putString(KEY_ORIGINAL, "${s.frontColor},${s.backColor},${s.frontBrightness},${s.backBrightness},${s.area}").commit()
     }
 
-    private fun parseState(value: String): State {
-        val s = parseFields(value)
-        check(BydAmbientLightPolicy.validSnapshot(BydAmbientLightPolicy.Snapshot(s.frontColor, s.backColor, s.frontBrightness, s.backBrightness, s.area)))
-        return s
+    private fun forget() {
+        if (prefs().contains(KEY_ORIGINAL)) prefs().edit().remove(KEY_ORIGINAL).apply()
+    }
+
+    private fun unrestored(): BydAmbientLightPolicy.Snapshot? {
+        val fields = prefs().getString(KEY_ORIGINAL, null)?.split(',')?.mapNotNull { it.toIntOrNull() } ?: return null
+        if (fields.size != 5) return null
+        return BydAmbientLightPolicy.Snapshot(fields[0], fields[1], fields[2], fields[3], fields[4])
+            .takeIf(BydAmbientLightPolicy::validSnapshot)
     }
 
     private fun State.snapshot() = BydAmbientLightPolicy.Snapshot(frontColor, backColor, frontBrightness, backBrightness, area)
+
+    private fun BydAmbientLightPolicy.Snapshot.state() = State(frontColor, backColor, frontBrightness, backBrightness, area)
 
     private fun safe(t: Throwable): String = (t.cause ?: t).let { "${it.javaClass.simpleName}:${it.message.orEmpty()}" }.take(140)
 
@@ -269,5 +246,11 @@ internal class BydAmbientLightClient(context: Context) : AutoCloseable {
             status = Status(Phase.CLOSED, generation.get())
             executor.shutdown()
         }
+    }
+
+    private companion object {
+        val lampLock = Any()
+        const val PREFS = "carlink_byd_ambient"
+        const val KEY_ORIGINAL = "original"
     }
 }

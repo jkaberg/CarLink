@@ -81,39 +81,39 @@ class BydVehicleDataSettingsTest {
 
         assertTrue(texts().any { it.text == activity.getString(R.string.advanced_vehicle_data_description) })
         assertTrue(texts().any { it.text.toString().contains(activity.getString(R.string.vehicle_data_mode_default)) })
-        assertTrue(texts().any { it.text == activity.getString(R.string.check_adb_access) })
+        assertTrue(texts().any { it.text == activity.getString(R.string.check_car_data) })
         assertTrue(switches().any { it.contentDescription == activity.getString(R.string.car_battery_for_the_iphone) })
         assertTrue(switches().any { it.contentDescription == activity.getString(R.string.wheel_speed_for_tunnels) })
         assertTrue(switches().any { it.contentDescription == activity.getString(R.string.video_while_parked) })
     }
 
-    @Test fun aTappedAdbCheckShowsItsResult() {
-        // #724: on a head unit without network ADB only the status line changed, so the button seemed dead.
+    @Test fun aTappedCheckShowsItsResult() {
+        // #724: only the status line changed, so the button seemed dead.
         openSettings()
         texts().single { it.text == activity.getString(R.string.advanced_vehicle_data) }.performClick()
-        android.provider.Settings.Global.putInt(activity.contentResolver, android.provider.Settings.Global.ADB_ENABLED, 0)
-        backend.checkResult = BydAdbAccess.Status(BydAdbAccess.State.ADB_OFF)
-        texts().single { it.text == activity.getString(R.string.check_adb_access) }.performClick()
+        backend.checkResult = BydAdbAccess.Status(BydAdbAccess.State.UNAVAILABLE)
+        texts().single { it.text == activity.getString(R.string.check_car_data) }.performClick()
         backend.run("diplay-adb-state")
         shadowOf(android.os.Looper.getMainLooper()).idle()
-        assertEquals(activity.getString(R.string.adb_off), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals(activity.getString(R.string.car_data_unavailable),
+            org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
-    // #1180: after the driver fixes ADB, Check ADB access that reads the gear ends Home's "videos can't play" line.
-    @Test fun anAdbCheckThatReadsTheGearClearsTheVideoLine() {
+    // #1180: once the car answers again, a check that reads the gear ends Home's "videos can't play" line.
+    @Test fun aCheckThatReadsTheGearClearsTheVideoLine() {
         BydOutputSettings.setVideoWhileParked(context, true)
-        LastConnectionProblem.videoGearUnreadable(context, LocalAdb.Access.NOT_APPROVED, replied = false)
+        LastConnectionProblem.videoGearUnreadable(context)
         openSettings()
         texts().single { it.text == activity.getString(R.string.advanced_vehicle_data) }.performClick()
 
         backend.checkResult = BydAdbAccess.Status(BydAdbAccess.State.READY, batteryPercent = 75.0, rangeKm = 450)
-        texts().single { it.text == activity.getString(R.string.check_adb_access) }.performClick()
+        texts().single { it.text == activity.getString(R.string.check_car_data) }.performClick()
         backend.run("diplay-adb-state")
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(VideoGearProblem.NOT_APPROVED, LastConnectionProblem.loadVideo(context)?.problem)
+        assertEquals(VideoGearProblem.GEAR_UNREADABLE, LastConnectionProblem.loadVideo(context)?.problem)
 
         backend.checkResult = readableStatus()
-        texts().single { it.text == activity.getString(R.string.check_adb_access) }.performClick()
+        texts().single { it.text == activity.getString(R.string.check_car_data) }.performClick()
         backend.run("diplay-adb-state")
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(null, LastConnectionProblem.loadVideo(context))
@@ -121,7 +121,7 @@ class BydVehicleDataSettingsTest {
 
     @Test fun turningVideoWhileParkedOffAndOnDoesNotBringBackAStaleVideoLine() {
         BydOutputSettings.setVideoWhileParked(context, true)
-        LastConnectionProblem.videoGearUnreadable(context, LocalAdb.Access.NOT_APPROVED, replied = false)
+        LastConnectionProblem.videoGearUnreadable(context)
         openSettings()
         texts().single { it.text == activity.getString(R.string.advanced_vehicle_data) }.performClick()
 
@@ -132,18 +132,6 @@ class BydVehicleDataSettingsTest {
 
         assertTrue(BydOutputSettings.videoWhileParked(context))
         assertEquals(null, LastConnectionProblem.loadVideo(context))
-    }
-
-    @Test fun anAdbCheckWithUsbDebuggingOnSaysTheNetworkDoesNotAnswer() {
-        // #1002: on DiLink UI7.0 the developer-options switch stays on after a restart while nothing listens on 5555.
-        openSettings()
-        texts().single { it.text == activity.getString(R.string.advanced_vehicle_data) }.performClick()
-        android.provider.Settings.Global.putInt(activity.contentResolver, android.provider.Settings.Global.ADB_ENABLED, 1)
-        backend.checkResult = BydAdbAccess.Status(BydAdbAccess.State.ADB_OFF)
-        texts().single { it.text == activity.getString(R.string.check_adb_access) }.performClick()
-        backend.run("diplay-adb-state")
-        shadowOf(android.os.Looper.getMainLooper()).idle()
-        assertEquals(activity.getString(R.string.adb_network_not_answering), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
     @Test fun successfulLiveProbeRevealsOnlySupportedSettings() {
@@ -235,10 +223,10 @@ class BydVehicleDataSettingsTest {
         assertEquals(saved, BydVehicleFieldStore.load(context))
     }
 
-    @Test fun temporaryAdbFailureDoesNotHideSavedFunctionsOrClearSwitches() {
+    @Test fun aCarThatDoesNotAnswerDoesNotHideSavedFunctionsOrClearSwitches() {
         BydVehicleFieldStore.save(context, supportedCapabilities(BydVehicleFieldStore.firmwareKey()))
         BydOutputSettings.setVideoWhileParked(context, true)
-        backend.checkResult = BydAdbAccess.Status(BydAdbAccess.State.ADB_OFF)
+        backend.checkResult = BydAdbAccess.Status(BydAdbAccess.State.UNAVAILABLE)
         openSettings()
         shadowOf(Looper.getMainLooper()).idle()
         backend.runAll("diplay-byd13-auto-validate")
@@ -302,19 +290,17 @@ class BydVehicleDataSettingsTest {
         backend.run("diplay-byd13-probe")
         backend.runAll("diplay-byd13-auto-validate")
 
-        assertFalse(ReflectionHelpers.getField(activity, "vehicleProbeAuthorizationInProgress"))
         assertFalse(ReflectionHelpers.getField(activity, "vehicleProbeInProgress"))
         assertFalse(ReflectionHelpers.getField(activity, "automaticVehicleValidationInProgress"))
     }
 
-    @Test fun scheduledValidationCannotLeaveAnAdbCheckStuck() {
+    @Test fun scheduledValidationCannotLeaveACheckStuck() {
         BydVehicleFieldStore.save(context, supportedCapabilities(BydVehicleFieldStore.firmwareKey()))
         backend.checkStateResult = BydAdbAccess.State.READY
         backend.checkResult = readableStatus()
         openSettings()
 
-        ReflectionHelpers.callInstanceMethod<Unit>(activity, "checkAdbState",
-            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, true))
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "checkAdbState")
         shadowOf(Looper.getMainLooper()).idle()
         backend.run("diplay-adb-state")
         backend.runAll("diplay-byd13-auto-validate")
@@ -343,7 +329,6 @@ class BydVehicleDataSettingsTest {
         backend.run("diplay-byd13-probe")
         backend.runAll("diplay-byd13-auto-validate")
 
-        assertFalse(ReflectionHelpers.getField(activity, "vehicleProbeAuthorizationInProgress"))
         assertFalse(ReflectionHelpers.getField(activity, "vehicleProbeInProgress"))
     }
 
@@ -470,7 +455,7 @@ class BydVehicleDataSettingsTest {
         assertTrue(texts().any { it.text == activity.getString(R.string.replace_saved_vehicle_data_anyway) })
     }
 
-    @Test fun replaceAnywayKeepsTheAdbStateAndASnapshotSavedSince() {
+    @Test fun replaceAnywayKeepsTheCarStateAndASnapshotSavedSince() {
         val currentKey = BydVehicleFieldStore.firmwareKey()
         BydVehicleFieldStore.save(context, supportedCapabilities(currentKey))
         backend.checkStateResult = BydAdbAccess.State.READY
@@ -483,8 +468,8 @@ class BydVehicleDataSettingsTest {
         invokeProbe()
         backend.run("diplay-byd13-probe")
 
-        // Meanwhile ADB was turned off, and another probe saved its result.
-        backend.checkResult = BydAdbAccess.Status(BydAdbAccess.State.ADB_OFF)
+        // Meanwhile the car stopped answering, and another probe saved its result.
+        backend.checkResult = BydAdbAccess.Status(BydAdbAccess.State.UNAVAILABLE)
         returnFromCarPlay()
         backend.runAll("diplay-byd13-auto-validate")
         val savedSince = supportedCapabilities(currentKey).copy(detectedAtMillis = 42)
@@ -492,7 +477,7 @@ class BydVehicleDataSettingsTest {
         texts().single { it.text == activity.getString(R.string.replace_saved_vehicle_data_anyway) }.performClick()
 
         assertEquals(savedSince, BydVehicleFieldStore.load(context))
-        assertTrue(texts().any { it.text == activity.getString(R.string.adb_off) })
+        assertTrue(texts().any { it.text == activity.getString(R.string.car_data_unavailable) })
         assertTrue(texts().any {
             it.text == activity.getString(R.string.vehicle_probe_failed,
                 activity.getString(R.string.vehicle_probe_snapshot_changed))
@@ -521,7 +506,7 @@ class BydVehicleDataSettingsTest {
         })
     }
 
-    @Test fun anAdbCheckAloneDoesNotStartAVehicleValidation() {
+    @Test fun aCheckAloneDoesNotStartAVehicleValidation() {
         BydVehicleFieldStore.save(context, supportedCapabilities(BydVehicleFieldStore.firmwareKey()))
         backend.checkStateResult = BydAdbAccess.State.READY
         backend.checkResult = readableStatus()
@@ -530,8 +515,7 @@ class BydVehicleDataSettingsTest {
         backend.runAll("diplay-byd13-auto-validate")
 
         // As when Dashboard song or Dashboard map is turned on.
-        ReflectionHelpers.callInstanceMethod<Unit>(activity, "checkAdbState",
-            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, true))
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "checkAdbState")
         backend.run("diplay-adb-state")
 
         assertEquals(1, backend.checkCalls)
@@ -571,43 +555,8 @@ class BydVehicleDataSettingsTest {
         assertEquals(0, backend.probeCalls)
     }
 
-    @Test fun oneTimeAdbApprovalExplainsAlwaysAllow() {
-        BydOutputSettings.setLegacyVehicleProbe(context, true)
-        backend.checkStateResult = BydAdbAccess.State.READY
-        backend.probeResult = BydVehicleProbeOutcome(BydAdbAccess.State.NOT_APPROVED)
-        openSettings()
-        texts().single { it.text == activity.getString(R.string.advanced_vehicle_data) }.performClick()
-
-        invokeProbe()
-        assertTrue(texts().any { it.text == activity.getString(R.string.adb_checking_may_ask) })
-        backend.run("diplay-byd13-probe")
-
-        assertEquals(2, backend.probeCalls)
-        assertTrue(texts().any { it.text.toString().contains(activity.getString(R.string.vehicle_probe_allowed_once)) })
-    }
-
-    @Test fun aProbeRefusedRightAfterApprovalIsRetriedOnce() {
-        BydOutputSettings.setLegacyVehicleProbe(context, true)
-        backend.checkStateResult = BydAdbAccess.State.READY
-        // adbd saves an "Always allow" key just after approving, so the probe's first connection can be early.
-        backend.queuedProbeResults += BydVehicleProbeOutcome(BydAdbAccess.State.NOT_APPROVED)
-        backend.probeResult = BydVehicleProbeOutcome(
-            BydAdbAccess.State.READY,
-            supportedCapabilities(BydVehicleFieldStore.firmwareKey()),
-        )
-        openSettings()
-        texts().single { it.text == activity.getString(R.string.advanced_vehicle_data) }.performClick()
-
-        invokeProbe()
-        backend.run("diplay-byd13-probe")
-
-        assertEquals(2, backend.probeCalls)
-        assertTrue(BydVehicleFieldStore.load(context)!!.motionSupported)
-        assertFalse(texts().any { it.text.toString().contains(activity.getString(R.string.vehicle_probe_allowed_once)) })
-    }
-
     @Test fun failedLegacySelectionKeepsTheDefaultMode() {
-        backend.checkStateResult = BydAdbAccess.State.ADB_OFF
+        backend.checkStateResult = BydAdbAccess.State.UNAVAILABLE
         openSettings()
         ReflectionHelpers.setField(activity, "bydVehicleAdvancedExpanded", true)
         ReflectionHelpers.callInstanceMethod<Unit>(activity, "render")
@@ -655,15 +604,15 @@ class BydVehicleDataSettingsTest {
         assertTrue(texts().any { it.text == activity.getString(R.string.adb_battery_unreadable) })
         assertEquals(0, reconnects)
 
-        // Approval or a fix on the car later: the next check applies the waiting switch once.
+        // The car answers later: the next check applies the waiting switch once.
         backend.checkResult = readableStatus()
-        texts().single { it.text == activity.getString(R.string.check_adb_access) }.performClick()
+        texts().single { it.text == activity.getString(R.string.check_car_data) }.performClick()
         backend.run("diplay-adb-state")
 
         assertTrue(texts().any { it.text == activity.getString(R.string.adb_battery_reading, 75, 450) })
         assertEquals(1, reconnects)
 
-        texts().single { it.text == activity.getString(R.string.check_adb_access) }.performClick()
+        texts().single { it.text == activity.getString(R.string.check_car_data) }.performClick()
         backend.run("diplay-adb-state")
         assertEquals(1, reconnects)
     }
@@ -688,12 +637,12 @@ class BydVehicleDataSettingsTest {
         assertEquals(1, reconnects)
     }
 
-    @Test fun modeChoiceIsDisabledWhileAnAdbCheckRuns() {
+    @Test fun modeChoiceIsDisabledWhileACheckRuns() {
         backend.checkResult = readableStatus()
         openSettings()
         texts().single { it.text == activity.getString(R.string.advanced_vehicle_data) }.performClick()
 
-        texts().single { it.text == activity.getString(R.string.check_adb_access) }.performClick()
+        texts().single { it.text == activity.getString(R.string.check_car_data) }.performClick()
         assertFalse(modeChoice().isEnabled)
 
         backend.run("diplay-adb-state")
@@ -817,8 +766,7 @@ class BydVehicleDataSettingsTest {
         .single { it.contentDescription == activity.getString(title) }
 
     private fun invokeProbe() {
-        ReflectionHelpers.callInstanceMethod<Unit>(activity, "probeVehicleData",
-            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, true))
+        ReflectionHelpers.callInstanceMethod<Unit>(activity, "probeVehicleData")
     }
 
     /** Three-finger gesture or Back to DiPlay: the settings page comes back through a new intent. */
@@ -896,29 +844,27 @@ class BydVehicleDataSettingsTest {
     )
 
     private class FakeVehicleSettingsBackend : BydVehicleSettingsBackend {
-        var checkResult = BydAdbAccess.Status(BydAdbAccess.State.ADB_OFF)
-        var checkStateResult = BydAdbAccess.State.ADB_OFF
-        var probeResult = BydVehicleProbeOutcome(BydAdbAccess.State.ADB_OFF)
-        /** Returned by the next probes before [probeResult]. */
-        val queuedProbeResults = ArrayDeque<BydVehicleProbeOutcome>()
+        var checkResult = BydAdbAccess.Status(BydAdbAccess.State.UNAVAILABLE)
+        var checkStateResult = BydAdbAccess.State.UNAVAILABLE
+        var probeResult = BydVehicleProbeOutcome(BydAdbAccess.State.UNAVAILABLE)
         var onCheck: (() -> Unit)? = null
         var onProbe: (() -> Unit)? = null
         var checkCalls = 0
         var probeCalls = 0
         val tasks = mutableListOf<Pair<String, () -> Unit>>()
 
-        override fun check(context: android.content.Context, mayAsk: Boolean): BydAdbAccess.Status {
+        override fun check(context: android.content.Context): BydAdbAccess.Status {
             checkCalls++
             onCheck?.invoke()
             return checkResult
         }
 
-        override fun checkState(context: android.content.Context, mayAsk: Boolean) = checkStateResult
+        override fun checkState(context: android.content.Context) = checkStateResult
 
         override fun probe(context: android.content.Context, persist: Boolean): BydVehicleProbeOutcome {
             probeCalls++
             onProbe?.invoke()
-            return queuedProbeResults.removeFirstOrNull() ?: probeResult
+            return probeResult
         }
 
         override fun execute(name: String, block: () -> Unit) {

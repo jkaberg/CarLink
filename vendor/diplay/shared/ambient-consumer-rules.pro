@@ -1,7 +1,4 @@
 # Entry point launched by app_process from the installed application classpath.
--keep class com.shilapi.xcertplay.hud.BydAmbientLightTool {
-    public static void main(java.lang.String[]);
-}
 -keep class com.shilapi.xcertplay.hud.BydCallPopupTool {
     public static void main(java.lang.String[]);
 }
@@ -14,15 +11,6 @@
 -keep class com.shilapi.xcertplay.network.HotspotJoinRepairMain {
     public static void main(java.lang.String[]);
 }
--keep class com.shilapi.xcertplay.hud.BydCarPlayCallTool {
-    public static void main(java.lang.String[]);
-}
--keep class com.shilapi.xcertplay.hud.BydClusterSongTool {
-    public static void main(java.lang.String[]);
-}
--keep class com.shilapi.xcertplay.hud.Byd13CatalogProbeMain {
-    public static void main(java.lang.String[]);
-}
 -keep class com.shilapi.xcertplay.mfi.LocalMfiProbe {
     public static void main(java.lang.String[]);
 }
@@ -33,8 +21,8 @@
 -keep class com.shilapi.xcertplay.network.CarHotspotStartMain {
     public static void main(java.lang.String[]);
 }
-# CarLink: the car reader that stays (BydAutoReader), same app_process pattern.
--keep class com.shilapi.xcertplay.hud.BydAutoReaderTool {
+# CarLink: the call screen helper (BydCarCallScreen), same app_process pattern.
+-keep class com.shilapi.xcertplay.hud.BydCarCallScreenTool {
     public static void main(java.lang.String[]);
 }
 # CarLink (0.2.21+): the car music rhythm helper, same app_process pattern.

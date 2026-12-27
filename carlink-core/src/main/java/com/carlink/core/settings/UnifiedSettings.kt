@@ -57,17 +57,17 @@ data class UnifiedSettings(
     /**
      * BYD: "Share car data": the car's battery (Apple Maps' low-charge warning, Android Auto's charging stops, issue #115)
      * and its wheel speed and gear (CarPlay's dead reckoning, Android Auto's speed, gear and parking-brake sensors), both
-     * read over local ADB. Null until the driver chooses: then on exactly where CarLink has seen this DiLink's ADB
-     * approved ([CarDataSharing.defaultOn]).
+     * read through the BYD SDK. Null until the driver chooses: then on exactly where CarLink has seen this DiLink's BYD
+     * system answer ([CarDataSharing.defaultOn]).
      */
     val shareCarData: Boolean? = null,
-    /** BYD: CarPlay may play an app's video on the car's screen, only while the car reads as in P over local ADB. */
+    /** BYD: CarPlay may play an app's video on the car's screen, only while the car reads as in P. */
     val videoWhileParked: Boolean = false,
     /** BYD: the driver said that video may also play outside P, for passengers; the gear is then not read. */
     val videoWhileDriving: Boolean = false,
-    /** BYD: the playing song and who is calling on the car's dashboard, over local ADB; null like [shareCarData]. */
+    /** BYD: the playing song and who is calling on the car's dashboard; null like [shareCarData]. */
     val dashboardCards: Boolean? = null,
-    /** BYD: the car's own call screen stays away while a phone's picture is in front, over local ADB; null like [shareCarData]. */
+    /** BYD: the car's own call screen stays away while a phone's picture is in front, over local ADB; null = off. */
     val hideCarCallScreen: Boolean? = null,
     /** BYD: spoken directions play on the car's own navigation volume, for both engines; null = on there. */
     val directionsOnNaviVolume: Boolean? = null,
@@ -90,7 +90,7 @@ data class UnifiedSettings(
     /** Android Auto sound stays on the phone (DiAuto's media sink off); the third value of the Sound row. */
     val soundOnPhone: Boolean = false,
 ) {
-    /** The car's battery is shared: the driver's choice, else on for a DiLink whose ADB is approved. */
+    /** The car's battery is shared: the driver's choice, else on for a DiLink whose BYD system answers. */
     val shareBattery: Boolean get() = shareCarData ?: CarDataSharing.defaultOn
 
     /** [directionsOnNaviVolume] in effect on a car with [profile]. */
@@ -98,7 +98,8 @@ data class UnifiedSettings(
 
     /** [hideCarCallScreen] in effect on a car with [profile]. */
     fun hidesCarCallScreen(profile: VehicleProfile): Boolean =
-        profile == VehicleProfile.BYD_DILINK && (hideCarCallScreen ?: CarDataSharing.defaultOn)
+        // Off until chosen: it needs local ADB (appops), which the BYD SDK answering says nothing about.
+        profile == VehicleProfile.BYD_DILINK && (hideCarCallScreen ?: false)
 
     /** [dashboardCards] in effect on a car with [profile]. */
     fun showsDashboardCards(profile: VehicleProfile): Boolean =
@@ -207,7 +208,7 @@ class UnifiedSettingsStore(context: Context) {
             prefs.contains("share_car_data") -> prefs.getBoolean("share_car_data", false)
             prefs.getBoolean("share_battery", false) || prefs.getBoolean("share_motion", false) -> true
             else -> null
-        }.also { CarDataSharing.defaultOn = prefs.getBoolean(CarDataSharing.KEY_ADB_READY, false) },
+        }.also { CarDataSharing.defaultOn = prefs.getBoolean(CarDataSharing.KEY_CAR_DATA_READY, false) },
         videoWhileParked = prefs.getBoolean("video_while_parked", false),
         videoWhileDriving = prefs.getBoolean("video_while_driving", false),
         dashboardCards = if (prefs.contains("dashboard_cards")) prefs.getBoolean("dashboard_cards", false) else null,

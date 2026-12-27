@@ -93,6 +93,9 @@ object CarLinkCore {
         com.carlink.core.detect.UsbAttachTimes.watch(app)
         com.carlink.core.settings.CoagentUnit.install(app) // Changan/Coagent units only (#99)
         ScreenIll.install(app) // units with SETTING_SCREEN_ILL only (#125)
+        // The BYD SDK in this process, the only way to the car's data (both engines use it); nothing loads before a call.
+        com.carlink.byd.BydCar.logSink = { EventLog.add("BydCar", it) }
+        com.carlink.byd.BydCar.install(app)
         if (isAndroidAutoProcess(app)) {
             nameCarForPhone(app, config.accessoryName)
             // No sticky or self-restarting engine (DA§10.6.1), no BYD window claim off a BYD

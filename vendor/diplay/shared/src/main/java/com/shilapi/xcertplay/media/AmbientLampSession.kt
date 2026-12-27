@@ -14,7 +14,7 @@ internal class AmbientLampSession(
     /** One line for the diagnostic report when lamp writes pause or resume. */
     private val diagnostic: (String) -> Unit = {},
 ) {
-    /** What the worker did with one apply; [held] when it wrote nothing because the lamp read [lamp] (#1332). */
+    /** What one apply did; [held] when it wrote nothing because the lamp read [lamp] (#1332). */
     data class Outcome(val held: Boolean, val lamp: BydAmbientLightPolicy.Snapshot? = null) {
         companion object { val WRITTEN = Outcome(held = false) }
     }
@@ -23,10 +23,10 @@ internal class AmbientLampSession(
         fun unhealthy(): Boolean
         fun begin(seed: BydAmbientLightPolicy.Snapshot?): CompletableFuture<BydAmbientLightPolicy.Snapshot>
         fun apply(desired: Triple<Int, Int, Int>): CompletableFuture<Outcome>
-        /** The lamp as read now becomes the worker's baseline, which ends a hold. */
+        /** The lamp as read now becomes the lamp's baseline, which ends a hold. */
         fun rebase(): CompletableFuture<Unit>
         fun stop(): CompletableFuture<Unit>
-        /** Called after stop completes; must close stdin/transport before returning control to future retries. */
+        /** Called after stop completes. */
         fun close()
     }
     private var enabled = false
@@ -47,7 +47,7 @@ internal class AmbientLampSession(
     private var rebases = 0L
     private val cadence = AmbientMusicApplyCadence()
 
-    /** Called on the owning controller executor; an active worker need not be probed again. */
+    /** Called on the owning controller executor; an active session need not be probed again. */
     fun isReady(): Boolean = ready && !stopping && client?.unhealthy() == false
 
     fun setEnabled(value: Boolean) {
@@ -92,7 +92,7 @@ internal class AmbientLampSession(
             return
         }
         if (!ready || applying || lastApplied == desired) return
-        // While held, the worker is asked again for the same value only every RETRY_MILLIS; a new value goes at once.
+        // While held, the same value is asked for again only every RETRY_MILLIS; a new value goes at once.
         if (heldSince != null && desired == heldDesired && now() < heldRetryAt) return
         if (!cadence.trySubmit(now())) return
         applying = true
@@ -104,9 +104,9 @@ internal class AmbientLampSession(
             if (client !== owned || stopping) return@dispatch
             applying = false
             if (error == null && outcome?.held == true) {
-                // The worker was rebased after this apply was read; the next tick asks again at once.
+                // The lamp was rebased after this apply was read; the next tick asks again at once.
                 if (sentAt != rebases) return@dispatch
-                // lastApplied stays, so a later tick asks again and the worker reads the lamp again first.
+                // lastApplied stays, so a later tick asks again and the lamp is read again first.
                 heldDesired = desired
                 heldRetryAt = now() + BydAmbientLampHold.RETRY_MILLIS
                 if (heldSince == null) {
@@ -125,7 +125,7 @@ internal class AmbientLampSession(
     }
 
     /**
-     * Ends a hold: the worker takes the lamp as read now as its baseline, so the next apply writes. Called for a
+     * Ends a hold: the lamp as as read now as its baseline, so the next apply writes. Called for a
      * DiPlay Settings change and a new CarPlay session; a lamp that is not ready yet gets a fresh baseline at begin.
      */
     fun rebase(reason: String) {
@@ -180,7 +180,7 @@ internal class AmbientLampSession(
             if (recover || uncertain) scheduleRetry(uncertain)
             else { failures = 0; retryAt = now() }
             if (!enabled && !uncertain) original = null
-            // Disabled means restoration only. Never start a new worker/apply until re-enabled.
+            // Disabled means restoration only. Never start a new session or apply until re-enabled.
             log("lamp stop complete confirmed=${!uncertain} enabled=$enabled")
         } }
     }

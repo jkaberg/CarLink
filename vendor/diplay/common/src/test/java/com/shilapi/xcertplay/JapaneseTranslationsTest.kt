@@ -9,12 +9,23 @@ class JapaneseTranslationsTest {
     private val placeholder = Regex("%(?:\\d+\\$)?[dsf]")
 
     @Test fun everyEnglishStringHasAJapaneseTranslationWithMatchingArguments() {
-        val english = load("values")
         val japanese = load("values-ja")
+        // CarLink: an English-only string (translatable="false", as CarLink's engine strings are) may lack a translation.
+        val english = load("values").filterKeys { it in japanese || it !in untranslatable }
         assertEquals("Japanese resource keys", english.keys, japanese.keys)
         for ((name, source) in english) {
             assertEquals(name, placeholders(source), placeholders(japanese.getValue(name)))
         }
+    }
+
+    // CarLink: the names marked translatable="false" in values.
+    private val untranslatable: Set<String> by lazy {
+        File("src/main/res/values").listFiles { file -> file.extension == "xml" }.orEmpty().flatMap { file ->
+            val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).getElementsByTagName("string")
+            (0 until nodes.length).map { nodes.item(it) }
+                .filter { it.attributes.getNamedItem("translatable")?.nodeValue == "false" }
+                .map { it.attributes.getNamedItem("name").nodeValue }
+        }.toSet()
     }
 
     private fun placeholders(value: String) = placeholder.findAll(value).map { it.value }.toList().sorted()

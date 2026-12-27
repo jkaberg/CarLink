@@ -201,10 +201,9 @@ fun SettingsScreen(vm: CarLinkViewModel, page: MenuPage?, onPage: (MenuPage?) ->
     }
     val bydCar = vehicle.profile == com.carlink.core.settings.VehicleProfile.BYD_DILINK
     val backgroundStartList = remember { com.carlink.app.entry.BydBackgroundStart.present(context) }
-    // A quiet handshake: the car never asks the driver because Settings was opened.
     val carAccess by androidx.compose.runtime.produceState<com.shilapi.xcertplay.hud.BydAdbAccess.State?>(null, bydCar) {
         value = if (!bydCar) null else withContext(Dispatchers.IO) {
-            runCatching { com.shilapi.xcertplay.hud.BydAdbAccess.checkState(context, mayAsk = false) }.getOrNull()
+            runCatching { com.shilapi.xcertplay.hud.BydAdbAccess.checkState(context) }.getOrNull()
         }
     }
     val ui = SettingsUi(

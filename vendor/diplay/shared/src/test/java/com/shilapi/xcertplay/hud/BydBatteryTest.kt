@@ -8,21 +8,23 @@ import org.junit.Test
 
 class BydBatteryTest {
     // Replies from the car on 2026-09-28: 25 %, 150 km, 25.1 kWh left, not charging (BMS state 15).
-    private val car = mapOf(
-        "1246777400" to "Result: Parcel(00000000 41c80000   '.......A')",
-        "1246765118" to "Result: Parcel(00000000 00000096   '........')",
-        "882901008" to "Result: Parcel(00000000 41c8cccd   '.......A')",
-        "876609560" to "Result: Parcel(00000000 0000000f   '........')",
+    private val canFd = FakeBydCar(
+        ints = mapOf(1246765118 to 150, 876609560 to 15),
+        floats = mapOf(1246777400 to 25f, 882901008 to 25.1f),
     )
 
-    private fun shell(replies: Map<String, String>, protocol: String = "CANFD"): (String) -> String? = { command ->
-        if (command == "getprop ro.car.protocol") protocol
-        else replies.entries.firstOrNull { command.endsWith(" ${it.key}") }?.value
-    }
+    private fun protocol(value: String?): (String) -> String? = { name -> value.takeIf { name == "ro.car.protocol" } }
+
+    private fun read(car: FakeBydCar, value: String? = "CANFD") = BydBattery.read(car, protocol(value))
+
+    private fun can(percent: Float = 51f, range: Int? = 36, remaining: Float? = null) = FakeBydCar(
+        ints = listOfNotNull(range?.let { 1033203771 to it }, 876611608 to 1).toMap(),
+        floats = listOfNotNull(1033543720 to percent, remaining?.let { 882901008 to it }).toMap(),
+    )
 
     @Test
     fun readsTheCarsReplies() {
-        val reading = BydBattery.read(shell(car))!!
+        val reading = read(canFd)!!
 
         assertEquals(25.0, reading.percent, 0.001)
         assertEquals(150, reading.rangeKm)
@@ -32,15 +34,28 @@ class BydBatteryTest {
     }
 
     @Test
-    fun noAdbAccessGivesNoReading() {
-        // BydAdbShell answers null while adbd is off, refuses DiPlay's key or waits for approval.
-        assertNull(BydBattery.read { null })
+    fun aCarThatDoesNotAnswerGivesNoReading() {
+        assertNull(read(FakeBydCar()))
     }
 
     @Test
     fun aMissingOrRejectedValueGivesNoReading() {
-        assertNull(BydBattery.read(shell(car - "1246765118")))
-        assertNull(BydBattery.read(shell(car + ("1246777400" to "Result: Parcel(ffffd8e5    '....')"))))
+        assertNull(read(FakeBydCar(floats = canFd.floats)))
+        assertNull(read(FakeBydCar(ints = canFd.ints, floats = canFd.floats + (1246777400 to -10011f))))
+    }
+
+    @Test
+    fun theFirmwaresOwnIdsComeBeforeTheConstants() {
+        val car = FakeBydCar(
+            ints = mapOf(2 to 150),
+            floats = mapOf(1 to 25f, 3 to 25.1f),
+            names = mapOf(
+                "Statistic.STATISTIC_ELEC_PERCENTAGE" to 1,
+                "Statistic.STATISTIC_ELEC_DRIVING_RANGE" to 2,
+                "Power.POWER_BATTERY_REMAIN_ELECTRICITY" to 3,
+            ),
+        )
+        assertEquals(150, read(car)!!.rangeKm)
     }
 
     @Test
@@ -67,17 +82,10 @@ class BydBatteryTest {
 
     @Test
     fun aCanCarWithoutRemainingEnergyStillReads() { // CarLink: the energy is asked for, and optional
-        val replies = mapOf(
-            "getprop ro.car.protocol" to "CAN\r\n",
-            "service call autoservice 7 i32 1014 i32 1033543720" to "Result: Parcel(00000000 424c0000   '........')",
-            "service call autoservice 5 i32 1014 i32 1033203771" to "Result: Parcel(00000000 00000024   '........')",
-            "service call autoservice 7 i32 1005 i32 882901008" to "Result: Parcel(ffffd8e5    '....')",
-            "service call autoservice 5 i32 1009 i32 876611608" to "Result: Parcel(00000000 00000001   '........')",
-        )
-        val commands = mutableListOf<String>()
-        val reading = BydBattery.read { command -> commands.add(command); replies[command] }!!
+        val car = can()
+        val reading = read(car, "CAN\r\n")!!
 
-        assertEquals(replies.keys.toList(), commands)
+        assertEquals(listOf(1014 to 1033543720, 1014 to 1033203771, 1005 to 882901008, 1009 to 876611608), car.reads)
         assertEquals(BydBatteryProtocol.CAN, reading.protocol)
         assertEquals(51.0, reading.percent, 0.001)
         assertEquals(36, reading.rangeKm)
@@ -94,68 +102,35 @@ class BydBatteryTest {
     // CarLink: replies from a DiLink 3 Tang EV on 2026-12-18 (78 %, 274 km, 62.3 kWh).
     @Test
     fun aCanCarsRemainingEnergyCountsOnlyForABatteryElectricPack() {
-        fun remaining(bits: String) = BydBattery.read(shell(mapOf(
-            "1033543720" to "Result: Parcel(00000000 429c0000   '...B')",
-            "1033203771" to "Result: Parcel(00000000 00000112   '....')",
-            "882901008" to "Result: Parcel(00000000 $bits   '....')",
-        ), "CAN"))!!.remainingKwh
+        fun remaining(kwh: Float) = read(can(78f, 274, kwh), "CAN")!!.remainingKwh
 
-        assertEquals(62.3, remaining("42793333")!!, 0.001)
-        assertNull("a hybrid's 9 kWh", remaining("41100000"))
-        assertNull("not a number of kWh", remaining("bf800000"))
-    }
-
-    @Test
-    fun detectsProtocolBeforeEveryCanfdSample() {
-        val commands = mutableListOf<String>()
-        val reply = shell(car, " CANFD\n")
-        repeat(2) { assertTrue(BydBattery.read { commands.add(it); reply(it) } != null) }
-        val expected = listOf(
-            "getprop ro.car.protocol",
-            "service call autoservice 7 i32 1014 i32 1246777400",
-            "service call autoservice 5 i32 1014 i32 1246765118",
-            "service call autoservice 7 i32 1005 i32 882901008",
-            "service call autoservice 5 i32 1009 i32 876609560",
-        )
-        assertEquals(expected + expected, commands)
+        assertEquals(62.3, remaining(62.3f)!!, 0.001)
+        assertNull("a hybrid's 9 kWh", remaining(9f))
+        assertNull("not a number of kWh", remaining(-1f))
     }
 
     @Test
     fun readsSysCarProtocolWhenRoIsEmpty() {
         // A 2024 Tang on DiLink 5 (dynasty di5, 2025 firmware) sets only sys.car.protocol.
-        val reading = BydBattery.read { command ->
-            when (command) {
-                "getprop ro.car.protocol" -> "\n"
-                "getprop sys.car.protocol" -> "CANFD\n"
-                else -> car.entries.firstOrNull { command.endsWith(" ${it.key}") }?.value
-            }
-        }!!
+        val reading = BydBattery.read(canFd) { name -> if (name == "ro.car.protocol") "" else "CANFD\n" }!!
         assertEquals(BydBatteryProtocol.CANFD, reading.protocol)
         assertEquals(150, reading.rangeKm)
     }
 
     @Test
     fun missingOrUnknownProtocolNeverFallsBackToCanfd() {
-        for (protocol in listOf(null, "", "\r\n", "SOMEIP", "error: closed")) {
-            val commands = mutableListOf<String>()
-            assertNull(BydBattery.read { command -> commands.add(command); protocol })
-            // A blank ro.car.protocol also asks sys.car.protocol; an unknown value is not second-guessed.
-            val asked = if (protocol.isNullOrBlank()) listOf("getprop ro.car.protocol", "getprop sys.car.protocol")
-                else listOf("getprop ro.car.protocol")
-            assertEquals(asked, commands)
+        for (value in listOf(null, "", "\r\n", "SOMEIP")) {
+            val car = FakeBydCar(ints = canFd.ints, floats = canFd.floats)
+            assertNull(read(car, value))
+            assertTrue(car.reads.isEmpty())
         }
     }
 
     @Test
     fun invalidCanValuesGiveNoReading() {
-        val replies = mapOf(
-            "1033543720" to "Result: Parcel(00000000 424c0000   '........')",
-            "1033203771" to "Result: Parcel(00000000 00000024   '........')",
-            "876611608" to "Result: Parcel(00000000 00000001   '........')",
-        )
-        assertNull(BydBattery.read(shell(replies - "1033203771", "CAN")))
-        for (invalid in listOf("7fc00000", "7f800000", "42ca0000", "bf800000")) {
-            assertNull(BydBattery.read(shell(replies + ("1033543720" to "Result: Parcel(00000000 $invalid   '........')"), "CAN")))
+        assertNull(read(can(range = null), "CAN"))
+        for (invalid in listOf(Float.NaN, Float.POSITIVE_INFINITY, 101f, -1f)) {
+            assertNull(read(can(percent = invalid), "CAN"))
         }
     }
 }

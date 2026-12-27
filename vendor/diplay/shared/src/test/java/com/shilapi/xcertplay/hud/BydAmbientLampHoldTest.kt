@@ -33,11 +33,11 @@ class BydAmbientLampHoldTest {
     @Test fun valuesOutsideDiPlaysRangeAreHeldToo() {
         val off = BydAmbientLightPolicy.Snapshot(0, 15, 0, 6, 3)
         assertFalse(BydAmbientLightPolicy.validSnapshot(off))
-        val (state, reply) = BydAmbientLightWorkerProtocol.applyOrHold(baseline(music), 0, { off }) {
+        val (state, reply) = BydAmbientLamp.applyOrHold(baseline(music), 0, { off }) {
             error("must not write")
         }
         assertTrue(state.holding)
-        assertEquals("held=0,15,0,6,3", reply)
+        assertEquals(BydAmbientLamp.Applied(off, held = true), reply)
     }
 
     @Test fun steadyWarningHoldsForAsLongAsItLasts() {
@@ -88,14 +88,14 @@ class BydAmbientLampHoldTest {
     }
 
     @Test fun aRebaseTakesTheLampAsReadSoTheNextApplyWrites() {
-        // The worker's rebase op: a DiPlay Settings change or a new CarPlay session.
+        // The lamp's rebase: a DiPlay Settings change or a new CarPlay session.
         var state = BydAmbientLampHold.beforeApply(baseline(music), nextMusic, 0).state
         assertTrue(state.holding)
         state = BydAmbientLampHold.State(nextMusic)
         var writes = 0
-        val (_, reply) = BydAmbientLightWorkerProtocol.applyOrHold(state, 100, { nextMusic }) { writes++; music }
+        val (_, reply) = BydAmbientLamp.applyOrHold(state, 100, { nextMusic }) { writes++; music }
         assertEquals(1, writes)
-        assertEquals("applied=15,15,6,6,3", reply)
+        assertEquals(BydAmbientLamp.Applied(music, held = false), reply)
     }
 
     @Test fun carPuttingItsOwnMenuColourBackEndsTheHoldAfterTheQuietPeriod() {
@@ -116,24 +116,16 @@ class BydAmbientLampHoldTest {
     }
 
     @Test fun seededBeginTakesItsBaselineUncheckedSoAnOutOfRangeLampStillBegins() {
-        val token = "0123456789abcdef0123456789abcdef"
-        val seeded = requireNotNull(BydAmbientLightWorkerProtocol.parse("$token begin 7 23 2 5 2", token))
+        val seed = BydAmbientLightPolicy.Snapshot(7, 23, 2, 5, 2)
         val off = BydAmbientLightPolicy.Snapshot(0, 15, 0, 6, 3) // What the checked read rejects.
-        val (snapshot, hold) = BydAmbientLightWorkerProtocol.beginWithBaseline(
-            seeded, read = { error("invalid-lamp-state") }, readRaw = { off },
+        val (snapshot, hold) = BydAmbientLamp.beginWithBaseline(
+            seed, read = { error("Must not read app-controlled current colors") }, readRaw = { off },
         )
-        assertEquals(BydAmbientLightPolicy.Snapshot(7, 23, 2, 5, 2), snapshot)
+        assertEquals(seed, snapshot)
         assertEquals(BydAmbientLampHold.State(off), hold)
-        val unseeded = requireNotNull(BydAmbientLightWorkerProtocol.parse("$token begin", token))
-        val (fresh, freshHold) = BydAmbientLightWorkerProtocol.beginWithBaseline(unseeded, { music }, { music })
+        val (fresh, freshHold) = BydAmbientLamp.beginWithBaseline(null, { music }, { music })
         assertEquals(music, fresh)
         assertEquals(BydAmbientLampHold.State(music), freshHold)
-    }
-
-    @Test fun workerAcceptsRebaseWithoutArguments() {
-        val token = "0123456789abcdef0123456789abcdef"
-        assertEquals("rebase", BydAmbientLightWorkerProtocol.parse("$token rebase", token)?.op)
-        assertNull(BydAmbientLightWorkerProtocol.parse("$token rebase 1", token))
     }
 
     @Test fun diPlaysOwnReadbackBecomesTheValueToCompareWith() {
@@ -142,22 +134,22 @@ class BydAmbientLampHoldTest {
         assertFalse(BydAmbientLampHold.beforeApply(state, music, 0).write)
     }
 
-    @Test fun workerReadsFirstAndNeverWritesWhileHeld() {
+    @Test fun theLampIsReadFirstAndNeverWrittenWhileHeld() {
         var writes = 0
-        val (held, heldReply) = BydAmbientLightWorkerProtocol.applyOrHold(baseline(music), 0, { warning }) {
+        val (held, heldReply) = BydAmbientLamp.applyOrHold(baseline(music), 0, { warning }) {
             writes++; nextMusic
         }
         assertEquals(0, writes)
-        assertEquals("held=1,15,6,6,3", heldReply)
+        assertEquals(BydAmbientLamp.Applied(warning, held = true), heldReply)
         assertTrue(held.holding)
 
-        val (stillHeld, _) = BydAmbientLightWorkerProtocol.applyOrHold(held, 1_000, { music }) { writes++; nextMusic }
+        val (stillHeld, _) = BydAmbientLamp.applyOrHold(held, 1_000, { music }) { writes++; nextMusic }
         assertEquals(0, writes)
-        val (written, reply) = BydAmbientLightWorkerProtocol.applyOrHold(stillHeld, HOLD_MILLIS, { music }) {
+        val (written, reply) = BydAmbientLamp.applyOrHold(stillHeld, HOLD_MILLIS, { music }) {
             writes++; nextMusic
         }
         assertEquals(1, writes)
-        assertEquals("applied=22,22,4,4,3", reply)
+        assertEquals(BydAmbientLamp.Applied(nextMusic, held = false), reply)
         assertEquals(BydAmbientLampHold.State(nextMusic), written)
     }
 }

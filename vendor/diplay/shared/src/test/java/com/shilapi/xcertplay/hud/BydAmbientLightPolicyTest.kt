@@ -4,22 +4,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BydAmbientLightPolicyTest {
-    private val token = "0123456789abcdef0123456789abcdef"
-
-    @Test fun protocolAcceptsOnlyWhitelistedCommandsAndBounds() {
-        assertEquals("minimum-stop", BydAmbientLightWorkerProtocol.parse("$token minimum-stop", token)?.op)
-        assertNull(BydAmbientLightWorkerProtocol.parse("$token minimum-stop 1", token))
-        assertNull(BydAmbientLightWorkerProtocol.parse("$token off", token))
-        assertEquals("begin", BydAmbientLightWorkerProtocol.parse("$token begin", token)?.op)
-        assertEquals(listOf(1, 16, 6), BydAmbientLightWorkerProtocol.parse("$token apply 1 16 6", token)?.args)
-        assertNull(BydAmbientLightWorkerProtocol.parse("$token shell id", token))
-        assertNull(BydAmbientLightWorkerProtocol.parse("$token apply 0 16 6", token))
-        assertNull(BydAmbientLightWorkerProtocol.parse("$token apply 1 32 6", token))
-        assertNull(BydAmbientLightWorkerProtocol.parse("$token apply 1 16 0", token))
-        assertNull(BydAmbientLightWorkerProtocol.parse("${token.dropLast(1)}x read", token))
-        assertNull(ByDProtocolLong(token))
-    }
-
     @Test fun theWorkersReplyIsItsLastLineAfterTheFirmwaresHotfixNote() {
         // As a 2024 Tang (DiLink 5) prints it before the worker's first reply.
         val hotfix = "HotFixRoot: /data/app/com.android.shell.aG90Zml -> patchMetaFile:/data/app/com.android.shell.aG90Zml/current.meta"
@@ -92,18 +76,4 @@ class BydAmbientLightPolicyTest {
     fun minimumCannotBypassSnapshotValidationWithUnsupportedZeroColor() {
         BydAmbientLightPolicy.minimumSteps(BydAmbientLightPolicy.Snapshot(0, 16, 6, 6, 3))
     }
-
-    @Test fun seededBeginDoesNotRecaptureCurrentAppColorsAndOldBeginRemainsCompatible() {
-        val seed = BydAmbientLightPolicy.Snapshot(7, 23, 2, 5, 2)
-        val request = requireNotNull(BydAmbientLightWorkerProtocol.parse("$token begin 7 23 2 5 2", token))
-        assertEquals(seed, BydAmbientLightWorkerProtocol.snapshotForBegin(request) { error("Must not read app-controlled current colors") })
-        val old = requireNotNull(BydAmbientLightWorkerProtocol.parse("$token begin", token))
-        assertEquals(seed, BydAmbientLightWorkerProtocol.snapshotForBegin(old) { seed })
-        assertNull(BydAmbientLightWorkerProtocol.parse("$token begin 7 23 0 5 2", token))
-        assertNull(BydAmbientLightWorkerProtocol.parse("$token begin 7 23 2 5 4", token))
-        assertNull(BydAmbientLightWorkerProtocol.parse("$token begin 7 23 2 5", token))
-        assertNull(BydAmbientLightWorkerProtocol.parse("${token.dropLast(1)}x begin 7 23 2 5 2", token))
-    }
-
-    private fun ByDProtocolLong(token: String) = BydAmbientLightWorkerProtocol.parse("$token ${"x".repeat(600)}", token)
 }

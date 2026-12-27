@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.text.format.DateUtils
 import android.provider.Settings
 import androidx.annotation.StringRes
-import com.shilapi.xcertplay.adb.LocalAdb
 import com.shilapi.xcertplay.host.R
 import com.shilapi.xcertplay.hud.BydOutputSettings
 import com.shilapi.xcertplay.network.WirelessStartupFailure
@@ -47,34 +46,14 @@ internal sealed interface ConnectionProblem {
  * what the driver can do about it, resolved once when recorded so a later report says what was true then.
  */
 internal enum class VideoGearProblem {
-    NOT_APPROVED, ADB_OFF, ADB_NETWORK_NOT_ANSWERING, PAIRING_ONLY, GEAR_UNREADABLE, NO_REPLY, NOT_CHECKED;
+    GEAR_UNREADABLE; // CarLink: the car is read through the SDK, so there are no ADB reasons
 
     @StringRes
-    fun hint(): Int = when (this) {
-        NOT_APPROVED -> R.string.adb_not_approved
-        ADB_OFF -> R.string.adb_off
-        ADB_NETWORK_NOT_ANSWERING -> R.string.adb_network_not_answering
-        PAIRING_ONLY -> R.string.adb_pairing_only
-        GEAR_UNREADABLE -> R.string.adb_vehicle_gear_unreadable
-        // The gate's own gear read got no reply; the driver ran no check.
-        NO_REPLY -> R.string.video_gear_no_reply
-        NOT_CHECKED -> R.string.adb_not_checked
-    }
+    fun hint(): Int = R.string.adb_vehicle_gear_unreadable
 
     val token: String get() = "video:gear:$name"
 
     companion object {
-        fun of(context: Context, adb: LocalAdb.Access?, replied: Boolean): VideoGearProblem = when (adb) {
-            LocalAdb.Access.NOT_APPROVED -> NOT_APPROVED
-            LocalAdb.Access.UNREACHABLE ->
-                // #1002: the developer-options switch can stay on while nothing listens on 5555.
-                if (runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0) }
-                        .getOrDefault(0) == 1) ADB_NETWORK_NOT_ANSWERING else ADB_OFF
-            LocalAdb.Access.UNSUPPORTED -> PAIRING_ONLY
-            LocalAdb.Access.READY -> if (replied) GEAR_UNREADABLE else NO_REPLY
-            null -> NOT_CHECKED
-        }
-
         fun parse(token: String): VideoGearProblem? =
             token.removePrefix("video:gear:").takeIf { it != token }?.let { name -> entries.firstOrNull { it.name == name } }
     }
@@ -105,13 +84,13 @@ internal object LastConnectionProblem {
     fun clear(context: Context) = prefs(context).edit().remove(KEY_PROBLEM).remove(KEY_AT).apply()
 
     /** Video while parked stays off because the gear cannot be read (#1180). Gate thread; written on a change only. */
-    fun videoGearUnreadable(context: Context, adb: LocalAdb.Access?, replied: Boolean) {
-        val problem = VideoGearProblem.of(context, adb, replied)
+    fun videoGearUnreadable(context: Context) {
+        val problem = VideoGearProblem.GEAR_UNREADABLE
         if (prefs(context).getString(KEY_VIDEO, null) == problem.token) return
         prefs(context).edit().putString(KEY_VIDEO, problem.token).putLong(KEY_VIDEO_AT, System.currentTimeMillis()).apply()
     }
 
-    /** The gear reads again (in a session or in Vehicle → Check ADB access), or the setting was turned off. */
+    /** The gear reads again (in a session or in Vehicle → Check car data), or the setting was turned off. */
     fun clearVideoGear(context: Context) = prefs(context).edit().remove(KEY_VIDEO).remove(KEY_VIDEO_AT).apply()
 
     fun load(context: Context): Record? {

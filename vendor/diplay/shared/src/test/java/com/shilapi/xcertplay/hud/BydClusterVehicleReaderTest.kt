@@ -4,48 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BydClusterVehicleReaderTest {
-    @Test fun decodesActualCanfdRepliesWithoutRequiringRemainingEnergy() {
-        val calls = mutableListOf<String>()
-        val result = BydClusterVehicleReader.readBattery { command ->
-            calls += command
-            when (command) {
-                "getprop ro.car.protocol" -> "\n"
-                "getprop sys.car.protocol" -> "CANFD\n"
-                "service call autoservice 7 i32 1014 i32 1246777400" -> "Result: Parcel(00000000 421c0000 '.......B')"
-                "service call autoservice 5 i32 1014 i32 1246765118" -> "Result: Parcel(00000000 0000000f '........')"
-                else -> error("Unexpected call: $command")
-            }
-        }
+    @Test fun decodesCanfdValuesWithoutRequiringRemainingEnergy() {
+        val car = FakeBydCar(ints = mapOf(1246765118 to 15), floats = mapOf(1246777400 to 39f))
+        val result = BydClusterVehicleReader.readBattery(car, BydBatteryProtocol.CANFD)
         assertEquals(39.0, result.first!!, 0.0)
         assertEquals(15, result.second)
-        assertTrue(calls.none { it.contains("1005") })
+        assertTrue(car.reads.none { it.first == 1005 })
     }
 
-    @Test fun missingRangeDoesNotEraseValidChargeAndUnknownProtocolDoesNotProbeAddresses() {
-        val result = BydClusterVehicleReader.readBattery { command ->
-            when {
-                command.startsWith("getprop") -> "CAN"
-                command.contains("1033543720") -> "Result: Parcel(00000000 421c0000 '.......B')"
-                else -> "Result: Parcel(00000000 ffffd8e5 '........')"
-            }
-        }
+    @Test fun missingRangeDoesNotEraseValidCharge() {
+        val car = FakeBydCar(ints = mapOf(1033203771 to -10011), floats = mapOf(1033543720 to 39f))
+        val result = BydClusterVehicleReader.readBattery(car, BydBatteryProtocol.CAN)
         assertEquals(39.0, result.first!!, 0.0)
         assertNull(result.second)
-        assertEquals(null to null, BydClusterVehicleReader.readBattery { command ->
-            check(command.startsWith("getprop")); "UNKNOWN"
-        })
     }
 
     @Test fun errorSentinelsAndNanAreNotVehicleReadings() {
-        for (bits in listOf("bf800000", "7fc00000", "7f800000")) {
-            val reading = BydClusterVehicleReader.readBattery { command ->
-                when {
-                    command.startsWith("getprop") -> "CANFD"
-                    command.contains("1246777400") -> "Result: Parcel(00000000 $bits '........')"
-                    else -> null
-                }
-            }
-            assertEquals(null to null, reading)
+        for (value in listOf(-1f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            val car = FakeBydCar(floats = mapOf(1246777400 to value))
+            assertEquals(null to null, BydClusterVehicleReader.readBattery(car, BydBatteryProtocol.CANFD))
         }
     }
 

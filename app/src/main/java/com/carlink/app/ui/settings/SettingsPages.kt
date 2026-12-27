@@ -328,8 +328,13 @@ private fun LazyListScope.carPage(ui: SettingsUi, actions: SettingsActions, open
                 SwitchRow(stringResource(R.string.carlink_settings_dashboard_cards), u.showsDashboardCards(com.carlink.core.settings.VehicleProfile.BYD_DILINK),
                     { on -> actions.update { it.copy(dashboardCards = on) } }, description = stringResource(R.string.carlink_settings_dashboard_cards_detail))
                 GroupDivider()
+                val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
                 SwitchRow(stringResource(R.string.carlink_settings_call_screen), u.hidesCarCallScreen(com.carlink.core.settings.VehicleProfile.BYD_DILINK),
-                    { on -> actions.update { it.copy(hideCarCallScreen = on) } }, description = stringResource(R.string.carlink_settings_call_screen_detail))
+                    { on ->
+                        actions.update { it.copy(hideCarCallScreen = on) }
+                        // It runs over local ADB (appops, no BYD SDK call): turning it on lets the car ask to approve CarLink.
+                        if (on) Thread({ com.carlink.core.connection.HomeWifiPause.requestShell(app) }, "carlink-call-screen-adb").start()
+                    }, description = stringResource(R.string.carlink_settings_call_screen_detail))
                 GroupDivider()
                 SwitchRow(stringResource(R.string.carlink_settings_parked_video), u.videoWhileParked,
                     { on -> actions.update { it.copy(videoWhileParked = on) } }, description = stringResource(R.string.carlink_settings_parked_video_detail))
@@ -350,7 +355,7 @@ private fun LazyListScope.carPage(ui: SettingsUi, actions: SettingsActions, open
     if (ui.isByd) item("battery") { BatteryGroup(ui, actions, openSheet) }
 }
 
-/** Shown only while CarLink cannot reach the BYD's ADB, as everything that needs it then stops without a word. */
+/** Shown only while the BYD system gives CarLink no data, as everything that needs it then stops without a word. */
 @Composable
 private fun CarAccessGroup(state: com.shilapi.xcertplay.hud.BydAdbAccess.State, actions: SettingsActions) {
     val texts = batteryCheckTexts()
@@ -416,18 +421,14 @@ private fun BatteryGroup(ui: SettingsUi, actions: SettingsActions, openSheet: (S
 private fun batteryCheckTexts(): (com.shilapi.xcertplay.hud.BydAdbAccess.Status?) -> String {
     val ready = stringResource(R.string.carlink_settings_battery_ready)
     val noReading = stringResource(R.string.carlink_settings_battery_no_reading)
-    val approve = stringResource(R.string.carlink_settings_battery_approve)
-    val adbOff = stringResource(R.string.carlink_settings_battery_adb_off)
-    val pairing = stringResource(R.string.carlink_settings_battery_pairing)
+    val unavailable = stringResource(R.string.carlink_settings_battery_unavailable)
     val failed = stringResource(R.string.carlink_settings_battery_failed)
     return { status ->
         when (status?.state) {
             null -> failed
             com.shilapi.xcertplay.hud.BydAdbAccess.State.READY ->
                 status.batteryPercent?.let { ready.format(java.util.Locale.ROOT, kotlin.math.round(it).toInt()) } ?: noReading
-            com.shilapi.xcertplay.hud.BydAdbAccess.State.NOT_APPROVED -> approve
-            com.shilapi.xcertplay.hud.BydAdbAccess.State.ADB_OFF -> adbOff
-            com.shilapi.xcertplay.hud.BydAdbAccess.State.PAIRING_ONLY -> pairing
+            com.shilapi.xcertplay.hud.BydAdbAccess.State.UNAVAILABLE -> unavailable
         }
     }
 }

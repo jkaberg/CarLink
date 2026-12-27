@@ -1116,4 +1116,12 @@
     <string name="settings_wifi_direct_unavailable">Not available</string>
     <string name="settings_wifi_direct_unsupported_help">Choose Built-in car hotspot or Existing Wi-Fi / Same LAN in Connection setup, then retry.</string>
     <string name="wired_teardown_pending">USB cleanup is still running. Unplug the iPhone, wait, then tap %1$s.</string>
+    <!-- CarLink: car data comes from the BYD SDK, not ADB. English only. -->
+    <string name="car_data_checking" translatable="false">Checking the car’s data…</string>
+    <string name="car_data_check_failed" translatable="false">The check failed. Try again.</string>
+    <string name="car_data_not_checked" translatable="false">The car’s data has not been checked.</string>
+    <string name="car_data_ready" translatable="false">The car’s data is available.</string>
+    <string name="car_data_unavailable" translatable="false">This head unit’s BYD system does not give DiPlay its data.</string>
+    <string name="car_data_saved" translatable="false">Vehicle capabilities are saved. Live checks and any needed re-probe run automatically.</string>
+    <string name="check_car_data" translatable="false">Check car data</string>
 </resources>

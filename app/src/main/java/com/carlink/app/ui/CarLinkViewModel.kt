@@ -597,12 +597,12 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         (session.state.value as? com.carlink.core.connection.SessionState.Active)
             ?.takeIf { it.phase == com.carlink.core.connection.SessionState.Phase.Connected }?.request?.engine
 
-    /** Share battery's check: may show the car's ADB approval dialog, then reads the battery once. */
+    /** Share battery's check: reads the battery once through the BYD SDK. */
     fun checkCarBattery(done: (com.shilapi.xcertplay.hud.BydAdbAccess.Status?) -> Unit) {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         Thread({
-            val status = runCatching { com.shilapi.xcertplay.hud.BydAdbAccess.check(app, mayAsk = true) }.getOrNull()
-            // An approved car shares its data without the driver having to find the switch ("Share car data").
+            val status = runCatching { com.shilapi.xcertplay.hud.BydAdbAccess.check(app) }.getOrNull()
+            // A car that answers shares its data without the driver having to find the switch ("Share car data").
             if (status?.state == com.shilapi.xcertplay.hud.BydAdbAccess.State.READY) com.carlink.core.settings.CarDataSharing.markReady(app)
             main.post { done(status) }
         }, "carlink-battery-check").start()
@@ -768,8 +768,7 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
         updateSettings { it.copy(pauseHomeWifi = on) }
         if (!on) return
         Thread({
-            val state = runCatching { com.shilapi.xcertplay.hud.BydAdbAccess.checkState(app, mayAsk = true) }.getOrNull()
-            if (state != com.shilapi.xcertplay.hud.BydAdbAccess.State.READY) android.os.Handler(android.os.Looper.getMainLooper()).post {
+            if (!com.carlink.core.connection.HomeWifiPause.requestShell(app)) android.os.Handler(android.os.Looper.getMainLooper()).post {
                 updateSettings { it.copy(pauseHomeWifi = false) }
                 android.widget.Toast.makeText(app, app.getString(com.carlink.app.R.string.carlink_settings_pause_home_wifi_no_adb), android.widget.Toast.LENGTH_LONG).show()
             }

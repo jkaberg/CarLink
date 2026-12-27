@@ -6,13 +6,13 @@ import org.junit.Test
 
 class BydClusterNaviModeTest {
     @Test
-    fun readsTheModeFromServiceCallOutput() {
-        assertEquals(BydClusterNaviMode.TURN_ON_BY_NAVI, BydClusterNaviMode.parseRead("Result: Parcel(00000000 00000002   '........')"))
-        assertEquals(BydClusterNaviMode.FULL, BydClusterNaviMode.parseRead("Result: Parcel(00000000 00000004   '........')"))
-        // An exception code in the first word, an unknown value, or no parcel at all.
-        assertNull(BydClusterNaviMode.parseRead("Result: Parcel(ffffffff 00000002   '........')"))
-        assertNull(BydClusterNaviMode.parseRead("Result: Parcel(00000000 00000009   '........')"))
-        assertNull(BydClusterNaviMode.parseRead(null))
+    fun readsTheModeFromTheCar() {
+        fun read(value: Int) = BydClusterNaviMode.read(FakeBydCar(ints = mapOf(1086337074 to value)))
+        assertEquals(BydClusterNaviMode.TURN_ON_BY_NAVI, read(2))
+        assertEquals(BydClusterNaviMode.FULL, read(4))
+        // An unknown value, or no answer.
+        assertNull(read(9))
+        assertNull(BydClusterNaviMode.read(FakeBydCar()))
     }
 
     @Test
@@ -25,6 +25,8 @@ class BydClusterNaviModeTest {
 
     @Test
     fun readsTheVerifiedId() {
-        assertEquals("service call autoservice 5 i32 1007 i32 1086337074", BydClusterNaviMode.READ_COMMAND)
+        val car = FakeBydCar()
+        BydClusterNaviMode.read(car)
+        assertEquals(listOf(1007 to 1086337074), car.reads)
     }
 }

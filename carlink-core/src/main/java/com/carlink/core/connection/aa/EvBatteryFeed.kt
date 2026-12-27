@@ -274,7 +274,7 @@ internal class EvBatteryFeed(
             var provider: com.shilapi.xcertplay.transport.VehicleStatusProvider? = null
             var startedAt = 0L
             return {
-                // batteryStatus() (re)starts the reader; DiPlay closes ADB after 2 idle minutes.
+                // batteryStatus() (re)starts the reader, which DiPlay stops after 2 idle minutes.
                 val now = SystemClock.elapsedRealtime()
                 if (provider == null || now - startedAt > 60_000L) {
                     com.carlink.core.ev.BydCarData.install()

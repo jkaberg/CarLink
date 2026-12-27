@@ -3,6 +3,8 @@ package com.shilapi.xcertplay.hud
 import android.content.Context
 import android.util.Log
 import android.os.SystemClock
+import com.carlink.byd.BydCar // CarLink
+import com.carlink.byd.BydCarApi // CarLink
 import com.shilapi.xcertplay.transport.VehicleStatusProvider
 import com.shilapi.xcertplay.transport.VehicleStatusSnapshot
 import java.util.concurrent.Executors
@@ -25,42 +27,51 @@ internal data class BydBatteryReading(
 )
 
 /**
- * Reads the traction battery through the adb shell (autoservice binder), where apps would need a BYD
- * signature. The head unit's ro.car.protocol (or sys.car.protocol) selects the SDK addresses, not its
- * Android version.
+ * CarLink: reads the traction battery through the BYD SDK in this process. The head unit's ro.car.protocol
+ * (or sys.car.protocol) selects the fallback addresses when the firmware does not name a field.
  */
 internal object BydBattery {
-    private const val REMAINING = "service call autoservice 7 i32 1005 i32 882901008" // float kWh
+    private const val STATISTIC_DEVICE = 1014
+    private const val POWER_DEVICE = 1005
+    private const val CHARGING_DEVICE = 1009
     private const val BMS_CHARGING = 1
     private const val MIN_CAN_PACK_KWH = 25.0 // CarLink
 
     // The Tang with DiLink 5 sets only sys.car.protocol; keep that fallback.
-    fun protocol(shell: (String) -> String?): BydBatteryProtocol? {
-        val property = shell("getprop ro.car.protocol")?.trim()?.takeIf { it.isNotEmpty() }
-            ?: shell("getprop sys.car.protocol")?.trim()
-        return when (property) {
+    fun protocol(property: (String) -> String? = ::systemProperty): BydBatteryProtocol? {
+        val value = property("ro.car.protocol")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: property("sys.car.protocol")?.trim()
+        return when (value) {
             "CAN" -> BydBatteryProtocol.CAN
             "CANFD" -> BydBatteryProtocol.CANFD
             else -> null
         }
     }
 
-    fun percentReply(shell: (String) -> String?, protocol: BydBatteryProtocol) =
-        shell("service call autoservice 7 i32 1014 i32 ${protocol.percentId}")
-    fun rangeReply(shell: (String) -> String?, protocol: BydBatteryProtocol) =
-        shell("service call autoservice 5 i32 1014 i32 ${protocol.rangeId}")
+    /** CarLink: this process's system property, without a shell. */
+    private fun systemProperty(name: String): String? = runCatching {
+        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, name) as? String
+    }.getOrNull()
+
+    fun percent(car: BydCarApi, protocol: BydBatteryProtocol): Double? =
+        car.getFloat(STATISTIC_DEVICE, BydVehicleField.SOC.sdkFid(car) ?: protocol.percentId)?.toDouble()
+
+    fun range(car: BydCarApi, protocol: BydBatteryProtocol): Int? =
+        car.getInt(STATISTIC_DEVICE, BydVehicleField.RANGE.sdkFid(car) ?: protocol.rangeId)
+
+    private fun remaining(car: BydCarApi): Double? = car.getFloat(
+        POWER_DEVICE, BydVehicleField.REMAINING_KWH.sdkFid(car) ?: BydVehicleField.REMAINING_KWH.defaultFid,
+    )?.toDouble()
 
     /** Unknown protocols give no reading. CarLink: CAN reads the remaining energy when the car has it ([canRemaining]). */
-    fun read(shell: (String) -> String?): BydBatteryReading? {
-        val protocol = protocol(shell) ?: return null
-        val percent = BydParcel.value(percentReply(shell, protocol))
-            ?.let(::float)?.takeIf { it in 0.0..100.0 } ?: return null
-        val range = BydParcel.value(rangeReply(shell, protocol))
-            ?.takeIf { it in 0..3000 } ?: return null
+    fun read(car: BydCarApi, property: (String) -> String? = ::systemProperty): BydBatteryReading? {
+        val protocol = protocol(property) ?: return null
+        val percent = percent(car, protocol)?.takeIf { it in 0.0..100.0 } ?: return null
+        val range = range(car, protocol)?.takeIf { it in 0..3000 } ?: return null
         val remaining = if (protocol == BydBatteryProtocol.CANFD) {
-            BydParcel.value(shell(REMAINING))?.let(::float)?.takeIf { it in 0.0..300.0 } ?: return null
-        } else canRemaining(shell, percent) // CarLink
-        val bms = BydParcel.value(shell("service call autoservice 5 i32 1009 i32 ${protocol.chargingStateId}"))
+            remaining(car)?.takeIf { it in 0.0..300.0 } ?: return null
+        } else canRemaining(car, percent) // CarLink
+        val bms = car.getInt(CHARGING_DEVICE, BydVehicleField.BMS_STATE.sdkFid(car) ?: protocol.chargingStateId)
         return BydBatteryReading(percent, range, remaining, bms == BMS_CHARGING, protocol)
     }
 
@@ -69,39 +80,22 @@ internal object BydBattery {
      * the 86.4 kWh pack (2026-12-18). Optional, as other CAN cars may not. A pack under
      * [MIN_CAN_PACK_KWH] is a plug-in hybrid or a wrong value, never a battery-electric BYD.
      */
-    private fun canRemaining(shell: (String) -> String?, percent: Double): Double? =
-        BydParcel.value(shell(REMAINING))?.let(::float)
-            ?.takeIf { it in 0.0..300.0 && percent > 0 && it / (percent / 100) >= MIN_CAN_PACK_KWH }
+    private fun canRemaining(car: BydCarApi, percent: Double): Double? =
+        remaining(car)?.takeIf { it in 0.0..300.0 && percent > 0 && it / (percent / 100) >= MIN_CAN_PACK_KWH }
 
-    fun read(context: Context, shell: (String) -> String?): BydBatteryReading? {
-        if (!BydOutputSettings.legacyVehicleProbe(context)) return read(shell)
+    fun read(context: Context, car: BydCarApi = BydCar): BydBatteryReading? {
+        if (!BydOutputSettings.legacyVehicleProbe(context)) return read(car)
         val cached = BydVehicleFieldStore.load(context)
             ?: return null
-        val bmsAddress = cached.result(BydVehicleField.BMS_STATE).address
+        val percentAddress = cached.result(BydVehicleField.SOC).address ?: return null
+        val rangeAddress = cached.result(BydVehicleField.RANGE).address ?: return null
         val remainingAddress = cached.result(BydVehicleField.REMAINING_KWH).address
-        return readDetected(
-            cached.result(BydVehicleField.SOC).address?.command() ?: return null,
-            cached.result(BydVehicleField.RANGE).address?.command() ?: return null,
-            remainingAddress?.command(),
-            bmsAddress?.command(),
-            shell = shell,
-        )
-    }
-
-    private fun readDetected(
-        percentCommand: String,
-        rangeCommand: String,
-        remainingCommand: String?,
-        bmsCommand: String?,
-        shell: (String) -> String?,
-    ): BydBatteryReading? {
-        val percent = BydParcel.value(shell(percentCommand))?.let(::float)?.takeIf { it in 0.0..100.0 } ?: return null
-        val range = BydParcel.value(shell(rangeCommand))?.takeIf { it in 0..3000 } ?: return null
-        val measured = if (remainingCommand == null) null else {
-            BydParcel.value(shell(remainingCommand))?.let(::float)?.takeIf { it in 0.0..300.0 }
-                ?: return null
+        val percent = percentAddress.read(car)?.takeIf { it in 0.0..100.0 } ?: return null
+        val range = rangeAddress.read(car)?.toInt()?.takeIf { it in 0..3000 } ?: return null
+        val measured = if (remainingAddress == null) null else {
+            remainingAddress.read(car)?.takeIf { it in 0.0..300.0 } ?: return null
         }
-        val bms = bmsCommand?.let { BydParcel.value(shell(it)) }
+        val bms = cached.result(BydVehicleField.BMS_STATE).address?.read(car)?.toInt()
         return BydBatteryReading(percent, range, measured, bms == BMS_CHARGING)
     }
 
@@ -127,31 +121,28 @@ internal object BydBattery {
     /** A full-charge estimate from [reading], when the percentage is high enough to trust it. */
     fun fullKwh(reading: BydBatteryReading): Double? =
         if (reading.percent >= 20) reading.remainingKwh?.div(reading.percent / 100) else null
-
-    private fun float(bits: Int): Double = java.lang.Float.intBitsToFloat(bits).toDouble()
 }
 
 /**
- * Optional, needs ADB over network: tells the iPhone the car's charge and range, so Apple Maps can
- * warn about a low charge and suggest chargers. Reads the battery every 30 s while the iPhone asks
- * for vehicle status; the iAP2 loop only takes the last reading, so it never waits for adb.
+ * Optional: tells the iPhone the car's charge and range, so Apple Maps can warn about a low charge and
+ * suggest chargers. Reads the battery every 30 s while the iPhone asks for vehicle status; the iAP2 loop
+ * only takes the last reading, so it never waits for the car.
  */
 internal object BydBatteryStatus : VehicleStatusProvider {
     private const val TAG = "DiPlay-BYD-Battery"
     private const val READ_MILLIS = 30_000L
     private const val IDLE_MILLIS = 2 * 60_000L
 
-    private val shell = BydAdbShell(TAG)
     @Volatile private var context: Context? = null
     private var started = false
     private val cache = BydBatteryCache(::now)
     private val readLock = Any()
-    // Never hold this short cache-publication lock while reading fields or waiting on ADB.
+    // Never hold this short cache-publication lock while reading fields or waiting on the car.
     private val publicationLock = Any()
     private var probePublicationGeneration = 0L
     @Volatile internal var readBattery: (Context) -> BydBatteryReading? = { app ->
-        BydBattery.read(app) { shell.run(app, it) }
-            ?.also { BydNavigationOutputs.onBatteryRead?.let { hook -> runCatching { hook { shell.run(app, it) } } } } // CarLink (#115)
+        BydBattery.read(app)
+            ?.also { BydNavigationOutputs.onBatteryRead?.let { hook -> runCatching { hook() } } } // CarLink (#115)
     }
     private val executor = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "diplay-battery").apply { isDaemon = true }
@@ -179,30 +170,30 @@ internal object BydBatteryStatus : VehicleStatusProvider {
 
     private fun poll() {
         val app = context ?: return
-        // Nobody asked for a while: the session ended. Keep adb closed until the next one.
-        if (now() - askedMillis > IDLE_MILLIS) return shell.close()
+        // Nobody asked for a while: the session ended. Read nothing until the next one.
+        if (now() - askedMillis > IDLE_MILLIS) return
         read(app) { readBattery(app) }
     }
 
-    /** Serialize both ADB readers without blocking snapshot() or the UI on shell I/O. */
+    /** Serialize both car readers without blocking snapshot() or the UI on a read. */
     fun read(appContext: Context, reader: () -> BydBatteryReading?): BydBatteryReading? = synchronized(readLock) {
         val generation = synchronized(publicationLock) { probePublicationGeneration }
         val reading = reader()
         synchronized(publicationLock) {
-            // An accepted probe can publish while this shell read is in flight. Its newer reading
+            // An accepted probe can publish while this car read is in flight. Its newer reading
             // must not be replaced by a poll that began with the previous field snapshot.
             if (generation == probePublicationGeneration) acceptReading(appContext, reading)
         }
         reading
     }
 
-    /** Already-read data from an accepted field-store snapshot; never waits for shell I/O. */
+    /** Already-read data from an accepted field-store snapshot; never waits for a car read. */
     fun publishProbeReading(appContext: Context, reading: BydBatteryReading) = synchronized(publicationLock) {
         probePublicationGeneration += 1
         acceptReading(appContext, reading)
     }
 
-    /** Caller holds [publicationLock]; neither the field store nor ADB is consulted here. */
+    /** Caller holds [publicationLock]; neither the field store nor the car is consulted here. */
     private fun acceptReading(appContext: Context, reading: BydBatteryReading?) {
         context = appContext.applicationContext
         reading?.let { r -> BydNavigationOutputs.onBatteryPercent?.let { hook -> runCatching { hook(r.percent, r.charging) } } } // CarLink
@@ -214,7 +205,7 @@ internal object BydBatteryStatus : VehicleStatusProvider {
     private fun now() = SystemClock.elapsedRealtime()
 }
 
-/** Atomically publishes the reading, timestamp and capacity estimate across both ADB readers. */
+/** Atomically publishes the reading, timestamp and capacity estimate across both car readers. */
 internal class BydBatteryCache(private val now: () -> Long) {
     private var latest: BydBatteryReading? = null
     private var latestMillis = 0L

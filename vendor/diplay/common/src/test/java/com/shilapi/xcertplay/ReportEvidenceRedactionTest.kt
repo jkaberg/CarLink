@@ -1,6 +1,5 @@
 package com.shilapi.xcertplay
 
-import com.shilapi.xcertplay.adb.LocalAdb
 import com.shilapi.xcertplay.airplay.AirPlayPeerDiagnostics
 import com.shilapi.xcertplay.hud.GearUnreadable
 import com.shilapi.xcertplay.hud.NavigationOutputLines
@@ -54,9 +53,7 @@ class ReportEvidenceRedactionTest {
         }
         add(AirPlayPeerDiagnostics.summary("iPhone15,2", "", "870.14.1", "22G86"))
         // #1180
-        for (adb in listOf(null) + LocalAdb.Access.entries) {
-            for (replied in listOf(false, true)) add(VideoInCarDiagnostics.gearLine(null, GearUnreadable(adb, replied).report))
-        }
+        for (answered in listOf(false, true)) add(VideoInCarDiagnostics.gearLine(null, GearUnreadable(answered).report))
         add(VideoInCarDiagnostics.gearLine(null, "read failed IllegalStateException"))
         add(VideoInCarDiagnostics.gearLine(true, null))
         // #1233, written as connection diagnostics

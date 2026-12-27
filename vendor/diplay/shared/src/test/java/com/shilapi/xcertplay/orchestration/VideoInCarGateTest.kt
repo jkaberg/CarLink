@@ -1,6 +1,5 @@
 package com.shilapi.xcertplay.orchestration
 
-import com.shilapi.xcertplay.adb.LocalAdb
 import com.shilapi.xcertplay.airplay.VideoInCar
 import com.shilapi.xcertplay.hud.GearUnreadable
 import org.junit.After
@@ -59,27 +58,19 @@ class VideoInCarGateTest {
         val observations = mutableListOf<String>()
         val gate = VideoInCarGate({ null }, {}, { parked, reason -> observations += VideoInCarDiagnostics.gearLine(parked, reason) })
 
-        gate.update(null, GearUnreadable(LocalAdb.Access.NOT_APPROVED, replied = false).report)
-        gate.update(null, GearUnreadable(LocalAdb.Access.NOT_APPROVED, replied = false).report)
-        gate.update(null, GearUnreadable(LocalAdb.Access.READY, replied = true).report)
+        gate.update(null, GearUnreadable(answered = false).report)
+        gate.update(null, GearUnreadable(answered = false).report)
+        gate.update(null, GearUnreadable(answered = true).report)
         gate.update(true)
 
         assertEquals(listOf(
-            "video in car gear=unknown adb=NOT_APPROVED; video stays off until the gear reads P",
-            "video in car gear=unknown adb=READY reply=unreadable; video stays off until the gear reads P",
+            "video in car gear=unknown car=no-data; video stays off until the gear reads P",
+            "video in car gear=unknown car=unreadable; video stays off until the gear reads P",
             "video in car gear=P",
         ), observations)
         assertEquals("video in car gear=not-P", VideoInCarDiagnostics.gearLine(false, null))
         assertEquals("video in car gear=unknown reason=unknown; video stays off until the gear reads P",
             VideoInCarDiagnostics.gearLine(null, null))
-    }
-
-    @Test
-    fun eachAdbStateReadsAsItsOwnReason() {
-        assertEquals("adb=not-tried", GearUnreadable(null, replied = false).report)
-        assertEquals("adb=UNREACHABLE", GearUnreadable(LocalAdb.Access.UNREACHABLE, replied = false).report)
-        assertEquals("adb=UNSUPPORTED", GearUnreadable(LocalAdb.Access.UNSUPPORTED, replied = false).report)
-        assertEquals("adb=READY reply=none", GearUnreadable(LocalAdb.Access.READY, replied = false).report)
     }
 
     /** CarLink: "any gear" needs no reading, and taking it back out of P closes the player at once. */

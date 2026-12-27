@@ -1,14 +1,10 @@
 package com.shilapi.xcertplay.hud
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.util.Base64
 import android.util.Log
-import com.shilapi.xcertplay.compat.Base64Compat
 import com.shilapi.xcertplay.iap2.body.Iap2BodyReader
 import com.shilapi.xcertplay.iap2.wire.Iap2Frame
 import com.shilapi.xcertplay.telecom.PhoneAudioRoute
-import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -112,47 +108,63 @@ class CarPlayCallState(private val clock: () -> Long = System::currentTimeMillis
 }
 
 /**
- * Optional, needs ADB over network: shows CarPlay calls on the dashboard and the windshield HUD the way
- * BYD's own CarPlay app does (com.byd.carplay.ui, BinderCarplayServer.CarplayNotifyInstrumentCallState):
- * the instrument's call state, caller and call time, the car's call state (which also turns the fan
- * down). The audio system's CarPlay call status is only reset to idle, never set in a call (see
- * [BydCarPlayCallTool]). Apps cannot write these, autoservice accepts the
- * adb shell, so DiPlay runs [BydCarPlayCallTool] from its APK under the shell. While a call lasts a
- * small watcher under the shell sends the call time every second and ends the call on the car if
- * DiPlay goes away mid-call.
+ * Optional: shows CarPlay calls on the dashboard and the windshield HUD the way BYD's own CarPlay app does
+ * (com.byd.carplay.ui, BinderCarplayServer.CarplayNotifyInstrumentCallState): the instrument's call state, caller
+ * and call time, and the car's call state (which also turns the fan down), written through the BYD SDK in this
+ * process (CarLink; upstream ran an app_process tool and watcher under the adb shell). The audio system's CarPlay
+ * call status is only reset to idle, never set in a call: it switches the amplifier to the stock CarPlay call
+ * channel, while BYD's AudioService reclassifies DiPlay's voice stream as music, so callers go silent.
+ *
+ * A process that dies mid-call leaves the card on the car, so the fact is saved before the first write and the next
+ * start ([attach], [sessionStarted]) ends it.
  */
 object BydCarPlayCall {
     private const val TAG = "DiPlay-BYD-Call"
-    @Volatile internal var watcherReadyMillis = 8_000L
-    private const val WATCHER_PROBE_INTERVAL_MILLIS = 250L
+    private const val PREFS = "carlink_byd_call"
+    private const val KEY_ON_CAR = "on_car"
+    private const val INSTRUMENT = 1007
+    private const val AUDIO = 1002
+    private const val SETTING = 1023
+    private const val INSTRUMENT_IN_CALL = 1
+    private const val INSTRUMENT_ENDED = 2
+    private const val BT_DIALING = 1
+    private const val BT_RINGING = 2
+    private const val BT_ACTIVE = 3
+    private const val BT_IDLE = 5
+    private const val AUDIO_IDLE = 1
 
-    private val shell = BydAdbShell(TAG)
+    private class Feature(val device: Int, val symbol: String)
+
+    private val features = mapOf(
+        "audio" to Feature(AUDIO, "Audio.AUDIO_CARPLAY_CALL_STATUS"),
+        "car" to Feature(SETTING, "SET_CALL_STATE_SET"),
+        "bt" to Feature(SETTING, "SET_CMD_BTCALL_STATE_SET"),
+        "state" to Feature(INSTRUMENT, "INSTRUMENT_CALL_STATE_SET"),
+    )
+
+    @Volatile internal var car: BydInstrumentApi = BydInstrument // CarLink
     private val writer = Executors.newSingleThreadScheduledExecutor { Thread(it, "diplay-carplay-call").apply { isDaemon = true } }
     private val state = CarPlayCallState()
     @Volatile private var context: Context? = null
     private var shown: CarPlayCallCard? = null // writer thread
-    private var watcherRunning = false // writer thread
-    private var cleanupPending = false // writer thread; no fresh call mutation until owned cleanup succeeds
-    private var watcherToken: String? = null // writer thread; unique for each displayed call lifetime
-    private var prepared = false // writer thread; no vehicle setter has been submitted for this token
+    private var cleanupPending = false // writer thread; no fresh call mutation until the car's call state is ended
+    private var timer: ScheduledFuture<*>? = null // writer thread; the running call's time
     private var retry: ScheduledFuture<*>? = null // one bounded retry for an unchanged call
     private var retryCard: CarPlayCallCard? = null
     private var retryUsed = false
-    @Volatile private var sessionActive = false
 
     fun attach(appContext: Context) {
         context = appContext.applicationContext
         PhoneAudioRoute.attach(appContext)
+        endStale()
     }
 
-    /**
-     * A CarPlay session started: start the call watcher now, before any call, so the first call
-     * reaches the car within a second instead of after the watcher's multi-second start.
-     */
-    fun sessionStarted() {
-        sessionActive = true
+    /** A CarPlay session started: end a call an earlier process left on the car. */
+    fun sessionStarted() = endStale()
+
+    private fun endStale() {
         val app = context ?: return
-        writer.execute { arm(app) }
+        writer.execute { if (current() == null) apply(app, null) }
     }
 
     /** CarLink: when the iPhone's last call ended; 0 before any. */
@@ -171,7 +183,7 @@ object BydCarPlayCall {
         Log.i(TAG, "CarPlay call ${card?.phase ?: "ended"}")
         PhoneAudioRoute.carPlayCall(card != null)
         val app = context ?: return
-        if (BydOutputSettings.carPlayCalls(app)) writer.execute { apply(app, card); if (card == null) arm(app) }
+        if (BydOutputSettings.carPlayCalls(app)) writer.execute { apply(app, card) }
     }
 
     /** CarLink: the call of a phone that does not speak iAP2 (Android Auto); its sound is not CarPlay's, so no [PhoneAudioRoute]. */
@@ -179,7 +191,7 @@ object BydCarPlayCall {
         val app = context ?: return
         synchronized(state) { if (!state.set(card)) return }
         Log.i(TAG, "phone call ${card?.phase ?: "ended"}")
-        if (BydOutputSettings.carPlayCalls(app)) writer.execute { apply(app, card); if (card == null) arm(app) }
+        if (BydOutputSettings.carPlayCalls(app)) writer.execute { apply(app, card) }
     }
 
     /** The setting changed: show the current call now, or end the one DiPlay showed. */
@@ -189,41 +201,15 @@ object BydCarPlayCall {
         writer.execute {
             resetRetry(card)
             apply(app, card)
-            if (enabled) arm(app) else disarm(app)
         }
     }
 
     /** The session ended: forget the calls and end the one DiPlay showed. */
     fun end() {
-        sessionActive = false
         PhoneAudioRoute.carPlayCall(false)
         synchronized(state) { state.clear() }
         val app = context ?: return
-        writer.execute { resetRetry(null); apply(app, null); disarm(app) }
-    }
-
-    /**
-     * Prepares a token and starts its watcher with no call on the car. A prepared token never writes
-     * to the car, and its watcher retires it silently if DiPlay dies; [apply] reuses it for the next call.
-     */
-    private fun arm(app: Context) {
-        if (!sessionActive || !BydOutputSettings.carPlayCalls(app) || current() != null) return
-        if (watcherToken != null || cleanupPending) return
-        val token = CarPlayCallWatchOwnership.newToken(app.packageName)
-        watcherToken = token
-        prepared = true
-        if (run(app, "prepare - $token ${android.os.Process.myPid()}") && ensureWatcher(app, token)) {
-            Log.i(TAG, "call watcher armed")
-            return
-        }
-        if (run(app, "cancel - $token")) clearLocalOwnership() else cleanupPending = true
-    }
-
-    /** Releases an armed token that never showed a call; [apply] leaves those alone when nothing is shown. */
-    private fun disarm(app: Context) {
-        val token = watcherToken ?: return
-        if (!prepared || shown != null) return
-        if (run(app, "cancel - $token")) clearLocalOwnership() else cleanupPending = true
+        writer.execute { resetRetry(null); apply(app, null) }
     }
 
     private fun resetRetry(card: CarPlayCallCard?) {
@@ -238,75 +224,32 @@ object BydCarPlayCall {
         // Only the newest state matters; older queued ones are skipped.
         if (wanted != current() && !(wanted == null && !BydOutputSettings.carPlayCalls(app))) return
         if (retryCard != wanted) resetRetry(wanted)
-        if (wanted == shown && !cleanupPending) return
+        if (wanted == shown && !cleanupPending && !(wanted == null && onCar(app))) return
+        stopTimer()
+        if (!car.available()) return
         if (wanted == null || cleanupPending) {
-            val token = watcherToken ?: return
-            if (!run(app, "${if (prepared) "cancel" else "end"} - $token")) {
-                cleanupPending = true
-                // A dirty token may already represent a partial setter, so keep recovery
-                // retryable even if the child must be restarted. Pristine cancellation has
-                // no idle writes and needs no vehicle API initialization.
-                if (!prepared) ensureWatcher(app, token)
-                scheduleRetry(app, wanted)
-                return
+            if (onCar(app)) {
+                if (!endOnCar()) {
+                    cleanupPending = true
+                    scheduleRetry(app, wanted)
+                    return
+                }
+                prefs(app).edit().putBoolean(KEY_ON_CAR, false).apply()
             }
-            clearLocalOwnership()
+            shown = null
+            cleanupPending = false
             if (wanted == null) return
         }
-        val token = watcherToken ?: CarPlayCallWatchOwnership.newToken(app.packageName).also {
-            watcherToken = it
-            prepared = true
-        }
-        val appPid = android.os.Process.myPid().toString()
-        if (prepared && !run(app, "prepare - $token $appPid")) {
-            cancelUnprotected(app, token, wanted)
-            return
-        }
-        if (!ensureWatcher(app, token)) {
-            if (prepared) cancelUnprotected(app, token, wanted)
-            else {
-                cleanupPending = true
-                // A previously shown call has lost its watcher. Recover it before any
-                // phase update; a refused/unknown end keeps the token for later retries.
-                if (run(app, "end - $token")) clearLocalOwnership()
-                scheduleRetry(app, wanted)
-            }
-            return
-        }
-        // The readiness handshake can outlast a setting or session change.
-        if (!BydOutputSettings.carPlayCalls(app) || wanted != current()) {
-            if (prepared) cancelUnprotected(app, token, null)
-            else if (run(app, "end - $token")) clearLocalOwnership()
-            else cleanupPending = true
-            return
-        }
-        val name = Base64.encodeToString(wanted.name.toByteArray(Charsets.UTF_8), Base64.NO_WRAP).ifEmpty { "-" }
-        val phase = wanted.phase.name.lowercase()
-        val since = wanted.activeSinceMillis?.let { it / 1000 } ?: 0
-        // Submission may partially write even when its reply is missing. From here on,
-        // cancellation is forbidden: only an owned end may release this dirty token.
-        prepared = false
-        cleanupPending = true
-        if (run(app, "$phase $name $token $since $appPid")) {
+        // Saved before the first write: a process killed in between must still end it later.
+        prefs(app).edit().putBoolean(KEY_ON_CAR, true).commit()
+        if (write(wanted)) {
             shown = wanted
-            cleanupPending = false
+            startTimer(wanted)
         } else {
             shown = null
+            cleanupPending = true
             scheduleRetry(app, wanted)
         }
-    }
-
-    private fun cancelUnprotected(app: Context, token: String, wanted: CarPlayCallCard?) {
-        if (run(app, "cancel - $token")) clearLocalOwnership() else cleanupPending = true
-        scheduleRetry(app, wanted)
-    }
-
-    private fun clearLocalOwnership() {
-        shown = null
-        watcherToken = null
-        watcherRunning = false
-        cleanupPending = false
-        prepared = false
     }
 
     private fun scheduleRetry(app: Context, wanted: CarPlayCallCard?) {
@@ -320,167 +263,12 @@ object BydCarPlayCall {
         }, 1, TimeUnit.SECONDS)
     }
 
-    private fun ensureWatcher(app: Context, token: String): Boolean {
-        val appPid = android.os.Process.myPid().toString()
-        if (watcherRunning && probe(app, token, appPid)) return true
-        watcherRunning = false
-        val tool = toolCommand(app, "watch $token ${app.packageName} $appPid")
-        // CarLink: a thread of the helper that stays, when it runs; else its own process as before.
-        if (shell.helper(app, tool)?.contains(BydAutoReader.WATCH_STARTED) == true && probe(app, token, appPid)) {
-            watcherRunning = true
-            return true
+    private fun write(card: CarPlayCallCard): Boolean {
+        val bt = when (card.phase) {
+            CarPlayCallCard.Phase.RINGING -> BT_RINGING
+            CarPlayCallCard.Phase.DIALING -> BT_DIALING
+            CarPlayCallCard.Phase.ACTIVE -> BT_ACTIVE
         }
-        // adbd's legacy shell: stream kills its process group when the command returns, which
-        // takes a plain nohup child with it before it initializes; setsid moves it out of that
-        // group. The parent reply/exit status says nothing about child initialization.
-        // CarLink: the wait lets setsid run first; without it the child died in 2 of 3 starts (DiLink 3 Tang, 2026-12-18).
-        shell.run(app, "setsid nohup sh -c ${shellQuote(tool)} >/dev/null 2>&1 </dev/null & sleep 0.3")
-        // The child is a fresh app_process that initializes BYD's vehicle API before it reports ready;
-        // on DiLink 3 that took up to several seconds while CarPlay streamed, longer than three probes.
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(watcherReadyMillis)
-        while (true) {
-            if (probe(app, token, appPid)) { watcherRunning = true; return true }
-            if (System.nanoTime() >= deadline) break
-            Thread.sleep(WATCHER_PROBE_INTERVAL_MILLIS)
-        }
-        Log.w(TAG, "call watcher not ready after $watcherReadyMillis ms")
-        return false
-    }
-
-    private fun toolCommand(app: Context, args: String) =
-        "CLASSPATH=${shellQuote(app.applicationInfo.sourceDir.orEmpty())} app_process /system/bin ${BydCarPlayCallTool::class.java.name} $args"
-
-    private fun shellQuote(value: String) = "'" + value.replace("'", "'\"'\"'") + "'"
-
-    private fun probe(app: Context, token: String, appPid: String): Boolean {
-        val output = shell.run(app, toolCommand(app, "probe - $token $appPid")) ?: return false
-        val lines = output.lineSequence().map { it.trim() }.toList()
-        return "watch=0" in lines && lines.none { it.startsWith("watch=") && it != "watch=0" }
-    }
-
-    private fun run(app: Context, args: String): Boolean {
-        val output = shell.run(app, toolCommand(app, args)) ?: return false
-        // Missing features remain optional. Only the tool's explicit completion confirms a
-        // show/end; empty or partial replies leave recovery ownership pending.
-        val failed = output.lineSequence().map { it.trim() }.filter { it.contains('=') }
-            .filter { line -> line.substringAfter('=').trim().toIntOrNull() != 0 }.toList()
-        if (failed.isNotEmpty()) Log.w(TAG, "call writes not accepted: ${failed.joinToString().take(200)}")
-        return output.lineSequence().any { it.trim() == "write=0" } && failed.none { it.startsWith("write=") }
-    }
-}
-
-/**
- * Runs under the head unit's adb shell through app_process, not in DiPlay. Writes what BYD's CarPlay app
- * writes for a call, resolving the feature ids on the car (they differ between CAN and CAN FD cars):
- * `ringing|dialing|active <base64 name>` and `end -`. `watch <token> <package>` sends the call time
- * every second while the token says `active <start seconds>`, and ends the call on the car when DiPlay's
- * process is gone; it exits once the token is removed. Prints "name=result" per write; 0 is success.
- * A failed call write attempts compensation (see [CarPlayCallWrites]) and reports write=ERR.
- * Recovery ownership remains pending until an end succeeds; write=0 confirms completed commands.
- */
-object BydCarPlayCallTool {
-    private val ownership = CarPlayCallWatchOwnership()
-    private const val INSTRUMENT = 1007
-    private const val AUDIO = 1002
-    private const val SETTING = 1023
-    private const val IDS = "android.hardware.bydauto.BYDAutoFeatureIds"
-    private const val INSTRUMENT_IN_CALL = 1
-    private const val INSTRUMENT_ENDED = 2
-    private const val BT_DIALING = 1
-    private const val BT_RINGING = 2
-    private const val BT_ACTIVE = 3
-    private const val BT_IDLE = 5
-    private const val AUDIO_IDLE = 1
-    private const val MAX_WATCH_MILLIS = 6L * 60 * 60 * 1000
-
-    private class Feature(val device: Int, val idClass: String, val idName: String)
-
-    private val features = mapOf(
-        "audio" to Feature(AUDIO, "$IDS\$Audio", "AUDIO_CARPLAY_CALL_STATUS"),
-        "car" to Feature(SETTING, IDS, "SET_CALL_STATE_SET"),
-        "bt" to Feature(SETTING, IDS, "SET_CMD_BTCALL_STATE_SET"),
-        "state" to Feature(INSTRUMENT, IDS, "INSTRUMENT_CALL_STATE_SET"),
-    )
-
-    @JvmStatic
-    fun main(args: Array<String>) {
-        try {
-            handle(args)
-        } finally {
-            // ActivityThread leaves threads behind; without this the shell command would not return.
-            System.exit(0)
-        }
-    }
-
-    private const val WATCH_THREAD = "carlink-call-watch"
-    private val watches = java.util.concurrent.CopyOnWriteArrayList<Thread>()
-
-    /** CarLink: whether a watch runs as a thread of this process ([BydAutoReaderTool]). */
-    internal fun watching(): Boolean = watches.any { it.isAlive }
-
-    /** CarLink: as [handle], but `watch` runs beside the helper's other work instead of holding it up. */
-    internal fun handleInHelper(args: Array<String>) {
-        if (args.getOrNull(0) != "watch") return handle(args)
-        try {
-            val (token, packageName, appPid) = args.drop(1)
-            val device = device()
-            val ready = java.util.concurrent.CountDownLatch(1)
-            watches.removeAll { !it.isAlive }
-            watches += Thread({ runCatching { watch(device, token, packageName, appPid, ready::countDown) } }, WATCH_THREAD).apply { start() }
-            println(if (ready.await(3, TimeUnit.SECONDS)) BydAutoReader.WATCH_STARTED else "watch=ERR")
-        } catch (error: Throwable) {
-            println("watch=ERR ${describe(error)}")
-        }
-    }
-
-    // CarLink: the watch thread shares stdout with the helper's replies, so it stays silent.
-    private fun println(line: String) {
-        if (Thread.currentThread().name != WATCH_THREAD) kotlin.io.println(line)
-    }
-
-    /** CarLink: one command without ending the process. */
-    internal fun handle(args: Array<String>) {
-        try {
-            when (args.getOrNull(0)) {
-                "prepare" -> check(ownership.prepare(args.getOrNull(2) ?: return, args.getOrNull(3) ?: return, ::appMayBeAlive)) {
-                    "another call still owns recovery"
-                }
-                "cancel" -> check(ownership.cancelPrepared(args.getOrNull(2) ?: return)) { "call is no longer pristine" }
-                "probe" -> {
-                    val ready = ownership.watcherReady(args.getOrNull(2) ?: return, args.getOrNull(3) ?: return, ::alive)
-                    println(if (ready) "watch=0" else "watch=ERR")
-                    return
-                }
-                "watch" -> watch(device(), args.getOrNull(1) ?: return,
-                    args.getOrNull(2) ?: return, args.getOrNull(3) ?: return)
-                "end" -> ownership.retireStaged(args.getOrNull(2) ?: return) { end(device()) }
-                else -> {
-                    val device = device()
-                    val appPid = args.getOrNull(4) ?: return
-                    check(ownership.claimReady(args.getOrNull(2) ?: return, appPid, ::alive) { token ->
-                        call(device, args[0], args.getOrNull(1))
-                        val since = args.getOrNull(3)?.toLongOrNull() ?: 0
-                        token.writeText("${args[0]} $since $appPid")
-                    }) { "initialized owned watcher is not ready" }
-                }
-            }
-            println("write=0")
-        } catch (error: Throwable) {
-            println("write=ERR ${describe(error)}")
-        }
-    }
-
-    private fun call(device: Device, phase: String, encodedName: String?) {
-        val bt = when (phase) {
-            "ringing" -> BT_RINGING
-            "dialing" -> BT_DIALING
-            "active" -> BT_ACTIVE
-            else -> throw IllegalArgumentException("unknown phase $phase")
-        }
-        val name = encodedName?.takeIf { it != "-" }
-            ?.let { String(Base64Compat.decode(it), Charsets.UTF_8) }.orEmpty()
-        // No AUDIO_CARPLAY_CALL_STATUS in-call write: it switches the amplifier to the stock CarPlay call
-        // channel, while BYD's AudioService reclassifies DiPlay's voice stream as music, so callers go silent.
         val writes = listOf(
             CarPlayCallWrite("car", 1, 0),
             CarPlayCallWrite("bt", bt, BT_IDLE),
@@ -488,131 +276,56 @@ object BydCarPlayCallTool {
         )
         val accepted = CarPlayCallWrites.apply(
             writes,
-            write = { step, value, undo -> device.set(if (undo) "undo-${step.label}" else step.label, features.getValue(step.label), value) },
-            name = { device.setBytes("name", INSTRUMENT, IDS, "INSTRUMENT_CALL_INFO_SET", CarPlayCallState.nameBytes(name)) },
+            write = { step, value, _ -> set(step.label, value) },
+            name = {
+                val id = car.fid("INSTRUMENT_CALL_INFO_SET")
+                if (id == null) CarPlayCallWrites.Result.MISSING
+                else result("name", car.setInfo(INSTRUMENT, id, CarPlayCallState.nameBytes(card.name)))
+            },
         )
-        check(accepted) { "the car refused a call write; compensation attempted and cleanup remains pending" }
+        if (!accepted) Log.w(TAG, "the car refused a call write; compensation attempted and cleanup remains pending")
+        return accepted
     }
 
-    private fun end(device: Device) {
-        val results = listOf(
-            device.set("car", features.getValue("car"), 0),
-            device.set("bt", features.getValue("bt"), BT_IDLE),
-            device.set("state", features.getValue("state"), INSTRUMENT_ENDED),
-            device.set("audio", features.getValue("audio"), AUDIO_IDLE),
-        )
-        // Every idle value is still attempted; a refused one keeps ownership so the end is retried.
-        check(CarPlayCallWrites.Result.REFUSED !in results) { "the car refused a call end write" }
+    private fun endOnCar(): Boolean {
+        val results = listOf(set("car", 0), set("bt", BT_IDLE), set("state", INSTRUMENT_ENDED), set("audio", AUDIO_IDLE))
+        // Every idle value is still attempted; a refused one keeps the end pending so it is retried.
+        return CarPlayCallWrites.Result.REFUSED !in results
     }
 
-    private fun watch(device: Device, tokenPath: String, packageName: String, processId: String, onReady: () -> Unit = {}) {
-        val token = java.io.File(tokenPath)
-        val watcherPid = android.os.Process.myPid().toString()
-        // Reaching here proves device initialization succeeded in the child. Marking
-        // readiness still requires the pristine/dirty record owned by this exact app PID.
-        if (!ownership.markWatcherReady(tokenPath, processId, watcherPid)) return
-        onReady()
-        try {
-            val started = System.currentTimeMillis()
-            var cleanupWanted = false
-            while (token.exists() && System.currentTimeMillis() - started < MAX_WATCH_MILLIS) {
-                if (!running(packageName, processId)) cleanupWanted = true
-                val current = ownership.update(tokenPath) {
-                    val parts = runCatching { it.readText().trim().split(' ') }.getOrDefault(emptyList())
-                    val since = parts.getOrNull(1)?.toLongOrNull() ?: 0
-                    if (parts.firstOrNull() == "cleanup") cleanupWanted = true
-                    if (!cleanupWanted && parts.firstOrNull() == "active" && since > 0) {
-                        val seconds = (System.currentTimeMillis() / 1000 - since).coerceIn(0, 99L * 3600 + 3599)
-                        device.quiet(INSTRUMENT, IDS, "INSTRUMENT_CALL_TIME_HOUR_SET", (seconds / 3600).toInt())
-                        device.quiet(INSTRUMENT, IDS, "INSTRUMENT_CALL_TIME_MINUTE_SET", (seconds / 60 % 60).toInt())
-                        device.quiet(INSTRUMENT, IDS, "INSTRUMENT_CALL_TIME_SECOND_SET", (seconds % 60).toInt())
-                    }
-                }
-                if (!current) { ownership.retireStaged(tokenPath) {}; return }
-                // A prepared app death retires without any idle/setter writes. A dirty
-                // token retains compensation intent after refusal and retries while alive.
-                if (cleanupWanted && runCatching { ownership.retireStaged(tokenPath) { end(device) }; true }.getOrDefault(false)) return
-                Thread.sleep(1000)
-            }
-            ownership.retireStaged(tokenPath) { end(device) }
-        } finally {
-            ownership.clearWatcherReady(tokenPath, watcherPid)
-        }
+    private fun set(label: String, value: Int): CarPlayCallWrites.Result {
+        val feature = features.getValue(label)
+        val id = car.fid(feature.symbol) ?: return CarPlayCallWrites.Result.MISSING
+        return result(label, car.setState(feature.device, id, value))
     }
 
-    private fun alive(processId: String): Boolean = runCatching {
-        android.system.Os.kill(processId.toInt(), 0)
-        true
-    }.getOrDefault(false)
-
-    private fun appMayBeAlive(processId: String): Boolean = try {
-        android.system.Os.kill(processId.toInt(), 0)
-        true
-    } catch (error: android.system.ErrnoException) {
-        // Shell may lack permission to signal the app UID. Only ESRCH establishes death;
-        // EPERM and other errors must not authorize stealing even a pristine reservation.
-        error.errno != android.system.OsConstants.ESRCH
-    } catch (_: Throwable) {
-        true
+    private fun result(label: String, code: Int?): CarPlayCallWrites.Result {
+        if (code == 0) return CarPlayCallWrites.Result.DONE
+        Log.w(TAG, "call write not accepted: $label=${code ?: "none"}")
+        return CarPlayCallWrites.Result.REFUSED
     }
 
-    private fun running(packageName: String, processId: String): Boolean = runCatching {
-        // CarLink: /proc first, so that a watch does not start a pidof process every second.
-        val name = runCatching { java.io.File("/proc/$processId/cmdline").readText().substringBefore('\u0000') }.getOrNull()
-        if (name == packageName) return true
-        val process = ProcessBuilder("pidof", packageName).redirectErrorStream(true).start()
-        val pid = process.inputStream.bufferedReader().readText().trim()
-        process.waitFor()
-        pid.split(Regex("\\s+")).contains(processId)
-    }.getOrDefault(true)
-
-    @SuppressLint("PrivateApi")
-    private fun device(): Device {
-        val context = BydAutoReaderTool.systemContext // CarLink: once per process
-        val deviceClass = Class.forName("android.hardware.bydauto.instrument.BYDAutoInstrumentDevice")
-        // getInstance checks a BYD permission on the caller's side only; autoservice accepts the shell
-        // user, so build the device the way getInstance does. Its setMediaState/setMediaInfo write any
-        // device's feature.
-        val instance = try {
-            deviceClass.getMethod("getInstance", Context::class.java).invoke(null, context)
-        } catch (_: InvocationTargetException) {
-            deviceClass.getDeclaredConstructor(Context::class.java).apply { isAccessible = true }.newInstance(context)
-        }
-        return Device(instance, deviceClass)
+    private fun startTimer(card: CarPlayCallCard) {
+        val since = card.activeSinceMillis ?: return
+        if (card.phase != CarPlayCallCard.Phase.ACTIVE) return
+        timer = writer.scheduleWithFixedDelay({
+            val seconds = ((System.currentTimeMillis() - since) / 1000).coerceIn(0, 99L * 3600 + 3599)
+            time("INSTRUMENT_CALL_TIME_HOUR_SET", seconds / 3600)
+            time("INSTRUMENT_CALL_TIME_MINUTE_SET", seconds / 60 % 60)
+            time("INSTRUMENT_CALL_TIME_SECOND_SET", seconds % 60)
+        }, 0, 1, TimeUnit.SECONDS)
     }
 
-    private class Device(private val instance: Any, deviceClass: Class<*>) {
-        private val setInt = deviceClass.getMethod("setMediaState", Int::class.java, Int::class.java, Int::class.java)
-        private val setBuffer = deviceClass.getMethod("setMediaInfo", Int::class.java, Int::class.java, ByteArray::class.java)
-
-        fun set(label: String, feature: Feature, value: Int): CarPlayCallWrites.Result {
-            val id = featureId(feature.idClass, feature.idName)
-                ?: return CarPlayCallWrites.Result.MISSING.also { println("$label=ERR no ${feature.idName}") }
-            return report(label, runCatching { setInt.invoke(instance, feature.device, id, value) })
-        }
-
-        fun setBytes(label: String, device: Int, idClass: String, idName: String, value: ByteArray): CarPlayCallWrites.Result {
-            val id = featureId(idClass, idName)
-                ?: return CarPlayCallWrites.Result.MISSING.also { println("$label=ERR no $idName") }
-            return report(label, runCatching { setBuffer.invoke(instance, device, id, value) })
-        }
-
-        private fun report(label: String, result: Result<Any?>): CarPlayCallWrites.Result {
-            println("$label=${result.fold({ it.toString() }, { "ERR ${describe(it)}" })}")
-            return if (result.getOrNull() == 0) CarPlayCallWrites.Result.DONE else CarPlayCallWrites.Result.REFUSED
-        }
-
-        fun quiet(device: Int, idClass: String, idName: String, value: Int) {
-            val id = featureId(idClass, idName) ?: return
-            runCatching { setInt.invoke(instance, device, id, value) }
-        }
-
-        private fun featureId(idClass: String, idName: String): Int? =
-            runCatching { Class.forName(idClass).getField(idName).getInt(null) }.getOrNull()
+    private fun time(symbol: String, value: Long) {
+        car.fid(symbol)?.let { car.setState(INSTRUMENT, it, value.toInt()) }
     }
 
-    private fun describe(error: Throwable): String {
-        val cause = error.cause ?: error
-        return cause.javaClass.name + (cause.message?.let { ": $it" } ?: "")
+    private fun stopTimer() {
+        timer?.cancel(false)
+        timer = null
     }
+
+    private fun onCar(app: Context) = prefs(app).getBoolean(KEY_ON_CAR, false)
+
+    private fun prefs(app: Context) = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

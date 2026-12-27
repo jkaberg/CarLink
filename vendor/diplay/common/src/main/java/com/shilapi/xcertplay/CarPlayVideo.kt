@@ -359,8 +359,7 @@ internal object CarPlayVideo : CarPlayVideoListener {
     override fun onGearObserved(parked: Boolean?) {
         val context = appContext ?: return
         if (parked != null) return LastConnectionProblem.clearVideoGear(context)
-        val unreadable = BydNavigationOutputs.gearUnreadable()
-        LastConnectionProblem.videoGearUnreadable(context, unreadable?.adb, unreadable?.replied == true)
+        LastConnectionProblem.videoGearUnreadable(context) // CarLink: no ADB state to explain
     }
 
     override fun onVideoUiRequested() {

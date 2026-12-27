@@ -23,28 +23,22 @@ class BydBatteryReadinessTest {
         vehicleStatusEnabled = true,
     )
 
+    private fun status(car: FakeBydCar, protocol: String) =
+        BydAdbAccess.readStatus(context, car) { BydBattery.read(car) { protocol } }
+
     @Test
-    fun delayedAdbApprovalPrimesTheNextConnectionFromTheSettingsCheck() {
-        val unavailable = BydAdbAccess.readStatus(context) { null }
+    fun aCarThatStartsToAnswerPrimesTheNextConnectionFromTheSettingsCheck() {
+        val unavailable = status(FakeBydCar(), "CANFD")
         assertNull(unavailable.batteryPercent)
         assertNull(unavailable.speedKmh)
         assertNull(unavailable.gear)
         assertFalse(identification.withVehicleStatusFrom(BydBatteryStatus).vehicleStatusEnabled)
 
-        // A successful settings check after approval must prime the provider, not just its label.
-        val ready = BydAdbAccess.readStatus(context) { command ->
-            if (command == "getprop ro.car.protocol") return@readStatus "CANFD"
-            val bits = when (command.substringAfterLast(' ')) {
-                "1246777400" -> "41c80000"
-                "1246765118" -> "00000096"
-                "882901008" -> "41c8cccd"
-                "876609560" -> "0000000f"
-                "-1807745016" -> "42100000"
-                "555745336" -> "00000001"
-                else -> "00000003"
-            }
-            "Result: Parcel(00000000 $bits   '........')"
-        }
+        // A successful settings check must prime the provider, not just its label.
+        val ready = status(FakeBydCar(
+            ints = mapOf(1246765118 to 150, 876609560 to 15, 555745336 to 1),
+            floats = mapOf(1246777400 to 25f, 882901008 to 25.1f, -1807745016 to 36f),
+        ), "CANFD")
         assertEquals(25.0, ready.batteryPercent!!, 0.001)
         assertEquals(36.0, ready.speedKmh!!, 0.001)
         assertEquals(VehicleGear.PARK, ready.gear)
@@ -106,22 +100,18 @@ class BydBatteryReadinessTest {
 
     @Test
     fun settingsCheckPublishesCanWithoutEnergyAndClearsUnknownProtocol() {
-        val ready = BydAdbAccess.readStatus(context) { command ->
-            when (command) {
-                "getprop ro.car.protocol" -> "CAN\n"
-                "service call autoservice 7 i32 1014 i32 1033543720" -> "Result: Parcel(00000000 424c0000   '........')"
-                "service call autoservice 5 i32 1014 i32 1033203771" -> "Result: Parcel(00000000 00000024   '........')"
-                "service call autoservice 5 i32 1009 i32 876611608" -> "Result: Parcel(00000000 00000001   '........')"
-                else -> null
-            }
-        }
+        val car = FakeBydCar(
+            ints = mapOf(1033203771 to 36, 876611608 to 1),
+            floats = mapOf(1033543720 to 51f),
+        )
+        val ready = status(car, "CAN")
         assertEquals(BydAdbAccess.State.READY, ready.state)
         assertEquals(51.0, ready.batteryPercent!!, 0.001)
         assertEquals(36, ready.rangeKm)
         assertTrue(identification.withVehicleStatusFrom(BydBatteryStatus).vehicleStatusEnabled)
         assertNull(BydBatteryStatus.snapshot()!!.maxChargeWh)
 
-        val unsupported = BydAdbAccess.readStatus(context) { "UNKNOWN" }
+        val unsupported = status(car, "UNKNOWN")
         assertEquals(BydAdbAccess.State.READY, unsupported.state)
         assertNull(unsupported.batteryPercent)
         assertNull(BydBatteryStatus.snapshot())

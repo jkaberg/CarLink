@@ -196,6 +196,11 @@ class HomeWifiPause internal constructor(
             return pause
         }
 
+        /** Asks the car to approve CarLink's ADB key, which may show its dialog; true once a shell is there. Blocking. */
+        fun requestShell(app: Context): Boolean = runCatching {
+            LocalAdb(AdbKeys.load(app)).use { it.connect(mayAsk = true) == LocalAdb.Access.READY }
+        }.getOrDefault(false)
+
         /** Null when no shell is available; "" when the shell broke off while the tool ran. */
         private fun runTool(app: Context, command: String): String? = runCatching {
             LocalAdb(AdbKeys.load(app)).use { adb ->

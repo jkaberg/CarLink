@@ -6,6 +6,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Build
+import com.carlink.byd.BydCar // CarLink: the SDK through :byd-sdk
 import java.lang.reflect.Modifier
 
 /**
@@ -45,6 +46,7 @@ internal object BydVehicleProbe {
         section(out, "Dashboard map") { dashboardMap(context) }
         section(out, "BYD permissions declared on this unit") { bydPermissions(context) }
         section(out, "SDK classes in the boot class path") { sdkClasses() }
+        section(out, "BYD SDK in this app") { sdkAccess(context) } // CarLink
         section(out, "Instrument device") { instrumentDevice(context) }
         section(out, "Instrument feature IDs") { instrumentFeatureIds() }
         section(out, "Other feature IDs matching navigation/media hints") { otherFeatureIds() }
@@ -186,17 +188,19 @@ internal object BydVehicleProbe {
         return notes + found.take(300).toList() + listOf("(${found.size} classes)")
     }
 
+    // CarLink: whether the car answers this app at all; one read through BydCar.
+    private fun sdkAccess(context: Context): List<String> {
+        BydCar.install(context)
+        return listOf("answers=${BydCar.answers()}", BydCar.summary())
+    }
+
     private fun instrumentDevice(context: Context): List<String> {
         val cls = Class.forName(INSTRUMENT_DEVICE)
         val lines = mutableListOf<String>()
-        // getInstance only returns the SDK's handle object; nothing is sent to the vehicle.
-        lines += try {
-            val instance = cls.getMethod("getInstance", Context::class.java).invoke(null, context)
-            "getInstance: ok (${instance?.javaClass?.name})"
-        } catch (t: Throwable) {
-            val cause = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
-            "getInstance: failed ${cause.javaClass.simpleName}: ${cause.message}"
-        }
+        // Only the SDK's handle object is built; nothing is sent to the vehicle.
+        BydCar.install(context) // CarLink: built through BydCar, with its permission context
+        val instance = BydCar.device(INSTRUMENT_DEVICE.removePrefix("$SDK_PREFIX."))
+        lines += if (instance != null) "getInstance: ok (${instance.javaClass.name})" else "getInstance: failed (${BydCar.summary()})"
         lines += cls.methods
             .filter { it.declaringClass == cls && Modifier.isPublic(it.modifiers) }
             .map { m -> "${m.name}(${m.parameterTypes.joinToString { it.simpleName }}): ${m.returnType.simpleName}" }

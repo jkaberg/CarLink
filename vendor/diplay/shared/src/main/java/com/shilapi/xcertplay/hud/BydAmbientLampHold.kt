@@ -1,7 +1,7 @@
 package com.shilapi.xcertplay.hud
 
 /**
- * Whether the lamp worker may write the next music value (#1332). Before each apply the worker reads the lamp;
+ * Whether the next music value may be written (#1332). Before each apply the lamp is read;
  * a value DiPlay did not leave there means something else wrote the lamp, such as the car's blind-spot warning,
  * which turned a door lamp red on a 2023 Frigate 07. DiPlay then writes nothing until the lamp reads DiPlay's
  * last values again and no other value has been read for [HOLD_MILLIS]. It holds; it does not restore, so the
@@ -9,7 +9,7 @@ package com.shilapi.xcertplay.hud
  *
  * Nothing in DiPlay reads the blind-spot, lane-change or turn-indicator state, and it is not known whether the
  * car's warning shows in these lamp setting values at all. A change that stays, such as a colour picked in the
- * car's own menu, keeps the writes paused until the worker is rebased: a DiPlay Settings change, a new CarPlay
+ * car's own menu, keeps the writes paused until the lamp is rebased: a DiPlay Settings change, a new CarPlay
  * session or a new lamp session (turning ambient off ends it) takes the lamp as read then as the new baseline.
  */
 internal object BydAmbientLampHold {

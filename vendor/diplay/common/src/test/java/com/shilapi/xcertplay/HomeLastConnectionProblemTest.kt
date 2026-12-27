@@ -114,9 +114,9 @@ class HomeLastConnectionProblemTest {
         com.shilapi.xcertplay.hud.BydOutputSettings.setVideoWhileParked(context, true)
         try {
             fail(ConnectionFailureCause.CHOSEN_IPHONE_NOT_PAIRED)
-            LastConnectionProblem.videoGearUnreadable(context, com.shilapi.xcertplay.adb.LocalAdb.Access.NOT_APPROVED, false)
+            LastConnectionProblem.videoGearUnreadable(context)
             val home = openHome()
-            val video = context.getString(R.string.video_off_gear_unreadable) + " " + context.getString(R.string.adb_not_approved)
+            val video = context.getString(R.string.video_off_gear_unreadable) + " " + context.getString(R.string.adb_vehicle_gear_unreadable)
             val idle = shown(home).single { it.startsWith("Last connection attempt") }.lines()
             assertEquals(idle.toString(), 2, idle.size)
             assertTrue(idle[1], idle[1].matches(Regex("Last CarPlay connection \\($time\\): " + Regex.escape(video))))

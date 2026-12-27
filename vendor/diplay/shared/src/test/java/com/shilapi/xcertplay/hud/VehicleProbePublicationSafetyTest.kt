@@ -32,7 +32,7 @@ class VehicleProbePublicationSafetyTest {
         val candidate = capabilities(90.0, hasGear = false)
 
         BydVehicleCapabilityProbe.finishProbe(context, BydAdbAccess.State.READY,
-            BydVehicleCapabilityProbe.ProbeBatch(candidate, 6, 6, 0), persist = false)
+            BydVehicleCapabilityProbe.ProbeBatch(candidate, 6), persist = false)
         val result = BydVehicleFieldStore.replaceAutomatically(context, saved, candidate)
 
         assertFalse(result.saved)

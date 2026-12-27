@@ -88,8 +88,8 @@ object BydNavigationOutputs {
     fun batteryStatus(context: Context): com.shilapi.xcertplay.transport.VehicleStatusProvider =
         BydBatteryStatus.also { it.start(context) }
 
-    /** CarLink (#115): runs on the battery thread after each battery reading, with that reading's adb shell. */
-    @Volatile var onBatteryRead: ((shell: (String) -> String?) -> Unit)? = null
+    /** CarLink (#115): runs on the battery thread after each accepted battery reading. */
+    @Volatile var onBatteryRead: (() -> Unit)? = null
 
     /** CarLink: the car's battery percent and charging flag, each time a reading is accepted (Home's status strip). */
     @Volatile var onBatteryPercent: ((percent: Double, charging: Boolean) -> Unit)? = null

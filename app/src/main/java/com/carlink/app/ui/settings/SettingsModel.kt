@@ -72,7 +72,7 @@ data class SettingsUi(
     val finishCount: Int = 0,
     /** BYD's "Background start disabled" list exists here. */
     val backgroundStartList: Boolean = false,
-    /** What the quiet check of the BYD's ADB found when Settings opened; null while unknown or not a BYD. */
+    /** Whether the BYD system gave CarLink data when Settings opened; null while unknown or not a BYD. */
     val carAccess: com.shilapi.xcertplay.hud.BydAdbAccess.State? = null,
     /** The screen dimmer's step (0 = off), offered while a phone's picture runs. */
     val dimmer: Int = 0,
@@ -82,7 +82,7 @@ data class SettingsUi(
 interface SettingsActions {
     /** Changes the unified settings; both engines receive them. */
     fun update(change: (UnifiedSettings) -> UnifiedSettings) {}
-    /** Share battery's check: ADB approval (the car may ask) and one battery reading; [done] on the main thread. */
+    /** Share battery's check: one battery reading through the BYD SDK; [done] on the main thread. */
     fun checkCarBattery(done: (com.shilapi.xcertplay.hud.BydAdbAccess.Status?) -> Unit) {}
     fun setAutoConnectBluetooth(on: Boolean) {}
     /** "Start when a phone connects": the cable and Bluetooth start switches together. */

@@ -264,9 +264,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     private var bydVehicleAdvancedExpanded = false
     private var adbAccessState: BydAdbAccess.State? = null
     private var adbCheckInProgress = false
-    private var adbCheckMayAsk = false
     private var adbCheckFailed = false
-    private var vehicleProbeAuthorizationInProgress = false
     private var vehicleProbeInProgress = false
     private var vehicleProbeOutcome: BydVehicleProbeOutcome? = null
     private var adbCheckGeneration = 0
@@ -316,7 +314,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         val heldCandidate: BydVehicleCapabilities? = null,
         val lostFields: Set<BydVehicleField> = emptySet(),
         val snapshotChanged: Boolean = false,
-        val allowedOnlyOnce: Boolean = false,
     )
 
     private data class VehicleValidationAttempt(
@@ -636,7 +633,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             vehicleValidationGeneration++
         }
         adbCheckInProgress = false
-        vehicleProbeAuthorizationInProgress = false
         vehicleProbeInProgress = false
         automaticVehicleValidationInProgress = false
         super.onDestroy()
@@ -2635,7 +2631,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                                 getString(R.string.dashboard_map_only_in_small_and_full_navi_description),
                                 BydOutputSettings.clusterStreamPause(this)) {
                                 BydOutputSettings.setClusterStreamPause(this, it)
-                                if (it) checkAdbState(mayAsk = true)
                             }
                         }
                     }
@@ -3165,7 +3160,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun vehicleAdbWorkInProgress(): Boolean =
-        adbCheckInProgress || vehicleProbeAuthorizationInProgress || vehicleProbeInProgress
+        adbCheckInProgress || vehicleProbeInProgress
 
     private fun startCarHotspotOnLaunch() {
         if (!startupHotspotEligible()) return
@@ -4886,7 +4881,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             getString(R.string.cluster_song_description),
             BydOutputSettings.clusterSong(this), enabled = !adbSwitchChangePending) {
             BydOutputSettings.setClusterSong(this, it)
-            if (it) checkAdbState(mayAsk = true)
             BydNavigationOutputs.clusterSongChanged(it)
             // The gate switch below depends on this one, so rebuild the card to show or hide it.
             render()
@@ -4925,7 +4919,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
 
     private fun applyCarPlayCalls(enabled: Boolean) {
         BydOutputSettings.setCarPlayCalls(this, enabled)
-        if (enabled) checkAdbState(mayAsk = true)
+        if (enabled) authorizeClusterRouting() // CarLink: the call screen's appops still needs ADB
         BydNavigationOutputs.carPlayCallsChanged(enabled)
     }
 
@@ -4952,14 +4946,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         val capabilities = displayedVehicleCapabilities()
         val adbText = when {
-            vehicleProbeAuthorizationInProgress -> getString(R.string.adb_checking_may_ask)
-            adbCheckInProgress -> getString(if (adbCheckMayAsk)
-                R.string.adb_checking_may_ask else R.string.adb_checking)
+            adbCheckInProgress -> getString(R.string.car_data_checking) // CarLink
             vehicleProbeInProgress || automaticVehicleValidationInProgress ->
                 getString(R.string.probing_vehicle_data)
-            adbCheckFailed -> getString(R.string.adb_check_failed)
-            adbAccessState == null && capabilities != null -> getString(R.string.vehicle_probe_saved_automatic)
-            adbAccessState == null -> getString(R.string.adb_not_checked)
+            adbCheckFailed -> getString(R.string.car_data_check_failed)
+            adbAccessState == null && capabilities != null -> getString(R.string.car_data_saved)
+            adbAccessState == null -> getString(R.string.car_data_not_checked)
             else -> adbLinkStatusText(requireNotNull(adbAccessState))
         }
         val healthy = capabilities != null && !adbCheckFailed && vehicleProbeOutcome?.error == null &&
@@ -4971,8 +4963,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             showVehicleProbeResults(card, capabilities)
             showVehicleDataSettings(card, capabilities)
         }
-        if (vehicleProbeAuthorizationInProgress || adbCheckInProgress ||
-            vehicleProbeInProgress || automaticVehicleValidationInProgress) return
+        if (adbCheckInProgress || vehicleProbeInProgress || automaticVehicleValidationInProgress) return
         vehicleProbeOutcome?.error?.let {
             card.addView(label(getString(R.string.vehicle_probe_failed, it), 14, WARNING)
                 .apply { setPadding(0, dp(10), 0, 0) })
@@ -4992,36 +4983,32 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         val needsUserAction = capabilities == null || adbCheckFailed || vehicleProbeOutcome?.error != null ||
             pendingVehicleLostFields.isNotEmpty() ||
-            adbAccessState in setOf(BydAdbAccess.State.NOT_APPROVED, BydAdbAccess.State.ADB_OFF, BydAdbAccess.State.PAIRING_ONLY)
+            adbAccessState == BydAdbAccess.State.UNAVAILABLE
         if (needsUserAction) {
-            val title = if (adbAccessState == BydAdbAccess.State.NOT_APPROVED) {
-                R.string.request_adb_authorization
-            } else if (capabilities == null) {
+            val title = if (capabilities == null) {
                 R.string.probe_adb_and_vehicle_data
             } else {
                 R.string.probe_vehicle_data_again
             }
             card.addView(button(getString(title), false) {
-                probeVehicleData(mayAsk = true)
+                probeVehicleData()
             }.apply { isEnabled = !adbSwitchChangePending && !adbCheckInProgress }, settingsButtonLayout())
         }
     }
 
     private fun defaultVehicleData(card: LinearLayout) {
         val adbText = when {
-            vehicleProbeAuthorizationInProgress -> getString(R.string.adb_checking_may_ask)
-            adbCheckInProgress -> getString(if (adbCheckMayAsk)
-                R.string.adb_checking_may_ask else R.string.adb_checking)
+            adbCheckInProgress -> getString(R.string.car_data_checking) // CarLink
             vehicleProbeInProgress -> getString(R.string.probing_vehicle_data)
-            adbCheckFailed -> getString(R.string.adb_check_failed)
-            adbAccessState == null -> getString(R.string.adb_not_checked)
+            adbCheckFailed -> getString(R.string.car_data_check_failed)
+            adbAccessState == null -> getString(R.string.car_data_not_checked)
             else -> adbLinkStatusText(requireNotNull(adbAccessState))
         }
         val healthy = !adbCheckFailed && vehicleProbeOutcome?.error == null &&
             (adbAccessState == null || adbAccessState == BydAdbAccess.State.READY)
         card.addView(label(adbText, 14, if (healthy) MUTED else WARNING)
             .apply { setPadding(0, dp(12), 0, 0) })
-        val busy = vehicleProbeAuthorizationInProgress || adbCheckInProgress || vehicleProbeInProgress
+        val busy = adbCheckInProgress || vehicleProbeInProgress
         if (!busy && adbAccessState == BydAdbAccess.State.READY) {
             defaultVehicleStatus?.let { showDefaultVehicleReadings(card, it) }
         }
@@ -5031,8 +5018,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
         showVehicleDataSettings(card, capabilities = null)
         if (!busy) {
-            card.addView(button(getString(R.string.check_adb_access), false) {
-                checkAdbState(mayAsk = true)
+            card.addView(button(getString(R.string.check_car_data), false) {
+                checkAdbState()
             }.apply { isEnabled = !adbSwitchChangePending }, settingsButtonLayout())
         }
     }
@@ -5058,7 +5045,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         if (adbSwitchChangePending) return
         // A stale mode dialog must also invalidate a probe when the Boolean stays the same.
         synchronized(vehicleOperationLock) { vehicleProbeGeneration++ }
-        vehicleProbeAuthorizationInProgress = false
         vehicleProbeInProgress = false
         if (!legacyMode) {
             cancelAutomaticVehicleValidationForUserOperation(resumeAfter = false)
@@ -5072,11 +5058,11 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             render()
             // The session was built from the legacy probe; apply once the default reads succeed.
             vehicleDataReconnectPending = vehicleDataSwitchesOn()
-            if (vehicleDataReconnectPending) checkAdbState(mayAsk = true)
+            if (vehicleDataReconnectPending) checkAdbState()
             return
         }
         if (BydVehicleFieldStore.load(this) == null) {
-            probeVehicleData(mayAsk = true, activateLegacyModeOnSuccess = true)
+            probeVehicleData(activateLegacyModeOnSuccess = true)
             return
         }
         synchronized(vehicleOperationLock) {
@@ -5176,7 +5162,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             AirPlayPersistence.loadBtSuspendDuringCarplay(this), enabled = !adbSwitchChangePending) {
             AirPlayPersistence.saveBtSuspendDuringCarplay(this, it)
             markReconnectNeeded()
-            if (it) checkAdbState(mayAsk = true)
+            if (it) authorizeClusterRouting() // CarLink: the Bluetooth pause still runs over ADB
         }
         if (AirPlayPersistence.loadBtSuspendDuringCarplay(this)) {
             val delays = listOf(5, 10, 15, 30)
@@ -5235,12 +5221,12 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         } else {
             // Default mode applies the switch once a check reads what the enabled switches need.
             vehicleDataReconnectPending = true
-            checkAdbState(mayAsk = true)
+            checkAdbState()
         }
     }
 
-    // The approval dialog can open only after an explicit user action.
-    private fun checkAdbState(mayAsk: Boolean) {
+    // CarLink: whether the BYD SDK answers, and in default mode what it reads.
+    private fun checkAdbState() {
         if (adbSwitchChangePending || vehicleAdbWorkInProgress()) return
         val legacy = BydOutputSettings.legacyVehicleProbe(this)
         // Only a validation this check interrupts runs again; a Dashboard switch needs no vehicle check.
@@ -5249,24 +5235,22 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         )
         val generation = ++adbCheckGeneration
         adbCheckInProgress = true
-        adbCheckMayAsk = mayAsk
         adbCheckFailed = false
         render()
         val backend = BydVehicleSettingsBackendProvider.current
         backend.execute("diplay-adb-state") {
             val result = runCatching {
                 if (legacy) {
-                    BydAdbAccess.Status(backend.checkState(applicationContext, mayAsk))
+                    BydAdbAccess.Status(backend.checkState(applicationContext))
                 } else {
                     // The default battery path must publish its first sample before CarPlay reconnects.
-                    backend.check(applicationContext, mayAsk)
+                    backend.check(applicationContext)
                 }
             }
             runOnUiThread {
                 val current = generation == adbCheckGeneration
                 if (current) {
                     adbCheckInProgress = false
-                    adbCheckMayAsk = false
                 }
                 if (!current || isFinishing || isDestroyed) return@runOnUiThread
                 adbCheckFailed = result.isFailure
@@ -5283,7 +5267,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 render()
                 // A check the driver asked for also says its result where they look: the status line
                 // above the button changed so quietly that the button seemed to do nothing (#724).
-                if (mayAsk) toast(status?.state?.let(::adbLinkStatusText) ?: getString(R.string.adb_check_failed))
+                toast(status?.state?.let(::adbLinkStatusText) ?: getString(R.string.car_data_check_failed))
                 // Unreadable data keeps the current connection; the page shows what is missing.
                 if (!legacy && vehicleDataReconnectPending && status?.state == BydAdbAccess.State.READY &&
                     enabledVehicleDataReadable(null, status)) {
@@ -5295,50 +5279,31 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         }
     }
 
-    /** First probe or user retry: one click handles ADB authorization, probing and persistence. */
-    private fun probeVehicleData(mayAsk: Boolean) =
-        probeVehicleData(mayAsk, activateLegacyModeOnSuccess = false)
+    /** First probe or user retry: one click probes and persists. */
+    private fun probeVehicleData() = probeVehicleData(activateLegacyModeOnSuccess = false)
 
-    private fun probeVehicleData(mayAsk: Boolean, activateLegacyModeOnSuccess: Boolean) {
+    private fun probeVehicleData(activateLegacyModeOnSuccess: Boolean) {
         if (adbSwitchChangePending || vehicleAdbWorkInProgress()) return
         val expectedLegacyMode = BydOutputSettings.legacyVehicleProbe(this)
         val expectedSnapshot = cancelAutomaticVehicleValidationForUserOperation(resumeAfter = false)
         val generation = ++vehicleProbeGeneration
-        vehicleProbeAuthorizationInProgress = mayAsk
-        vehicleProbeInProgress = !mayAsk
+        vehicleProbeInProgress = true
         adbCheckFailed = false
         pendingVehicleReplacement = null
         pendingVehicleLostFields = emptySet()
-        Log.i(BYD_VEHICLE_TAG, "user vehicle probe starting mayAsk=$mayAsk")
+        Log.i(BYD_VEHICLE_TAG, "user vehicle probe starting")
         render()
         val backend = BydVehicleSettingsBackendProvider.current
         backend.execute("diplay-byd13-probe") {
             val app = applicationContext
             val attempt = runCatching {
-                val access = backend.checkState(app, mayAsk)
+                val access = backend.checkState(app)
                 if (access != BydAdbAccess.State.READY) {
                     VehicleProbeAttempt(BydVehicleProbeOutcome(access))
                 } else {
-                    runOnUiThread {
-                        if (generation == vehicleProbeGeneration && !isFinishing && !isDestroyed) {
-                            vehicleProbeAuthorizationInProgress = false
-                            vehicleProbeInProgress = true
-                            render()
-                        }
-                    }
-                    var candidate = backend.probe(app, persist = false)
-                    if (candidate.access == BydAdbAccess.State.NOT_APPROVED) {
-                        // adbd confirms "Always allow" before it saves the key, so this new connection can be early.
-                        Log.i(BYD_VEHICLE_TAG, "probe connection not approved yet; retrying once")
-                        Thread.sleep(ADB_KEY_SAVE_WAIT_MILLIS)
-                        candidate = backend.probe(app, persist = false)
-                    }
+                    val candidate = backend.probe(app, persist = false)
                     val candidateCapabilities = candidate.capabilities
                     when {
-                        candidate.access == BydAdbAccess.State.NOT_APPROVED -> VehicleProbeAttempt(
-                            outcome = candidate,
-                            allowedOnlyOnce = true,
-                        )
                         candidateCapabilities == null -> VehicleProbeAttempt(candidate)
                         else -> {
                             // Invalidation must guard persistence/publication, not only the UI callback.
@@ -5380,7 +5345,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             runOnUiThread {
                 val current = generation == vehicleProbeGeneration
                 if (current) {
-                    vehicleProbeAuthorizationInProgress = false
                     vehicleProbeInProgress = false
                 }
                 if (!current || isFinishing || isDestroyed) return@runOnUiThread
@@ -5388,9 +5352,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                 pendingVehicleReplacementExpected = expectedSnapshot
                 pendingVehicleLostFields = attempt.lostFields
                 vehicleProbeOutcome = when {
-                    attempt.allowedOnlyOnce -> attempt.outcome.copy(
-                        error = getString(R.string.vehicle_probe_allowed_once),
-                    )
                     attempt.snapshotChanged -> attempt.outcome.copy(
                         capabilities = null,
                         error = getString(R.string.vehicle_probe_snapshot_changed),
@@ -5419,9 +5380,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     /**
-     * After the first saved probe, validation is automatic and never asks for authorization. ADB
-     * transport failure keeps the saved snapshot; only two complete READY-but-unreadable checks
-     * trigger one automatic field re-probe.
+     * After the first saved probe, validation is automatic. A car that does not answer keeps the saved
+     * snapshot; only two complete READY-but-unreadable checks trigger one automatic field re-probe.
      */
     private fun validateSavedVehicleConfigurationAutomatically() {
         if (!BydOutputSettings.legacyVehicleProbe(this)) return
@@ -5445,7 +5405,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
         backend.execute("diplay-byd13-auto-validate") {
             val app = applicationContext
             val validation = runCatching {
-                var status = backend.check(app, mayAsk = false)
+                var status = backend.check(app)
                 var outcome: BydVehicleProbeOutcome? = null
                 var heldCandidate: BydVehicleCapabilities? = null
                 var lostFields: Set<BydVehicleField> = emptySet()
@@ -5465,7 +5425,7 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
                             snapshotChanged = true,
                         )
                     }
-                    status = backend.check(app, mayAsk = false)
+                    status = backend.check(app)
                     readable = status.state == BydAdbAccess.State.READY && enabledVehicleDataReadable(saved, status)
                     if (status.state == BydAdbAccess.State.READY && !readable) {
                         if (generation != vehicleValidationGeneration) {
@@ -5609,10 +5569,8 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
     }
 
     private fun adbLinkStatusText(state: BydAdbAccess.State): String = when (state) {
-        BydAdbAccess.State.READY -> getString(R.string.adb_access_ready)
-        BydAdbAccess.State.NOT_APPROVED -> getString(R.string.adb_enabled_not_approved)
-        BydAdbAccess.State.ADB_OFF -> getString(adbOffText())
-        BydAdbAccess.State.PAIRING_ONLY -> getString(R.string.adb_pairing_only)
+        BydAdbAccess.State.READY -> getString(R.string.car_data_ready)
+        BydAdbAccess.State.UNAVAILABLE -> getString(R.string.car_data_unavailable)
     }
 
     private fun gearLetter(value: Int): String = when (value) {
@@ -7680,8 +7638,6 @@ class DiPlayActivity : ComponentActivity(), AppAppearanceOwner {
             ComponentName("com.byd.btsetting", "com.byd.btsetting.BluetoothManagerDialog")
         private val BYD_HOTSPOT =
             ComponentName(BYD_SETTINGS_PACKAGE, "$BYD_SETTINGS_PACKAGE.system.mvp.view.link.hotspot.PerHospotActivity")
-
-        private const val ADB_KEY_SAVE_WAIT_MILLIS = 500L
         private const val REPORT_VIEW_MAX_CHARS = 200_000
         private const val REPORT_HEAD_MAX_CHARS = 20_000
         private const val APPEARANCE_POLL_MILLIS = 2_000L

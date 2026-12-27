@@ -137,7 +137,7 @@ Method: read-only. Overdrive-release (shallow clone), angoikon/byd-trip-stats, t
 (decompiled BYD SDK stub), luizfasiqueira/byd-car-sdk, wheregoes/byd-apps, KokoMoko/Kom-BYDMate, local
 vendor/diplay (BydBattery.kt). Nothing was run against a car. Links use the default branch.
 
-Legend. "Java SDK" = reflection on android.hardware.bydauto.* (needs BYD signature or shell uid).
+Legend. "Java SDK" = reflection on android.hardware.bydauto.* (thought to need a BYD signature or the shell uid; Part 5 tries it from the app).
 "service call" = `service call autoservice 5|7 i32 <device> i32 <featureId>` (code 5 getInt, 7 getFloat).
 IMPORTANT: no repo shows a numeric `service call` for any item below except the ones you already have. The
 feature IDs below are from the SDK's own BYDAutoFeatureIds; reading them via `service call` is an inference
@@ -554,3 +554,33 @@ Read from the car's `services.jar`, and matched with its log:
   20 of 20 answers in 3-15 ms, values -5 to -10 with nothing moving. On BR/EDR the number is the distance to the golden
   receive range, not dBm: usable for near or leaving after averaging, not for distance. Not tried from an app, nor
   with the iPhone.
+
+## Part 5: the SDK in CarLink's own process, no ADB (2026-12-26, not yet checked on a car)
+
+The user's decision: CarLink, DiPlay and DiAuto reach the car only through the BYD SDK (`android.hardware.bydauto`),
+called from the app's own process by `byd-sdk/.../com/carlink/byd/BydCar.kt`. No `service call autoservice`, no
+`app_process` tools, no ADB and no fallback for anything the SDK can do. A head unit without the SDK, or whose
+autoservice refuses the app, has no car data. docs/VENDOR_CHANGES.md lists the engine files.
+
+Why it should work: on DiLink 3 the SDK checks `android.permission.BYDAUTO_*` in the caller's process, against the
+Context it is handed. wheregoes/byd-apps ships a `BydPermissionContext` that grants those checks; on a Dolphin
+(DiLink 3, Android 10) `dumpsys package` lists no install permissions and the apps work
+(wheregoes/byd-dolphin-hacking#4). Overdrive does the same (`PermissionBypassContext`), but from `app_process` daemons
+under the shell uid, and some of them as uid 1000 through a shell on `localhost:1234`. CarLink does not copy that.
+`BydCar.PermissionContext` grants only `BYDAUTO_*` and returns itself from `getApplicationContext`.
+
+How it calls: `BYDAutoDeviceManager.getInstance(context)`, then `getInt/getDouble/getBuffer/setInt/setIntArray/
+setBuffer(device, featureId)` (the calls each device's getters make; the same addresses as the shell's transactions
+5, 7 and 6), device objects for named methods (`setMediaState`, `sendAutoNaviStatus`), and feature ids by name from
+`BYDAutoFeatureIds` (the SDK's per-platform value), the old constants as fallback ids.
+
+Open questions, each logged by `BydCar` (tag `CarLink-BydCar` in logcat, `[BydCar]` in carlink.log: the open, the
+first answer per address, refusals, a summary every 10 minutes):
+- whether autoservice also checks the caller's uid. DiPlay's old comments said "autoservice accepts the shell user",
+  and byd-apps#3 reports `Permission Deny!` on DiLink 5. Three refusals before any answer mark the SDK REFUSED.
+- whether `getDouble` returns the float that transaction 7 did (battery %, speed): compare the first answers in the
+  log with the car's own screen.
+- whether the SDK's names resolve on each platform: the first answers show the addresses used.
+
+Still on ADB because the SDK cannot do it: `service call AutoContainer` (DiLink 3 cluster mode), `pm enable/disable`
+(BydOemClusterNavi), `appops` (the BYD call screen), the Bluetooth pause, the Wi-Fi and hotspot tools.

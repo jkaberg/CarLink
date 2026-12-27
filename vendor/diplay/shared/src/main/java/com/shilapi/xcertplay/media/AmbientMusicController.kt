@@ -52,7 +52,7 @@ object AmbientMusicController {
                 }
                 override fun rebase() = real.rebase()
                 override fun stop() = real.stop().thenApply { Unit }
-                // stop's future completes only after closeTransport, including its failure path.
+                // stop's future completes only after the lamp is released, including its failure path.
                 override fun close() = real.close()
             }
         },
@@ -191,7 +191,7 @@ object AmbientMusicController {
         else colors = AmbientMusicColorDetector(initial, palette, AmbientColorSpeed.STANDARD, random)
     }
 
-    /** Checks existing authorization and lamp readback only; never asks for ADB or writes a lamp. */
+    /** Checks the lamp readback only; writes no lamp. */
     fun checkSupport(context: Context): java.util.concurrent.CompletableFuture<Boolean> {
         val result = java.util.concurrent.CompletableFuture<Boolean>()
         executor.execute {
@@ -201,7 +201,7 @@ object AmbientMusicController {
             }
             val client = BydAmbientLightClient(context.applicationContext)
             client.read().handle { _, error -> error == null }.thenCompose { supported ->
-                // Release the read-only worker before an enabled session can acquire its process lock.
+                // Release the read-only client before an enabled session starts.
                 client.stop().handle { _, error ->
                     client.close()
                     supported && error == null

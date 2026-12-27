@@ -3,6 +3,8 @@ package com.shilapi.xcertplay.hud
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import com.carlink.byd.BydCar // CarLink
+import com.carlink.byd.BydCarApi // CarLink
 import com.shilapi.xcertplay.transport.VehicleGear
 import com.shilapi.xcertplay.transport.VehicleSpeedReading
 import com.shilapi.xcertplay.transport.VehicleSpeedSample
@@ -12,28 +14,24 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 /**
- * Speed and gear through the adb shell (autoservice binder), where apps would need a BYD signature.
- * The ids are BYD SDK 1.0.5's speed (km/h) and gearbox devices; on DiLink 5.0 they read 0.0 and 1
- * while parked.
+ * CarLink: speed and gear through the BYD SDK in this process. The ids are BYD SDK 1.0.5's speed (km/h)
+ * and gearbox devices; on DiLink 5.0 they read 0.0 and 1 while parked.
  */
 internal object BydWheelSpeed {
-    const val SPEED = "service call autoservice 7 i32 1013 i32 -1807745016" // float km/h
-    const val GEAR = "service call autoservice 5 i32 1011 i32 555745336" // 1 P, 2 R, 3 N, 4 D
+    fun speedAddress(context: Context, car: BydCarApi = BydCar): BydReadAddress = // float km/h
+        address(context, BydVehicleField.SPEED, car)
 
-    fun speedCommand(context: Context): String = if (BydOutputSettings.legacyVehicleProbe(context)) {
-        BydVehicleFieldStore.load(context)?.result(BydVehicleField.SPEED)?.address?.command() ?: SPEED
-    } else SPEED
+    fun gearAddress(context: Context, car: BydCarApi = BydCar): BydReadAddress = // 1 P, 2 R, 3 N, 4 D
+        address(context, BydVehicleField.GEAR, car)
 
-    fun gearCommand(context: Context): String = if (BydOutputSettings.legacyVehicleProbe(context)) {
-        BydVehicleFieldStore.load(context)?.result(BydVehicleField.GEAR)?.address?.command() ?: GEAR
-    } else GEAR
+    private fun address(context: Context, field: BydVehicleField, car: BydCarApi): BydReadAddress =
+        (if (BydOutputSettings.legacyVehicleProbe(context)) {
+            BydVehicleFieldStore.load(context)?.result(field)?.address
+        } else null) ?: BydVehicleFieldStore.defaultAddress(field, car)
 
-    fun metersPerSecond(output: String?): Double? {
-        val kmh = BydParcel.value(output)?.let { java.lang.Float.intBitsToFloat(it).toDouble() } ?: return null
-        return if (kmh in 0.0..300.0) kmh / 3.6 else null
-    }
+    fun metersPerSecond(kmh: Double?): Double? = kmh?.takeIf { it in 0.0..300.0 }?.div(3.6)
 
-    fun gear(output: String?): VehicleGear? = when (BydParcel.value(output)) {
+    fun gear(code: Int?): VehicleGear? = when (code) {
         1 -> VehicleGear.PARK
         2 -> VehicleGear.REVERSE
         3 -> VehicleGear.NEUTRAL
@@ -43,7 +41,7 @@ internal object BydWheelSpeed {
 }
 
 /**
- * Optional, needs ADB over network: wheel speed for the iPhone's dead reckoning in tunnels. Reads the
+ * Optional: wheel speed for the iPhone's dead reckoning in tunnels. Reads the
  * speed four times a second and the gear once a second, only while the iPhone asks for location.
  */
 internal object BydWheelSpeedSource : VehicleSpeedSource {
@@ -52,7 +50,7 @@ internal object BydWheelSpeedSource : VehicleSpeedSource {
     private const val GEAR_EVERY_READS = 4
     private const val MAX_SAMPLES = 40
 
-    private val shell = BydAdbShell(TAG)
+    internal var car: BydCarApi = BydCar // CarLink: a fake in tests
     private var context: Context? = null
     private var executor: ScheduledExecutorService? = null
     private val samples = ArrayList<VehicleSpeedSample>()
@@ -79,8 +77,6 @@ internal object BydWheelSpeedSource : VehicleSpeedSource {
 
     override fun stop() {
         val running = synchronized(this) { executor.also { executor = null } } ?: return
-        // Close adb on the reader thread, after any read in flight, then let the thread end.
-        running.execute { shell.close() }
         running.shutdown()
         Log.i(TAG, "wheel speed stopped")
     }
@@ -93,12 +89,12 @@ internal object BydWheelSpeedSource : VehicleSpeedSource {
     }
 
     @Synchronized
-    override fun status(): String = readLog.describe(shell.lastAccess?.name ?: "untried", gear)
+    override fun status(): String = readLog.describe(BydCar.state.name, gear)
 
     private fun poll() {
         val app = context ?: return
         if (reads++ % GEAR_EVERY_READS == 0) {
-            val reply = shell.run(app, BydWheelSpeed.gearCommand(app))
+            val reply = BydWheelSpeed.gearAddress(app, car).read(car)?.toInt()
             val read = BydWheelSpeed.gear(reply)
             synchronized(this) { readLog.gear(reply, read) }
             read?.let { next ->
@@ -107,7 +103,7 @@ internal object BydWheelSpeedSource : VehicleSpeedSource {
             }
         }
         val before = SystemClock.elapsedRealtime()
-        val reply = shell.run(app, BydWheelSpeed.speedCommand(app))
+        val reply = BydWheelSpeed.speedAddress(app, car).read(car)
         val read = BydWheelSpeed.metersPerSecond(reply)
         synchronized(this) { readLog.speed(reply, read) }
         val speed = read ?: return
@@ -133,27 +129,22 @@ internal class WheelSpeedReads {
     private var speedReply: String? = null
     private var gearReply: String? = null
 
-    fun speed(reply: String?, value: Double?) {
+    fun speed(reply: Number?, value: Double?) {
         speedReads++
         if (value != null) speedValues++ else if (speedReply == null) speedReply = shown(reply)
     }
 
-    fun gear(reply: String?, value: VehicleGear?) {
+    fun gear(reply: Number?, value: VehicleGear?) {
         if (value == null && gearReply == null) gearReply = shown(reply)
     }
 
     /** [gear] is the latest gear read; the first unreadable reply of each read is kept, a missing one as none. */
-    fun describe(adb: String, gear: VehicleGear?): String = buildString {
-        append("adb=").append(adb).append(" speed=").append(speedValues).append('/').append(speedReads)
+    fun describe(car: String, gear: VehicleGear?): String = buildString {
+        append("car=").append(car).append(" speed=").append(speedValues).append('/').append(speedReads)
         append(" gear=").append(gear?.letter ?: "none")
         if (speedValues < speedReads) append(" speedReply=").append(speedReply)
         if (gear == null) append(" gearReply=").append(gearReply ?: "none")
     }
 
-    private fun shown(reply: String?): String =
-        reply?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_REPLY_CHARS)?.let { "\"$it\"" } ?: "none"
-
-    private companion object {
-        const val MAX_REPLY_CHARS = 80
-    }
+    private fun shown(reply: Number?): String = reply?.toString() ?: "none"
 }

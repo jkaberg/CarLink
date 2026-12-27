@@ -71,7 +71,7 @@ class DiagnosticReportEvidenceTest {
         assertEquals("Multi-window resolution: adapt_pip_resolution=true", lines[1])
         assertTrue(lines[2], lines[2].startsWith(
             "Dashboard song: clusterSong=true clusterSongGate=false clusterSongOnChange=true; " +
-                "since app start: gate=off adbAccess="))
+                "since app start: gate=off sdk=")) // CarLink: the song goes through the BYD SDK
         assertTrue(lines[2], lines[2].contains(" lastWrite="))
         assertTrue(lines[3], lines[3].startsWith("Startup iPhone question: ask_which_iphone=false; since app start: last="))
         lines.forEach(::assertKept)

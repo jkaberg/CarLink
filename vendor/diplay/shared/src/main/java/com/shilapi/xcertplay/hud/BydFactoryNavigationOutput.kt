@@ -2,6 +2,7 @@ package com.shilapi.xcertplay.hud
 
 import android.content.Context
 import android.util.Log
+import com.carlink.byd.BydCar
 import java.lang.reflect.InvocationTargetException
 
 /** Temporary HUD-test output using the installed factory SDK and the app's own identity. */
@@ -16,8 +17,9 @@ internal class BydFactoryNavigationOutput(private val context: Context) {
         val turn = BydFactoryTurnCode.map(icon, exit) ?: run { clear(); return }
         if (distance !in 0..16777214) { clear(); return }
         try {
-            val sdk = device ?: Class.forName("android.hardware.bydauto.instrument.BYDAutoInstrumentDevice")
-                .getMethod("getInstance", Context::class.java).invoke(null, context).also { device = it }
+            // CarLink: built with the SDK's permission context; null without the SDK.
+            val sdk = device ?: checkNotNull(BydCar.device("instrument.BYDAutoInstrumentDevice")) { "no instrument device" }
+                .also { device = it }
             if (!showing) {
                 checkResult("start", sdk.javaClass.getMethod("sendAutoNaviStatus", Int::class.javaPrimitiveType).invoke(sdk, 2))
                 showing = true
