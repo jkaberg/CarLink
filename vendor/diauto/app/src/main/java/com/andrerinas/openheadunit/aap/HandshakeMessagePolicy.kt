@@ -36,17 +36,28 @@ internal object HandshakeMessagePolicy {
         return VersionReply(short(6), short(8), short(10))
     }
 
-    const val LEGACY_MINOR = 2
-    const val MODERN_MINOR = 7
+    /** CarLink: a protocol version to ask the phone for. */
+    data class Version(val major: Int, val minor: Int) {
+        override fun toString(): String = "$major.$minor"
+    }
+
+    val LEGACY = Version(1, 2)
+    val MODERN = Version(1, 7)
+    /** Android Auto opens its video apps only to a head unit that asked for 6.0 and offers H.265. */
+    val VIDEO_APPS = Version(6, 0)
 
     /**
-     * The protocol 1.x minor to ask for: 1.7 with the experiment `aa-gal-1-7`, unless a phone refused
-     * it since the engine process started ([refusedBefore]), else DiAuto's 1.2.
+     * The protocol to ask for: 6.0 when [videoApps], else 1.7 with the experiment `aa-gal-1-7`, else
+     * DiAuto's 1.2. One in [refused] (refused since the engine process started) is passed over.
      */
-    fun requestedMinor(experiments: Set<String>, refusedBefore: Boolean): Int =
-        if (HostIntegration.EXPERIMENT_GAL_1_7 in experiments && !refusedBefore) MODERN_MINOR else LEGACY_MINOR
+    fun requested(experiments: Set<String>, videoApps: Boolean, refused: Set<Version>): Version =
+        listOfNotNull(VIDEO_APPS.takeIf { videoApps }, MODERN.takeIf { HostIntegration.EXPERIMENT_GAL_1_7 in experiments })
+            .firstOrNull { it !in refused } ?: LEGACY
 
-    /** A phone that refuses the newer version is asked once more, for 1.2, on the same connection. */
-    fun retriesAsLegacy(requestedMinor: Int, reply: VersionReply?): Boolean =
-        requestedMinor != LEGACY_MINOR && reply != null && reply.status != 0
+    /**
+     * Whether the phone must be asked again, for an older version, on the same connection: it refused,
+     * or it accepted but does not know the major version asked for.
+     */
+    fun asksAgain(requested: Version, reply: VersionReply?): Boolean =
+        requested != LEGACY && reply != null && (reply.status != 0 || reply.major < requested.major)
 }

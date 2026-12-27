@@ -16,6 +16,17 @@ internal object MediaAckPolicy {
     private const val TYPE_MEDIA_WITH_TIMESTAMP = 0
     private const val TYPE_MEDIA = 1
 
+    /** `Start.flow_control`, added by protocol 5.0 (not in media.proto, so it is read as an unknown field). */
+    const val START_FLOW_CONTROL_FIELD = 3
+    private const val FLOW_CONTROL_ACKLESS = 2
+
+    /**
+     * Whether a stream takes no acks: its Start says so, or, when an app version leaves that field out,
+     * it is audio of protocol 5.0 or newer.
+     */
+    fun ackless(flowControl: Int?, protocolMajor: Int, audio: Boolean): Boolean =
+        if (flowControl != null) flowControl == FLOW_CONTROL_ACKLESS else audio && protocolMajor >= 5
+
     /** True for the one fragment per message that carries the type and counts for an ack. */
     fun acks(flags: Int, type: Int): Boolean =
         flags and FLAG_FIRST != 0 && (type == TYPE_MEDIA_WITH_TIMESTAMP || type == TYPE_MEDIA)

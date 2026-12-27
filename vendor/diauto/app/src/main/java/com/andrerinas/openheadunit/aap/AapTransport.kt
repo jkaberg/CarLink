@@ -236,6 +236,15 @@ class AapTransport(
     // CarLink: the video acks are sent from the decoder's threads while the reader may still be
     // inserting session ids; a SparseIntArray is not safe for that, so video's id has its own cell.
     @Volatile private var videoSessionId = 0
+    /** CarLink: the major protocol version this session asked for. */
+    @Volatile internal var protocolMajor = 1
+        private set
+    /** CarLink: channels whose Start said the phone counts no acks ([MediaAckPolicy.ackless]). */
+    private val acklessChannels = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
+    internal fun setAckless(channel: Int, ackless: Boolean) { // CarLink
+        if (ackless) acklessChannels.add(channel) else acklessChannels.remove(channel)
+    }
     private val startedSensors = HashSet<Int>(4)
     private val droppedSensorEvents = HashMap<Int, Int>(4)
     private var lastSensorDropLogMs = 0L
@@ -787,9 +796,13 @@ class AapTransport(
             // session is reset by CarLink before this runs (S25/AA 17.8 measured).
 
             // CarLink: upstream PR #28: 1.7 brings lanes, the exact turn and the destination to the HUD.
-            var requestedMinor = HandshakeMessagePolicy.requestedMinor(
-                com.andrerinas.openheadunit.HostIntegration.experiments, newerVersionRefused)
-            var version = Messages.versionRequest(requestedMinor)
+            // CarLink: 6.0 for the phone's video apps, only with H.265 on a hardware decoder (both are the phone's conditions).
+            val videoApps = com.andrerinas.openheadunit.HostIntegration.videoApps &&
+                settings.videoCodec == VideoDecoder.CodecType.H265.settingsValue && VideoDecoder.isHevcSupported()
+            fun nextVersion() = HandshakeMessagePolicy.requested(
+                com.andrerinas.openheadunit.HostIntegration.experiments, videoApps, refusedVersions)
+            var requested = nextVersion()
+            var version = Messages.versionRequest(requested.major, requested.minor)
             var ret = -1
             var attempt = 0
             var received = false
@@ -900,20 +913,22 @@ class AapTransport(
                     val frame = frames.readFrame(recvDeadline) ?: break
                     if (HandshakeMessagePolicy.isTerminalResponse(frame)) {
                         AppLog.e("Handshake: peer terminated version negotiation")
+                        if (requested == HandshakeMessagePolicy.VIDEO_APPS) refusedVersions += requested // CarLink: the retry asks for less
                         return false
                     }
                     if (HandshakeMessagePolicy.isLateVersionResponse(frame)) {
-                        // CarLink: upstream PR #28: always logged; a refused 1.7 is asked again as 1.2, once.
+                        // CarLink: upstream PR #28: always logged; a refused version is asked again as the next older one.
                         val reply = HandshakeMessagePolicy.versionReply(frame)
                         AppLog.i("Handshake: Version response received (len=${frame.size}, attempt=$attempt, " +
-                            "requested=1.$requestedMinor, phone=${reply?.let { "${it.major}.${it.minor} status=${it.status}" } ?: "unknown"}).")
-                        if (HandshakeMessagePolicy.retriesAsLegacy(requestedMinor, reply)) {
-                            newerVersionRefused = true
-                            requestedMinor = HandshakeMessagePolicy.LEGACY_MINOR
-                            version = Messages.versionRequest(requestedMinor)
+                            "requested=$requested, phone=${reply?.let { "${it.major}.${it.minor} status=${it.status}" } ?: "unknown"}).")
+                        if (HandshakeMessagePolicy.asksAgain(requested, reply)) {
+                            refusedVersions += requested
+                            requested = nextVersion()
+                            version = Messages.versionRequest(requested.major, requested.minor)
                             refused = true
                             break
                         }
+                        protocolMajor = requested.major // CarLink: the phone's features follow the version asked for
                         received = true
                         versionFrameSize = frame.size
                         break
@@ -926,7 +941,7 @@ class AapTransport(
                              "Waiting for VERSION_RESPONSE.")
                 }
                 if (received) break
-                if (refused) { // CarLink: upstream PR #28: the 1.2 request gets its own attempts, within the same deadline.
+                if (refused) { // CarLink: upstream PR #28: the older request gets its own attempts, within the same deadline.
                     refused = false
                     attempt = 0
                     continue
@@ -1065,6 +1080,7 @@ class AapTransport(
     }
 
     internal fun sendMediaAck(channel: Int) {
+        if (channel in acklessChannels) return // CarLink: protocol 5.0 and newer
         send(MediaAck(channel, if (channel == Channel.ID_VID) videoSessionId else sessionIds.get(channel)))
     }
 
@@ -1127,8 +1143,8 @@ class AapTransport(
         // Prevents the retry loop from blocking for minutes on an unresponsive USB device.
         private const val HANDSHAKE_TIMEOUT_MS = 10_000L
 
-        /** CarLink: a phone refused protocol 1.7; this process asks for 1.2 from then on. */
-        @Volatile private var newerVersionRefused = false
+        /** CarLink: protocol versions a phone refused; this process asks for older ones from then on. */
+        private val refusedVersions = java.util.concurrent.ConcurrentHashMap.newKeySet<HandshakeMessagePolicy.Version>()
         /** CarLink: resolution of the head unit's ping timer. */
         private const val LINK_PING_TICK_MS = 250L
         private const val SENSOR_DROP_LOG_INTERVAL_MS = 30_000L

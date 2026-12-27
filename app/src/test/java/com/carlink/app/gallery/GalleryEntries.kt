@@ -428,7 +428,7 @@ private fun settingsEntries(): List<GalleryEntry> = listOf(
         SettingsContent(settingsPreviewUi(shareBattery = true), SettingsPreviewActions, onBack = {}, page = MenuPage.CAR,
             initialItem = 3)
     },
-    // CarPlay video on (BYD only), with the row that also allows it outside P, and that row's question.
+    // Video while parked on (BYD only), with the row that also allows it outside P, and that row's question.
     GalleryEntry("settings", "navigation-video") {
         SettingsContent(settingsPreviewUi(video = true), SettingsPreviewActions, onBack = {}, page = MenuPage.CAR,
             initialItem = 1)

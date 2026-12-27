@@ -420,7 +420,22 @@ object HostIntegration {
          * needs no protobuf runtime.
          */
         fun onSensorStarted(type: Int, send: (type: Int, sensorBatch: ByteArray) -> Boolean)
+        /** The first driving status (`DrivingStatusData.Status` bits; 0 = unrestricted, 1 = no video). */
+        fun drivingStatus(): Int = 0
     }
+
+    /**
+     * CarLink: the driver wants the phone's video apps (YouTube) on this screen. The engine then asks for
+     * protocol 6.0 when it also offers H.265 on a hardware decoder. Set by the host before a session starts.
+     */
+    @Volatile
+    @JvmStatic
+    var videoApps: Boolean = false
+
+    /** CarLink: the host tells the phone the car is parked whatever it does, so the position sent carries no speed. */
+    @Volatile
+    @JvmStatic
+    var presentsParked: Boolean = false
 
     /** CarLink: Android Auto's FuelType and EvConnectorType wire numbers, and the sensors to announce. */
     class SensorDiscovery(val sensorTypes: IntArray, val fuelTypes: IntArray, val connectorTypes: IntArray)

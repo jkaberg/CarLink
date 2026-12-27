@@ -144,17 +144,26 @@ public API (with CarLink's version in the user agent).
 - **One identity.** Engine notifications, media sessions, the name the phone shows for the car
   and the projection screens' own chrome say CarLink.
 
-## CarPlay video
+## Video while parked
 
-**Settings › Car › CarPlay video** lets apps on an iPhone with iOS 27 or later play their video on the
-car's screen. It is off by default, and turning it on takes effect at the next connection.
+**Settings › Car › Video while parked** lets the phone's apps play video on the car's screen, for CarPlay
+and Android Auto. It is off by default. CarPlay takes it at the next connection; Android Auto reconnects.
 
-- Video plays only while the car is in P. Reading the gear needs ADB over network on the car; while the
-  gear cannot be read, video stays off.
-- Protected video, such as Apple TV+, does not play.
-- **Video while driving** removes the P rule, for passengers, after a warning. Video where the driver
-  can see it is distracting, and illegal in many countries. Turning it off closes a playing video,
-  unless the car is in P.
+- Video plays only while the car is in P. While CarLink cannot read the gear, video stays off.
+- **iPhone:** iOS 27 or later, with apps that offer video for CarPlay. Protected video, such as Apple TV+,
+  does not play.
+- **Android:** Android 17 or later, and a car screen that decodes H.265. YouTube is the only app so far.
+  Google also decides which cars get it, and CarLink cannot change that. To check, open the phone's
+  **Settings › Connected devices › Connection preferences › Android Auto** and look for **Parked video
+  playback available** under the car's name. This has not been confirmed with CarLink yet.
+- An Android phone is told the gear, speed and parking brake while this is on, even with **Share car data** off:
+  that is how it knows the car is parked.
+- If Android Auto shows a black picture or no longer connects with this on, turn it off again. The usual cause
+  is the car's H.265 decoder, or a phone that does not accept the newer Android Auto protocol this asks for.
+- **Video while driving** removes the P rule, for passengers, after a warning. An Android phone is then
+  always told that the car is parked: typing and other parked-only apps are unlocked too, and the map can be
+  less exact. Video where the driver can see it is distracting, and illegal in many countries. Turning it
+  off closes a playing CarPlay video, unless the car is in P, and reconnects Android Auto.
 
 ## Share car data
 

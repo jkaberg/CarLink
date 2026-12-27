@@ -135,6 +135,8 @@ internal object AaProtocol {
     // ---- Speed, gear and parking brake (sensors 3, 8, 7) ----
     /** On every start: announce the car's speed, gear and parking brake. */
     const val EXTRA_MOTION = "motion"
+    /** On every start: [AaVehicleMotion.Video] name, whether the phone's video apps may play and when. */
+    const val EXTRA_VIDEO = "video"
     /** A speed/gear reading for the running session, handled at once like [COMMAND_BATTERY]. */
     const val COMMAND_MOTION = "motion"
     /** Wheel speed, m/s (double). */

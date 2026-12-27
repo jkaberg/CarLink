@@ -91,6 +91,10 @@ internal class AapControlMedia(
                 return 0
             }
             Media.MsgType.MEDIA_MESSAGE_ACK_VALUE -> return 0
+            MEDIA_MESSAGE_OPTIONS -> { // CarLink: protocol 5.1+ timing wishes; this receiver shows and plays as it arrives
+                AppLog.i("RX: media options on ${Channel.name(message.channel)}, not used")
+                return 0
+            }
             else -> AppLog.e("Unsupported Media message type: ${message.type}")
         }
         return 0
@@ -99,6 +103,8 @@ internal class AapControlMedia(
     private fun mediaStartRequest(request: Media.Start, channel: Int): Int {
         AppLog.i("Media Start Request %s: session=%d, config_index=%d", Channel.name(channel), request.sessionId, request.configurationIndex)
 
+        val flowControl = request.unknownFields.getField(MediaAckPolicy.START_FLOW_CONTROL_FIELD).varintList.lastOrNull()?.toInt() // CarLink
+        aapTransport.setAckless(channel, MediaAckPolicy.ackless(flowControl, aapTransport.protocolMajor, Channel.isAudio(channel))) // CarLink
         aapTransport.setSessionId(channel, request.sessionId)
         return 0
     }
@@ -206,6 +212,8 @@ internal class AapControlMedia(
     }
 
     companion object {
+        /** CarLink: `MediaOptions`, protocol 5.1+; not in media.proto. */
+        private const val MEDIA_MESSAGE_OPTIONS = 0x8014
         /** Time window for counting consecutive VIDEO_FOCUS_NATIVE requests. */
         private const val NATIVE_FOCUS_DEBOUNCE_MS = 5000L
         /** Number of NATIVE focus requests within the debounce window before stopping. */
@@ -507,7 +515,9 @@ internal class AapControlGateway(
         aapTransport.send(msg)
 
         if (channel == Channel.ID_SEN) {
-            aapTransport.send(DrivingStatusEvent(Sensors.SensorBatch.DrivingStatusData.Status.UNRESTRICTED))
+            val status = runCatching { com.andrerinas.openheadunit.HostIntegration.vehicleSensors?.drivingStatus() }.getOrNull() // CarLink
+            aapTransport.send(DrivingStatusEvent(status?.let(Sensors.SensorBatch.DrivingStatusData.Status::forNumber) // CarLink
+                ?: Sensors.SensorBatch.DrivingStatusData.Status.UNRESTRICTED))
         }
         return 0
     }

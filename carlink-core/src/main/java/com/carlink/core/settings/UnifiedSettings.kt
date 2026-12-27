@@ -61,9 +61,15 @@ data class UnifiedSettings(
      * system answer ([CarDataSharing.defaultOn]).
      */
     val shareCarData: Boolean? = null,
-    /** BYD: CarPlay may play an app's video on the car's screen, only while the car reads as in P. */
+    /**
+     * BYD: the phone's video apps may play on the car's screen, for both engines, only while the car reads as in P.
+     * CarPlay: DiPlay's player. Android Auto: protocol 6.0 with H.265, and a driving status that follows the gear.
+     */
     val videoWhileParked: Boolean = false,
-    /** BYD: the driver said that video may also play outside P, for passengers; the gear is then not read. */
+    /**
+     * BYD: the driver said that video may also play outside P, for passengers. CarPlay: the gear is then not read.
+     * Android Auto: the phone is told that the car is parked, whatever it does.
+     */
     val videoWhileDriving: Boolean = false,
     /** BYD: the playing song and who is calling on the car's dashboard; null like [shareCarData]. */
     val dashboardCards: Boolean? = null,
@@ -112,11 +118,14 @@ data class UnifiedSettings(
 
     /**
      * Whether [engine]'s running session must start again for what changed since [before]: a phone is told
-     * about the car's battery only when it connects. The car model is Android Auto's alone.
+     * about the car's battery only when it connects. The car model is Android Auto's alone, and so are the
+     * video switches here: CarPlay reads them while it runs ([com.carlink.core.connection.CarPlaySettingsPolicy.applyVideo]).
      */
     fun needsReconnect(before: UnifiedSettings, engine: com.carlink.core.core.Engine): Boolean =
         shareBattery != before.shareBattery || (shareBattery && (chargingPlugs != before.chargingPlugs ||
             (engine == com.carlink.core.core.Engine.ANDROID_AUTO && evModel != before.evModel))) ||
+            (engine == com.carlink.core.core.Engine.ANDROID_AUTO &&
+                (videoWhileParked != before.videoWhileParked || videoInAnyGear != before.videoInAnyGear)) ||
             // Android Auto sends its calls only to a car that asked when it connected; off takes the cards away at once.
             (engine == com.carlink.core.core.Engine.ANDROID_AUTO && !(before.dashboardCards ?: CarDataSharing.defaultOn) && (dashboardCards ?: CarDataSharing.defaultOn))
 

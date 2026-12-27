@@ -5,9 +5,9 @@ import com.andrerinas.openheadunit.aap.Utils
 object Messages {
     const val DEF_BUFFER_LENGTH = 131080
 
-    /** CarLink: upstream PR #28: the version request for protocol 1.[minor]. */
-    fun versionRequest(minor: Int): ByteArray =
-        createRawMessage(0, 3, 1, byteArrayOf(0, 1, (minor shr 8).toByte(), minor.toByte()))
+    /** CarLink: upstream PR #28: the version request for protocol [major].[minor]. */
+    fun versionRequest(major: Int, minor: Int): ByteArray =
+        createRawMessage(0, 3, 1, byteArrayOf((major shr 8).toByte(), major.toByte(), (minor shr 8).toByte(), minor.toByte()))
 
     val versionRequest: ByteArray
         get() = createRawMessage(0, 3, 1, VERSION_REQUEST, VERSION_REQUEST.size)

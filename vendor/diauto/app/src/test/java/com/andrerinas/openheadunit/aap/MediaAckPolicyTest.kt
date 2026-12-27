@@ -27,4 +27,16 @@ class MediaAckPolicyTest {
         // Upstream's rule (type only) counted every one of them.
         assertEquals(4, fragments.count { (_, type) -> type == 0 || type == 1 })
     }
+
+    // CarLink: protocol 5.0 and later.
+    @Test fun audioTakesNoAcksFromProtocol5AndVideoStillDoes() {
+        assertTrue(MediaAckPolicy.ackless(null, 6, audio = true))
+        assertFalse(MediaAckPolicy.ackless(null, 6, audio = false))
+        for (audio in listOf(true, false)) assertFalse(MediaAckPolicy.ackless(null, 1, audio))
+    }
+
+    @Test fun thePhonesOwnFlowControlWins() {
+        assertTrue(MediaAckPolicy.ackless(2, 6, audio = false))
+        assertFalse(MediaAckPolicy.ackless(1, 6, audio = true))
+    }
 }

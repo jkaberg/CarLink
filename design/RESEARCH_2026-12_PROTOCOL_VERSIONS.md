@@ -103,6 +103,22 @@ DiPlay implements it (`airplay/VideoInCar.kt`, `CarPlayVideo.kt`), switched by
 - **Work:** small to medium. One BYD-only setting through `UnifiedSettings`, then a test in a real car.
 - DiPlay's PR #1431 (merged, in 0.2.23) improves the player; CarLink carries it.
 
+### Video while parked on Android Auto (added 2026-12-27)
+
+YouTube plays on Android Auto in P with Android 17. Google publishes no head unit requirements, only a
+[list of makes](https://support.google.com/androidauto/answer/19093605) without BYD.
+
+- **Known conditions:** protocol 6.0 requested plus H.265 offered (static trace of 17.3 [1]). Android Auto's
+  flags also hold `allow_video_apps` and `compatible_car_list`
+  ([openautolink](https://github.com/mossyhub/openautolink/blob/main/docs/aa-phenotype-flags.md)), so Google
+  may still leave our cars out. No open receiver was found that claims this feature.
+- **Built, untested on a phone or car:** the CarPlay switches now serve both engines. Video while parked asks
+  for 6.0 with H.265 and reports "no video" unless the gear reads P. Video while driving always reports a
+  parked car (the user's decision, 2026-12-27).
+- **Not built:** media statistics (0x8013) and the phone's timing wishes (0x8014), which are logged only.
+- **First check:** `requested=6.0, phone=...` in the log, then "Parked video playback available" under the
+  car's name in the phone's Android Auto settings.
+
 ### Route sharing
 
 The iPhone shares the route's coordinates; the car can send a charging stop back. DiPlay's iAP2

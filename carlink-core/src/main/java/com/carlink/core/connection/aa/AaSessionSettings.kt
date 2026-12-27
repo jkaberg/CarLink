@@ -281,6 +281,8 @@ object AaSessionSettings {
             Picture.LIGHT -> { put("resolutionId", 1); put("fps-limit", 30) }
             Picture.CUSTOM -> Unit
         }
+        // The phone opens its video apps only to a car that takes H.265 (DiAuto `HostIntegration.videoApps`).
+        if (settings.videoWhileParked && picture.aaCodec != PicturePolicy.H264) put("video-codec", "H.265")
         if (settings.safePicture != SafePicture.OFF) putSafePicture(settings.safePicture)
         // Small and Large scale the Automatic density, which already fits this screen: scaling the
         // panel's own density made Large 2.4x Medium on a 320 dpi tablet whose Automatic is 160.

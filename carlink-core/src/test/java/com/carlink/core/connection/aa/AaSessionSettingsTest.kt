@@ -224,6 +224,13 @@ class AaSessionSettingsTest {
         assertEquals(true, values(base.copy(safePicture = com.carlink.core.settings.SafePicture.SOFTWARE)).values["force-software-decoding"])
     }
 
+    @Test fun videoAppsNeedH265UnlessThePictureMustBePlain() {
+        val video = base.copy(videoWhileParked = true)
+        assertEquals("Auto", values().values["video-codec"])
+        assertEquals("H.265", values(settings = video).values["video-codec"])
+        assertEquals("H.264", values(settings = video.copy(safePicture = com.carlink.core.settings.SafePicture.SAFE)).values["video-codec"])
+    }
+
     @Test fun mergedSettingsReachTheEngineEverySession() {
         val v = values(base.copy(voiceProcessing = true, audioFocus = com.carlink.core.settings.AudioFocusMode.PHONE,
             audioDelay = com.carlink.core.settings.AudioDelay.LOW, wifiDirectBand = com.carlink.core.settings.WifiDirectBand.GHZ_2_4,

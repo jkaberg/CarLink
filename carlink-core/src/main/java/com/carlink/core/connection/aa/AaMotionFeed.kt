@@ -33,12 +33,17 @@ internal class AaMotionFeed(
 
     internal data class Motion(val metersPerSecond: Double, val gear: VehicleGear)
 
-    fun enabled(): Boolean = settings().shareMotion
+    /** The car is read: to share its motion, or because video plays only in P. */
+    fun enabled(): Boolean = settings().let { it.shareMotion || video(it) == AaVehicleMotion.Video.IN_PARK }
 
-    /** Extras for every start command. */
+    /** Extras for every start command. Video needs the sensors too: the phone looks at the gear. */
     fun startExtras(): Intent.() -> Unit {
-        val on = enabled()
-        return { putExtra(AaProtocol.EXTRA_MOTION, on) }
+        val now = settings()
+        val video = video(now)
+        return {
+            putExtra(AaProtocol.EXTRA_MOTION, now.shareMotion || video != AaVehicleMotion.Video.OFF)
+            putExtra(AaProtocol.EXTRA_VIDEO, video.name)
+        }
     }
 
     /** Reads while the session runs; [send] posts one command to ":aa". Main thread. */
@@ -79,6 +84,12 @@ internal class AaMotionFeed(
         private const val TAG = "CarLink-Motion"
         const val POLL_MILLIS = 500L
         const val KEEP_MILLIS = 2_000L
+
+        internal fun video(settings: UnifiedSettings): AaVehicleMotion.Video = when {
+            settings.videoInAnyGear -> AaVehicleMotion.Video.ANY_GEAR
+            settings.videoWhileParked -> AaVehicleMotion.Video.IN_PARK
+            else -> AaVehicleMotion.Video.OFF
+        }
 
         internal fun latest(reading: VehicleSpeedReading): Motion? =
             reading.samples.lastOrNull()?.let { Motion(Math.round(it.metersPerSecond * 10) / 10.0, reading.gear) } // 0.1 m/s: noise is no change

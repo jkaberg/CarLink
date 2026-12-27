@@ -25,7 +25,8 @@ class LocationUpdateEvent(location: Location)
                             bearing = (location.bearing * 1E6).toInt()
                         }
                         if (location.hasSpeed()) {
-                            speed = (location.speed * 1E3).toInt()
+                            // CarLink: agrees with the parked car the host reports
+                            speed = if (com.andrerinas.openheadunit.HostIntegration.presentsParked) 0 else (location.speed * 1E3).toInt()
                         }
                         // accuracy is a proto2 `required` field, so leaving it unset throws
                         // UninitializedMessageException out of build() - and on the control
