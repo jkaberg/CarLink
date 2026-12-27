@@ -4,8 +4,7 @@ import android.content.Context
 import android.os.Binder
 import android.os.IBinder
 import android.util.Log
-import com.shilapi.xcertplay.adb.AdbKeys
-import com.shilapi.xcertplay.adb.LocalAdb
+import com.carlink.byd.BydCar
 import java.lang.reflect.Method
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
@@ -20,10 +19,8 @@ import java.util.concurrent.Executors
  * centre, Kuwo, Kugou, NetEase, QQ Music), so DiPlay names the media centre. The car's ambient-light menu
  * keeps the colours and effects, and its music rhythm switch must be on.
  *
- * DiPlay first makes that call from its own process ([BydCarMusicRhythmDirect]). Where that fails,
- * [BydCarMusicRhythmTool] makes it instead, as the shell user over DiPlay's existing network ADB access, which this
- * never asks for. A rhythm is stopped the way it was started: on the Tang the head unit keeps each session under
- * its token.
+ * CarLink: the call is made only from the app's own process ([BydCarMusicRhythmDirect]), and the bands go to the
+ * lamp controller through BYD's SDK in the same process ([BydCar]); no ADB, no app_process helper.
  */
 object BydCarMusicRhythm {
     private const val TAG = "DiPlay-CarRhythm"
@@ -31,13 +28,10 @@ object BydCarMusicRhythm {
     private const val RETRY_MILLIS = 2_000L
     private const val MAX_RETRIES = 3
     private val executor = Executors.newSingleThreadScheduledExecutor { Thread(it, "diplay-car-rhythm").apply { isDaemon = true } }
-    /** Tried first; tests replace it. */
-    internal var direct: BydCarMusicRhythmCall = BydCarMusicRhythmDirect
-    /** Used only when [direct] cannot; tests replace it. */
-    internal var helper: BydCarMusicRhythmCall = BydCarMusicRhythmHelper
+    /** The way the call is made; tests replace it. */
+    internal var call: BydCarMusicRhythmCall = BydCarMusicRhythmDirect // CarLink: the only way
     @Volatile private var wanted = false
-    // The way that started the running rhythm, and so the one that stops it; null while it is off.
-    private var startedBy: BydCarMusicRhythmCall? = null
+    private var running = false
     private var failures = 0
 
     /** Starts or stops the car's rhythm; repeated calls with the same state do nothing. */
@@ -54,7 +48,7 @@ object BydCarMusicRhythm {
     /**
      * Sends the played music's 16 band magnitudes (1 to 15) to the car's lamp controller while the rhythm runs. On
      * a head unit whose audio service starts no spectrum of its own, the rhythm stays dark without them. The latest
-     * bands replace any still waiting, so a slow shell never builds a queue.
+     * bands replace any still waiting, so a slow call never builds a queue.
      */
     fun sendBands(context: Context, bands: IntArray) {
         if (!BydCarMusicRhythmBands.valid(bands)) return
@@ -62,22 +56,19 @@ object BydCarMusicRhythm {
         if (waitingBands.getAndSet(bands) != null) return
         executor.execute {
             val latest = waitingBands.getAndSet(null) ?: return@execute
-            if (startedBy == null) return@execute
-            if (!helper.sendBands(app, latest)) Log.w(TAG, "rhythm bands not sent")
+            if (!running) return@execute
+            call.sendBands(app, latest)
         }
     }
 
     private val waitingBands = java.util.concurrent.atomic.AtomicReference<IntArray?>(null)
 
-    /**
-     * Whether this head unit's audio service has the call, reachable from DiPlay itself or else over DiPlay's ADB
-     * access; nothing is started.
-     */
+    /** Whether this head unit's audio service has the call, reachable from the app's process; nothing is started. */
     fun checkSupport(context: Context): CompletableFuture<Boolean> {
         val result = CompletableFuture<Boolean>()
         val app = context.applicationContext
         executor.execute {
-            val supported = runCatching { direct.supported(app) || helper.supported(app) }.getOrDefault(false)
+            val supported = runCatching { call.supported(app) }.getOrDefault(false)
             Log.i(TAG, "check supported=$supported")
             result.complete(supported)
         }
@@ -85,21 +76,15 @@ object BydCarMusicRhythm {
     }
 
     private fun apply(context: Context) {
-        val running = startedBy
-        if (wanted == (running != null)) return
-        if (running != null) {
-            running.stop(context)
-            startedBy = null
+        if (wanted == running) return
+        if (running) {
+            call.stop(context)
+            running = false
         } else {
-            startedBy = listOf(direct, helper).firstOrNull { it.start(context) }
-            if (startedBy == null) retry(context) else failures = 0
+            running = call.start(context)
+            if (!running) retry(context) else failures = 0
         }
-        val state = when (startedBy) {
-            null -> "off"
-            direct -> "on (direct)"
-            else -> "on (adb helper)"
-        }
-        Log.i(TAG, "car music rhythm $state")
+        Log.i(TAG, "car music rhythm ${if (running) "on" else "off"}")
     }
 
     private fun retry(context: Context) {
@@ -118,20 +103,22 @@ internal interface BydCarMusicRhythmCall {
     fun start(context: Context): Boolean
     /** Stops the rhythm this way started. */
     fun stop(context: Context)
-    /** Sends the 16 rhythm bands to the lamp controller; false when this way cannot (it needs the shell user). */
-    fun sendBands(context: Context, bands: IntArray): Boolean = false
+    /** Sends the 16 rhythm bands to the lamp controller; false when they did not go out. */
+    fun sendBands(context: Context, bands: IntArray): Boolean
 }
 
 /**
- * Makes the call from DiPlay's own process, by reflection on the hidden `IAudioService`. On a 2024 Tang (DiLink 5,
- * Android 12L) ART logs the access as `blocked, reflection, denied` and still lets it through. A head unit that
- * enforces the block hides the method, so [supported] and [start] return false there.
+ * Makes the call from the app's own process, by reflection on the hidden `IAudioService`. On a 2024 Tang (DiLink 5,
+ * Android 12L) ART logs the access as `blocked, reflection, denied` and still lets it through; on Android 9 and 10
+ * the members are exempted first. A head unit that enforces the block hides the method, so [supported] and [start]
+ * return false there.
  */
 internal object BydCarMusicRhythmDirect : BydCarMusicRhythmCall {
     private const val TAG = "DiPlay-CarRhythm"
     // One token for the whole process, so a stop ends the session its start opened; the head unit also drops the
-    // session when DiPlay's process dies.
+    // session when the process dies.
     private val token = Binder()
+    private var bandsFailed = false
 
     override fun supported(context: Context): Boolean = runCatching { BydCarMusicRhythmTool.audio() }
         .onFailure { Log.i(TAG, "no direct call: ${describe(it)}") }.isSuccess
@@ -139,6 +126,15 @@ internal object BydCarMusicRhythmDirect : BydCarMusicRhythmCall {
     override fun start(context: Context): Boolean = call(start = true)
 
     override fun stop(context: Context) { call(start = false) }
+
+    // CarLink: BYD's SDK in this process, as the audio service does it for BYD's own music apps.
+    override fun sendBands(context: Context, bands: IntArray): Boolean {
+        val type = BydCar.deviceType("AUDIO")
+        val sent = type != null && BydCar.setIntArray(type, BydCarMusicRhythmBands.featureIds(), bands) == 0
+        if (!sent && !bandsFailed) Log.w(TAG, "rhythm bands not sent (audio device ${type ?: "missing"}; ${BydCar.state})")
+        bandsFailed = !sent
+        return sent
+    }
 
     private fun call(start: Boolean): Boolean = runCatching {
         val audio = BydCarMusicRhythmTool.audio()
@@ -148,83 +144,7 @@ internal object BydCarMusicRhythmDirect : BydCarMusicRhythmCall {
     private fun describe(error: Throwable): String = (error.cause ?: error).let { "${it.javaClass.simpleName}: ${it.message}" }
 }
 
-/** [BydCarMusicRhythmTool] kept open over DiPlay's network ADB access, one helper at a time. */
-internal object BydCarMusicRhythmHelper : BydCarMusicRhythmCall {
-    private const val TAG = "DiPlay-CarRhythm"
-    private var adb: LocalAdb? = null
-    private var shell: LocalAdb.InteractiveShell? = null
-
-    override fun supported(context: Context): Boolean = runCatching {
-        LocalAdb(AdbKeys.load(context)).use { client ->
-            client.connect(mayAsk = false) == LocalAdb.Access.READY &&
-                BydAmbientLightWorkerProtocol.reply(client.shell(command(context, "--probe"))) == "supported"
-        }
-    }.getOrDefault(false)
-
-    override fun start(context: Context): Boolean {
-        val open = shell ?: open(context) ?: return false
-        val reply = BydAmbientLightWorkerProtocol.reply(open.exchangeBounded("start"))
-        if (reply == "started") return true
-        Log.w(TAG, "helper replied $reply")
-        close()
-        return false
-    }
-
-    override fun stop(context: Context) {
-        // A helper already gone has stopped it: its stdin closed, and the head unit drops a dead token.
-        val reply = shell?.let { BydAmbientLightWorkerProtocol.reply(it.exchangeBounded("stop")) } ?: return
-        if (reply != "stopped") {
-            Log.w(TAG, "helper replied $reply")
-            close()
-        }
-    }
-
-    override fun sendBands(context: Context, bands: IntArray): Boolean {
-        val open = shell ?: open(context) ?: return false
-        val reply = BydAmbientLightWorkerProtocol.reply(open.exchangeBounded("bands " + bands.joinToString(" ")))
-        if (reply == "bands") return true
-        Log.w(TAG, "helper replied $reply to bands")
-        if (reply == null) close()
-        return false
-    }
-
-    private fun open(context: Context): LocalAdb.InteractiveShell? {
-        close()
-        val client = LocalAdb(AdbKeys.load(context)).also { adb = it }
-        if (client.connect(mayAsk = false) != LocalAdb.Access.READY) {
-            Log.w(TAG, "no adb access")
-            close()
-            return null
-        }
-        val opened = client.openShell(command(context, "--stdin")) ?: run { close(); return null }
-        if (BydAmbientLightWorkerProtocol.reply(opened.exchangeBounded("ping", 10_000)) != "ready") {
-            Log.w(TAG, "helper not ready")
-            opened.close()
-            close()
-            return null
-        }
-        shell = opened
-        return opened
-    }
-
-    private fun close() {
-        runCatching { shell?.close() }
-        shell = null
-        runCatching { adb?.close() }
-        adb = null
-    }
-
-    private fun command(context: Context, mode: String): String {
-        val apk = "'" + context.applicationInfo.sourceDir.replace("'", "'\\''") + "'"
-        return "CLASSPATH=$apk app_process /system/bin ${BydCarMusicRhythmTool::class.java.name} $mode"
-    }
-}
-
-/**
- * Runs under the head unit's adb shell through app_process, not in DiPlay. `--probe` prints `supported` when the
- * audio service has BYD's start/stop calls. `--stdin` serves one request per line (`ping`, `start`, `stop`, and
- * `bands` with 16 values from 1 to 15), each answered with one line and `done`; stdin closing stops the rhythm.
- */
+/** BYD's start/stop calls on the audio service (CarLink: the app_process entry point is gone). */
 object BydCarMusicRhythmTool {
     /** BYD's media centre: the head unit starts its music rhythm only for its own music apps. */
     const val MEDIA_CENTRE = "com.byd.mediacenter"
@@ -243,24 +163,10 @@ object BydCarMusicRhythmTool {
         }
     }
 
-    @JvmStatic
-    fun main(args: Array<String>) {
-        try {
-            when (args.firstOrNull()) {
-                "--probe" -> println(if (runCatching { audio() }.isSuccess) "supported" else "unsupported")
-                "--stdin" -> serve()
-            }
-        } catch (error: Throwable) {
-            println("error ${(error.cause ?: error).javaClass.simpleName}")
-            println("done")
-        } finally {
-            System.out.flush()
-            System.exit(0)
-        }
-    }
-
     /** BYD's start/stop calls on the audio service; throws where the service lacks them or they are hidden. */
     internal fun audio(): Audio {
+        // CarLink: Android 9 and 10 block these non-SDK members in an app; exempt exactly them (no effect elsewhere).
+        com.shilapi.xcertplay.compat.HiddenApiExemptions.add(arrayOf("Landroid/os/ServiceManager;->getService", "Landroid/media/IAudioService")) // CarLink
         val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
             .invoke(null, "audio") as IBinder
         val service = checkNotNull(Class.forName("android.media.IAudioService\$Stub")
@@ -273,44 +179,6 @@ object BydCarMusicRhythmTool {
         service.javaClass.getMethod("startAudioOutput", String::class.java, IBinder::class.java),
         runCatching { service.javaClass.getMethod("stopAudioOutput", String::class.java, IBinder::class.java) }
             .getOrElse { service.javaClass.getMethod("stopAudioOutput", String::class.java) })
-
-    private fun serve() {
-        val audio = audio()
-        val token = Binder()
-        var started = false
-        var feed: BydCarMusicRhythmBands.Feed? = null
-        val input = System.`in`.bufferedReader()
-        while (true) {
-            val request = (input.readLine() ?: break).trim()
-            val reply = when {
-                request == "ping" -> "ready"
-                request == "start" -> {
-                    if (!started) audio.startRhythm(token)
-                    started = true
-                    "started"
-                }
-                request == "stop" -> {
-                    if (started) audio.stopRhythm(token)
-                    started = false
-                    "stopped"
-                }
-                request.startsWith("bands ") -> {
-                    val bands = BydCarMusicRhythmBands.parse(request.removePrefix("bands "))
-                    if (bands == null) "error bands" else try {
-                        val open = feed ?: BydCarMusicRhythmBands.Feed().also { feed = it }
-                        if (open.send(bands) == 0) "bands" else "error send"
-                    } catch (error: Throwable) {
-                        "error ${(error.cause ?: error).javaClass.simpleName}"
-                    }
-                }
-                else -> "error request"
-            }
-            println(reply)
-            println("done")
-            System.out.flush()
-        }
-        if (started) audio.stopRhythm(token)
-    }
 }
 
 /**
@@ -322,42 +190,9 @@ internal object BydCarMusicRhythmBands {
     const val COUNT = 16
     private const val FIRST_FEATURE_ID = 774897672
     private const val FEATURE_STEP = 4
+    private val ids = IntArray(COUNT) { FIRST_FEATURE_ID + FEATURE_STEP * it }
 
     fun valid(bands: IntArray): Boolean = bands.size == COUNT && bands.all { it in 1..15 }
 
-    /** Sixteen space-separated values from 1 to 15, or null. */
-    fun parse(text: String): IntArray? {
-        val fields = text.trim().split(' ').filter { it.isNotEmpty() }
-        if (fields.size != COUNT) return null
-        val values = IntArray(COUNT) { fields[it].toIntOrNull() ?: return null }
-        return values.takeIf(::valid)
-    }
-
-    fun featureIds(): IntArray = IntArray(COUNT) { FIRST_FEATURE_ID + FEATURE_STEP * it }
-
-    /** Writes the bands as the shell user, through the generic device manager and the audio device's type. */
-    class Feed {
-        private val manager: Any
-        private val setIntArray: Method
-        private val type: Int
-
-        init {
-            runCatching { android.os.Looper.prepareMainLooper() }
-            val thread = Class.forName("android.app.ActivityThread")
-            val main = thread.getMethod("systemMain").invoke(null)
-            val system = thread.getMethod("getSystemContext").invoke(main) as Context
-            val context = system.createPackageContext("com.android.shell", 0)
-            val managerClass = Class.forName("android.hardware.bydauto.BYDAutoDeviceManager")
-            manager = checkNotNull(managerClass.getMethod("getInstance", Context::class.java).invoke(null, context))
-            setIntArray = managerClass.methods.first {
-                it.name == "setIntArray" && it.parameterTypes.contentEquals(
-                    arrayOf(Int::class.javaPrimitiveType, IntArray::class.java, IntArray::class.java))
-            }
-            val audio = Class.forName("android.hardware.bydauto.audio.BYDAutoAudioDevice")
-            val device = checkNotNull(audio.getMethod("getInstance", Context::class.java).invoke(null, context))
-            type = (audio.getMethod("getDevicetype").invoke(device) as Number).toInt()
-        }
-
-        fun send(bands: IntArray): Int = (setIntArray.invoke(manager, type, featureIds(), bands) as Number).toInt()
-    }
+    fun featureIds(): IntArray = ids
 }

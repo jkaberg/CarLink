@@ -71,6 +71,8 @@ data class UnifiedSettings(
     val hideCarCallScreen: Boolean? = null,
     /** BYD: spoken directions play on the car's own navigation volume, for both engines; null = on there. */
     val directionsOnNaviVolume: Boolean? = null,
+    /** BYD: the car's ambient light follows the music of both engines (the car's own music rhythm); off by default. */
+    val ambientMusicRhythm: Boolean = false,
     /** The car's model for Android Auto's energy model and pack size ([com.carlink.core.ev.EvCarModel]). */
     val evModel: com.carlink.core.ev.EvCarModel = com.carlink.core.ev.EvCarModel.AUTOMATIC,
     /** The charging inlets both phones are told about. */
@@ -95,6 +97,9 @@ data class UnifiedSettings(
 
     /** [directionsOnNaviVolume] in effect on a car with [profile]. */
     fun usesNaviVolume(profile: VehicleProfile): Boolean = profile == VehicleProfile.BYD_DILINK && directionsOnNaviVolume != false
+
+    /** [ambientMusicRhythm] in effect on a car with [profile]. */
+    fun usesAmbientRhythm(profile: VehicleProfile): Boolean = profile == VehicleProfile.BYD_DILINK && ambientMusicRhythm
 
     /** [hideCarCallScreen] in effect on a car with [profile]. */
     fun hidesCarCallScreen(profile: VehicleProfile): Boolean =
@@ -213,6 +218,7 @@ class UnifiedSettingsStore(context: Context) {
         videoWhileDriving = prefs.getBoolean("video_while_driving", false),
         dashboardCards = if (prefs.contains("dashboard_cards")) prefs.getBoolean("dashboard_cards", false) else null,
         directionsOnNaviVolume = if (prefs.contains("directions_navi_volume")) prefs.getBoolean("directions_navi_volume", true) else null,
+        ambientMusicRhythm = prefs.getBoolean("ambient_music_rhythm", false),
         hideCarCallScreen = if (prefs.contains("hide_car_call_screen")) prefs.getBoolean("hide_car_call_screen", false) else null,
         evModel = com.carlink.core.ev.EvCarModel.fromName(prefs.getString("ev_model", null)),
         chargingPlugs = com.carlink.core.ev.EvPlugs.fromName(prefs.getString("charging_plugs", null)),
@@ -268,6 +274,7 @@ class UnifiedSettingsStore(context: Context) {
             .putBoolean("video_while_driving", settings.videoWhileDriving)
             .apply { settings.directionsOnNaviVolume?.let { putBoolean("directions_navi_volume", it) } ?: remove("directions_navi_volume") }
             .apply { settings.hideCarCallScreen?.let { putBoolean("hide_car_call_screen", it) } ?: remove("hide_car_call_screen") }
+            .putBoolean("ambient_music_rhythm", settings.ambientMusicRhythm)
             .apply { settings.dashboardCards?.let { putBoolean("dashboard_cards", it) } ?: remove("dashboard_cards") }
             .putString("ev_model", settings.evModel.name)
             .putString("charging_plugs", settings.chargingPlugs.name)

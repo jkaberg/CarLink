@@ -211,6 +211,7 @@ object AaSessionSettings {
             put("debug-force-p2p-band-24", settings.wifiDirectBand == WifiDirectBand.GHZ_2_4)
             put(MIC_GAIN_KEY, settings.micGainDb)
             put(RESUME_MUSIC_KEY, settings.resumeMusic)
+            put(AMBIENT_RHYTHM_KEY, settings.usesAmbientRhythm(profile))
             // The engine's Bluetooth route for mode 3 (design/EXTERNAL_BLUETOOTH.md). A wireless
             // session runs only where CarLink's pre-flight allowed it, so without a module route it
             // is NORMAL: DiAuto's own markers must not refuse a stereo CarLink judged usable
@@ -373,6 +374,8 @@ object AaSessionSettings {
     const val CONTROLS_KEY = "carlink-controls-key"
     const val NAVIGATION_BOOST_KEY = "carlink-navigation-boost-db"
     const val RESUME_MUSIC_KEY = "carlink-resume-music"
+    /** BYD: the car's ambient-light music rhythm follows Android Auto's music ([AaAmbientRhythm]); read in ":aa" at each change. */
+    const val AMBIENT_RHYTHM_KEY = "carlink-ambient-rhythm"
 
     /** The experiments on for this session (string set) and the session's PERF token, read in ":aa" ([AaEngineHooks.refreshExperiments]). */
     const val PERF_ON_KEY = "carlink-perf-on"

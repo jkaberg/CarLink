@@ -567,6 +567,12 @@ class CarLinkViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         if (before.hidesCarCallScreen(profile) != next.hidesCarCallScreen(profile)) com.carlink.app.switcher.CarCallScreen.refresh(app)
+        if (before.usesAmbientRhythm(profile) != next.usesAmbientRhythm(profile)) {
+            // At once, also during a session of either engine (both read it at each change).
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                com.carlink.core.connection.AmbientRhythm.applyLive(app, next.usesAmbientRhythm(profile))
+            }
+        }
         val barChanged = before.keepsBottomBar(profile) != next.keepsBottomBar(profile)
         // CarPlay takes the bar's change when its screen comes back; Android Auto agrees on a screen size only when it connects.
         if (barChanged) next.keepsBottomBar(profile)?.let { com.shilapi.xcertplay.AirPlayPersistence.saveHideBottomBar(app, !it) }

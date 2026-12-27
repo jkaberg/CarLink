@@ -11,7 +11,7 @@ import kotlin.math.log10
  * [WINDOW_FRAMES] mono frames, so the low bands see more than one cycle. The result is relative: the loudest recent
  * band sits near 15 and the rest follow in dB below it, with silence at 1.
  */
-internal class AmbientMusicBandAnalyzer(private val sampleRate: Int, private val channels: Int) {
+class AmbientMusicBandAnalyzer(private val sampleRate: Int, private val channels: Int) { // CarLink: public, for Android Auto (AaAmbientRhythm)
     private val ring = DoubleArray(WINDOW_FRAMES)
     private var filled = 0
     private var next = 0

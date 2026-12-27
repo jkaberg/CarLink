@@ -4,7 +4,6 @@ import android.content.Context
 import com.shilapi.xcertplay.hud.BydCarMusicRhythm
 import com.shilapi.xcertplay.hud.BydCarMusicRhythmCall
 import com.shilapi.xcertplay.hud.BydCarMusicRhythmDirect
-import com.shilapi.xcertplay.hud.BydCarMusicRhythmHelper
 import java.time.Duration
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.ScheduledFuture
@@ -60,8 +59,7 @@ class AmbientMusicTickingTest {
         context.getSharedPreferences("ambient_music", Context.MODE_PRIVATE).edit().clear()
             .putBoolean("carRhythm", true).putBoolean("carRhythmFeed", true).commit()
         val car = RecordingCall()
-        BydCarMusicRhythm.direct = car
-        BydCarMusicRhythm.helper = car
+        BydCarMusicRhythm.call = car // CarLink: one way, no helper
         val quiet = IntArray(16) { 1 }
         val onset = IntArray(16) { 15 }
         val envelope = AmbientMusicEnvelope().apply {
@@ -102,8 +100,7 @@ class AmbientMusicTickingTest {
             settle()
             BydCarMusicRhythm.setPlaying(context, false)
             rhythmSettle()
-            BydCarMusicRhythm.direct = BydCarMusicRhythmDirect
-            BydCarMusicRhythm.helper = BydCarMusicRhythmHelper
+            BydCarMusicRhythm.call = BydCarMusicRhythmDirect // CarLink
         }
     }
 

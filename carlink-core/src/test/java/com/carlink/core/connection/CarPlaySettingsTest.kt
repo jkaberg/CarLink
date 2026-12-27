@@ -268,4 +268,13 @@ class CarPlaySettingsTest {
         CarPlaySettingsPolicy.appearance = { error("no preferences") }
         assertEquals("dark", map().appearanceKey)
     }
+
+    /** Ambient light follows the music: a BYD only, and only when the driver turned it on. */
+    @Test fun ambientRhythmOnlyOnABydWhenChosen() {
+        fun mapped(on: Boolean, profile: VehicleProfile) =
+            CarPlaySettingsPolicy.map(UnifiedSettings(ambientMusicRhythm = on), null, profile, true).ambientRhythm
+        assertEquals(false, mapped(true, VehicleProfile.GENERIC))
+        assertEquals(false, mapped(false, VehicleProfile.BYD_DILINK))
+        assertEquals(true, mapped(true, VehicleProfile.BYD_DILINK))
+    }
 }

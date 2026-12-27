@@ -282,6 +282,9 @@ private fun LazyListScope.soundPage(ui: SettingsUi, actions: SettingsActions, op
                 GroupDivider()
                 SwitchRow(stringResource(R.string.carlink_settings_navi_volume), u.usesNaviVolume(com.carlink.core.settings.VehicleProfile.BYD_DILINK),
                     { on -> actions.update { it.copy(directionsOnNaviVolume = on) } }, description = stringResource(R.string.carlink_settings_navi_volume_detail))
+                GroupDivider()
+                SwitchRow(stringResource(R.string.carlink_settings_ambient_rhythm), u.ambientMusicRhythm,
+                    { on -> actions.update { it.copy(ambientMusicRhythm = on) } }, description = stringResource(R.string.carlink_settings_ambient_rhythm_detail))
             }
         }
     }

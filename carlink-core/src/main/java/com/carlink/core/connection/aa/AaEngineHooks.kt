@@ -65,9 +65,13 @@ object AaEngineHooks {
             if (db != 0) AudioLevels.scalePcm16(data, 0, length, AudioLevels.linear(db))
         }
         // Sound level boosts (AaSessionSettings writes DiAuto's own offsets only for cuts), soft-clipped.
+        // The car's ambient light follows the music (BYD, off by default): started and stopped with the phone's
+        // playback, fed with the media channel's bands.
+        val rhythm = AaAmbientRhythm.install(app, prefs)
         HostIntegration.playbackPcm = { channel, data, length ->
             val db = prefs.getInt(if (channel == Channel.ID_AUD) AaSessionSettings.MEDIA_BOOST_KEY else AaSessionSettings.NAVIGATION_BOOST_KEY, 0)
             if (db > 0) AudioLevels.scalePcm16(data, 0, length, AudioLevels.linear(db))
+            if (channel == Channel.ID_AUD) rhythm.onMediaPcm(data, length)
         }
         // Directions on the call stream after a hands-free call left the mode stuck in a call (CallModeGuard).
         HostIntegration.trackStream = CallModeGuard::trackStream
@@ -76,7 +80,7 @@ object AaEngineHooks {
         val resume = ResumeMusic(app.getSharedPreferences("carlink_resume_music_aa", Context.MODE_PRIVATE), "aa_playing")
         val dashboard = AaDashboardFeed({ kind, detail -> sendQuietly(app, kind, detail) })
         dashboardFeed = dashboard
-        HostIntegration.onPhonePlaying = { playing -> resume.onPhonePlaying(playing); dashboard.onPlaying(playing) }
+        HostIntegration.onPhonePlaying = { playing -> resume.onPhonePlaying(playing); dashboard.onPlaying(playing); rhythm.onPlaying(playing) }
         HostIntegration.onEngineEvent = { _, kind, detail ->
             if (kind == HostIntegration.EngineEvent.FIRST_VIDEO_FRAME) {
                 resume.scheduleAfterFirstPicture(prefs.getBoolean(AaSessionSettings.RESUME_MUSIC_KEY, false), { pressPlay(app) }, TAG)
@@ -84,6 +88,7 @@ object AaEngineHooks {
             if (kind == HostIntegration.EngineEvent.SESSION_ENDED) {
                 AaAdaptive.flush(app)
                 dashboard.reset()
+                rhythm.onSessionEnded()
                 AaCallKeys.onCalls(emptyList())
             }
             AaEngineMonitor.shared.onEngineEvent(kind.name)
@@ -93,7 +98,7 @@ object AaEngineHooks {
         }
         scope.launch {
             App.provide(app).commManager.connectionState.collectLatest {
-                if (it is ConnectionState.Disconnected) resume.onSessionEnded()
+                if (it is ConnectionState.Disconnected) { resume.onSessionEnded(); rhythm.onSessionEnded() }
                 // Directions on the call stream after a hands-free call left the mode in a call (CallModeGuard).
                 if (it is ConnectionState.TransportStarted) CallModeGuard.start(app)
                 if (it is ConnectionState.Disconnected) CallModeGuard.stop()

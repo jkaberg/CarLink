@@ -100,6 +100,8 @@ data class CarPlayEngineSettings(
     val legacyStreamTypes: Map<String, Int> = emptyMap(),
     /** Why a Picture preset was cut to what this screen's decoder carries ([PicturePolicy.fitCarPlay], #126); logged when written. */
     val pictureNote: String? = null,
+    /** BYD: the car's own ambient-light music rhythm while CarPlay music plays, fed with the music's bands ([AmbientRhythm]). */
+    val ambientRhythm: Boolean = false,
 )
 
 /** The vehicle-profile part of [CarPlayEngineSettings] (DIPLAY.md §12, F5). */
@@ -316,6 +318,7 @@ object CarPlaySettingsPolicy {
                 audioStreams + ("NAVIGATION" to android.media.AudioManager.STREAM_MUSIC)
             } else audioStreams,
             pictureNote = preset?.note?.let { "Picture ${settings.picture.name.lowercase()}: $it" },
+            ambientRhythm = settings.usesAmbientRhythm(profile),
         )
     }
 
@@ -433,6 +436,7 @@ object CarPlaySettingsPolicy {
         HostAudio.duckMediaForPrompts = values.duckMusicForDirections
         HostAudio.legacyStreamTypes = values.legacyStreamTypes
         resumeMusic = values.resumeMusic
+        AmbientRhythm.applyCarPlay(context, values.ambientRhythm)
         if (BydOutputSettings.carPlayCallControls(context) != values.callKeys) {
             BydOutputSettings.setCarPlayCallControls(context, values.callKeys)
         }

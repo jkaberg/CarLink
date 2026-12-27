@@ -277,4 +277,12 @@ class AaSessionSettingsTest {
         assertEquals(false, d["mic-noise-suppressor"]); assertEquals(8, d["audio-latency-multiplier"]); assertEquals(50, d["audio-queue-capacity"])
         assertEquals(true, d["enable-audio-sink"]); assertEquals(false, d["use-aac-audio"])
     }
+
+    /** Ambient light follows the music: a BYD only, and only when the driver turned it on. */
+    @Test fun ambientRhythmOnlyOnABydWhenChosen() {
+        val key = AaSessionSettings.AMBIENT_RHYTHM_KEY
+        assertEquals(false, values(base.copy(ambientMusicRhythm = true)).values[key])
+        assertEquals(false, values(profile = VehicleProfile.BYD_DILINK).values[key])
+        assertEquals(true, values(base.copy(ambientMusicRhythm = true), profile = VehicleProfile.BYD_DILINK).values[key])
+    }
 }

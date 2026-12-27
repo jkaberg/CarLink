@@ -14,71 +14,46 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
+// CarLink: the rhythm runs only from the app's own process and BYD's SDK (no ADB helper), so the helper's tests are gone.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
 class BydCarMusicRhythmTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val direct = FakeCall()
-    private val helper = FakeCall()
 
     @Before fun useFakes() {
         BydCarMusicRhythm.setPlaying(context, false)
         settle()
-        BydCarMusicRhythm.direct = direct
-        BydCarMusicRhythm.helper = helper
+        BydCarMusicRhythm.call = direct
     }
 
     @After fun restore() {
         BydCarMusicRhythm.setPlaying(context, false)
         settle()
-        BydCarMusicRhythm.direct = BydCarMusicRhythmDirect
-        BydCarMusicRhythm.helper = BydCarMusicRhythmHelper
+        BydCarMusicRhythm.call = BydCarMusicRhythmDirect
     }
 
-    @Test fun aDirectStartNeedsNoAdbAndIsStoppedDirectly() {
+    @Test fun aDirectStartIsStoppedDirectly() {
         play(true)
         assertEquals(1, direct.starts)
-        assertEquals(0, helper.starts)
         play(false)
         assertEquals(1, direct.stops)
-        assertEquals(0, helper.stops)
     }
 
-    @Test fun aBlockedDirectCallFallsBackToTheHelperWhichAlsoStopsIt() {
+    @Test fun aFailedStartIsNeverStopped() {
         direct.works = false
         play(true)
-        assertEquals(1, direct.starts)
-        assertEquals(1, helper.starts)
         play(false)
+        assertEquals(1, direct.starts)
         assertEquals(0, direct.stops)
-        assertEquals(1, helper.stops)
     }
 
-    @Test fun eachSessionIsStoppedTheWayItStarted() {
-        direct.works = false
-        play(true)
-        play(false)
-        // The direct call works again: the next session starts and stops directly, the helper is not touched.
-        direct.works = true
-        play(true)
-        play(false)
-        assertEquals(2, direct.starts)
-        assertEquals(1, direct.stops)
-        assertEquals(1, helper.starts)
-        assertEquals(1, helper.stops)
-    }
-
-    @Test fun supportIsCheckedDirectlyBeforeOverAdb() {
+    @Test fun supportIsCheckedWithoutStarting() {
         assertTrue(BydCarMusicRhythm.checkSupport(context).get(2, TimeUnit.SECONDS))
-        assertEquals(0, helper.checks)
-
         direct.works = false
-        assertTrue(BydCarMusicRhythm.checkSupport(context).get(2, TimeUnit.SECONDS))
-        assertEquals(1, helper.checks)
-
-        helper.works = false
         assertFalse(BydCarMusicRhythm.checkSupport(context).get(2, TimeUnit.SECONDS))
-        assertEquals(0, direct.starts + helper.starts)
+        assertEquals(2, direct.checks)
+        assertEquals(0, direct.starts)
     }
 
     @Test fun theTangStopTakesTheTokenAndTheHanStopTakesOnlyThePackage() {
@@ -113,20 +88,20 @@ class BydCarMusicRhythmTest {
         fun startAudioOutput(pkg: String, callback: android.os.IBinder?) = Unit
     }
 
-    @Test fun bandsReachTheHelperOnlyWhileTheRhythmRuns() {
+    @Test fun bandsGoOutOnlyWhileTheRhythmRuns() {
         val bands = IntArray(16) { 1 + it % 15 }
         BydCarMusicRhythm.sendBands(context, bands)
         settle()
-        assertEquals(0, helper.bandSends)
+        assertEquals(0, direct.bandSends)
         play(true)
         BydCarMusicRhythm.sendBands(context, bands)
         settle()
-        assertEquals(1, helper.bandSends)
-        assertTrue(bands.contentEquals(helper.lastBands))
+        assertEquals(1, direct.bandSends)
+        assertTrue(bands.contentEquals(direct.lastBands))
         play(false)
         BydCarMusicRhythm.sendBands(context, bands)
         settle()
-        assertEquals(1, helper.bandSends)
+        assertEquals(1, direct.bandSends)
     }
 
     @Test fun invalidBandsAreNeverSent() {
@@ -135,16 +110,7 @@ class BydCarMusicRhythmTest {
         BydCarMusicRhythm.sendBands(context, IntArray(16) { 16 })
         BydCarMusicRhythm.sendBands(context, IntArray(15) { 5 })
         settle()
-        assertEquals(0, helper.bandSends)
-    }
-
-    @Test fun bandsAreParsedAsSixteenValuesFromOneToFifteen() {
-        assertTrue(intArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 1)
-            .contentEquals(BydCarMusicRhythmBands.parse("1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 1")))
-        assertEquals(null, BydCarMusicRhythmBands.parse("1 2 3"))
-        assertEquals(null, BydCarMusicRhythmBands.parse("0 2 3 4 5 6 7 8 9 10 11 12 13 14 15 1"))
-        assertEquals(null, BydCarMusicRhythmBands.parse("16 2 3 4 5 6 7 8 9 10 11 12 13 14 15 1"))
-        assertEquals(null, BydCarMusicRhythmBands.parse("a 2 3 4 5 6 7 8 9 10 11 12 13 14 15 1"))
+        assertEquals(0, direct.bandSends)
     }
 
     @Test fun bandFeatureIdsFollowBydsSixteenConsecutiveIds() {

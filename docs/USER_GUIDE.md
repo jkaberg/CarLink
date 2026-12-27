@@ -134,6 +134,10 @@ public API (with CarLink's version in the user agent).
 - **Directions on the navigation volume (BYD).** Spoken directions follow the car's own navigation
   volume, not the music's. If you hear none, turn that volume up in the car's sound settings.
   **Settings › Sound › Directions on the car's navigation volume**.
+- **Ambient light follows the music (BYD).** The car's own music rhythm runs while CarPlay or
+  Android Auto plays music, with the colours and effects you chose in the car. Off by default; turn
+  it on in **Settings › Sound › Ambient light follows the music**, and turn on Music rhythm in the
+  car's ambient light settings too.
 - **Screen dimmer.** **Settings › Display › Screen dimmer**, while a phone is connected.
 - **Diagnostics.** Device checks with one-tap fixes, the live session, and a connection log
   that merges CarPlay, Android Auto and CarLink's own decisions (addresses hidden), shareable.
