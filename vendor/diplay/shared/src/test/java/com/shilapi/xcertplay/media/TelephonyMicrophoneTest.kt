@@ -52,6 +52,9 @@ class TelephonyMicrophoneTest {
     private lateinit var sink: AndroidMediaSink
 
     @Before fun setUp() {
+        // CarLink: PhoneAudioRoute keeps the Application of the first test that attached it, so a controller left by an
+        // earlier test read that test's settings and this class's phone-audio-route setting was never seen.
+        PhoneAudioRoute::class.java.getDeclaredField("controller").apply { isAccessible = true }.set(null, null)
         ConfigurableAudioEffect.resetStatus()
         ShadowAudioModeRequests.clearRequests()
         shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.MODIFY_AUDIO_SETTINGS)
