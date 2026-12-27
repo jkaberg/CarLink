@@ -140,8 +140,11 @@ internal class AaSessionTracker(
             EngineEvent.WIFI_DIRECT_GROUP_FAILED.name -> fail(FailureReason.WIFI_SETUP_FAILED,
                 "this screen could not create its Wi-Fi Direct group" + (d["reason"]?.let { " ($it)" } ?: ""))
             EngineEvent.DFS_CHANNEL.name -> { dfsChannel = d["frequency"]; emptyList() }
+            // Location off is retried too: the car switches Location off for about 70 ms whenever it
+            // has no satellites (parked under a roof), and DiAuto refreshes the address for the next attempt.
             EngineEvent.BSSID_UNRESOLVED.name ->
-                if (d["location"] == "off") fail(FailureReason.LOCATION_OFF, "Location is off, so the Wi-Fi Direct address is hidden")
+                if (d["location"] == "off") repeatOrFail(++bssidUnresolved, limits.maxBssidUnresolved, FailureReason.LOCATION_OFF,
+                    "Location is off, so the Wi-Fi Direct address is hidden", now)
                 else repeatOrFail(++bssidUnresolved, limits.maxBssidUnresolved, FailureReason.WIFI_SETUP_FAILED,
                     "the Wi-Fi Direct address could not be read", now)
             EngineEvent.BLUETOOTH_UNAVAILABLE.name ->

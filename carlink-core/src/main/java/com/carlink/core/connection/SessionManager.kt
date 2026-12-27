@@ -295,6 +295,8 @@ class SessionManager(
     private var token = 0
     /** The request that already tried to switch the car hotspot on: once per start, not per re-check. */
     private var hotspotTriedFor: SessionRequest? = null
+    /** The request whose Location-off read was already checked again: once per start. */
+    private var locationRecheckedFor: SessionRequest? = null
     private var running: Engine? = null
     private var stopping = 0
     private val afterStop = ArrayDeque<() -> Unit>()
@@ -1241,6 +1243,17 @@ class SessionManager(
             }, REJOIN_RECHECK_MILLIS)
             return
         }
+        // The car switches Location off for about 70 ms whenever it has no satellites (every 7-77 s
+        // parked under a roof): a start that reads Location as off and nothing else looks again first.
+        if (problems == listOf(Problem.LOCATION_OFF) && locationRecheckedFor !== request) {
+            locationRecheckedFor = request
+            note("Location reads as off; checking again in ${LOCATION_RECHECK_MILLIS / 1000} s")
+            _state.value = SessionState.Active(request, path, index + 1, phase, notice)
+            main.postDelayed({
+                if (sessionToken == token) begin(request, paths, index, sessionToken, phase, notice, warm)
+            }, LOCATION_RECHECK_MILLIS)
+            return
+        }
         // Only the hotspot's own problems take the trial fall-back; anything else (Bluetooth, Location,
         // permissions, pairing) blocks as usual and says nothing against the experiment.
         if (problems.isNotEmpty() && path == WirelessPath.CAR_HOTSPOT && index + 1 < paths.size &&
@@ -1896,6 +1909,8 @@ class SessionManager(
         /** After a kept group is released, "not joined" is checked again every 250 ms for this long before it blocks. */
         const val REJOIN_RECHECK_WINDOW_MILLIS = 4_000L
         const val REJOIN_RECHECK_MILLIS = 250L
+        /** A Location-off read is checked again this much later before it blocks (the car's flips last ~70 ms). */
+        const val LOCATION_RECHECK_MILLIS = 3_000L
         const val USB_GONE_GRACE_MILLIS = 3_500L
 
         /** How long a phone may stay silent before Home says it is not answering (USB too). */

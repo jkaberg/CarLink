@@ -181,7 +181,11 @@ class AaSessionTrackerTest {
 
     @Test fun wifiOffAndLocationOffAreBlocked() {
         assertEquals(FailureReason.WIFI_OFF, wireless().event(EngineEvent.WIFI_OFF).failure().reason)
-        assertEquals(FailureReason.LOCATION_OFF, wireless().event(EngineEvent.BSSID_UNRESOLVED, "location=off").failure().reason)
+        wireless().let { t ->
+            // The first read may be the car's brief Location flip: retried, then blocked.
+            assertTrue(t.event(EngineEvent.BSSID_UNRESOLVED, "location=off").single() is AdapterEvent.Retrying)
+            assertEquals(FailureReason.LOCATION_OFF, t.event(EngineEvent.BSSID_UNRESOLVED, "location=off").failure().reason)
+        }
         assertEquals(FailureReason.BLUETOOTH_OFF, wireless().event(EngineEvent.BLUETOOTH_UNAVAILABLE, "cause=off").failure().reason)
         assertEquals(FailureReason.BLOCKED, wireless().event(EngineEvent.BLUETOOTH_UNAVAILABLE, "cause=permission").failure().reason)
     }

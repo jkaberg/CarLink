@@ -871,6 +871,28 @@ class SessionManagerTest {
         assertTrue(m.state.value is SessionState.Active)
     }
 
+    @Test fun aLocationOffReadIsCheckedAgainBeforeItBlocks() { // the car's brief Location flips
+        paths = listOf(WirelessPath.WIFI_DIRECT)
+        var reads = 0
+        problems = { _, _ -> if (++reads == 1) listOf(Problem.LOCATION_OFF) else emptyList() }
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        assertTrue("still starting, not blocked", m.state.value is SessionState.Active)
+        assertTrue(starts.isEmpty())
+        advance(SessionManager.LOCATION_RECHECK_MILLIS + 100)
+        assertEquals("ANDROID_AUTO start WIRELESS WIFI_DIRECT", starts.last())
+    }
+
+    @Test fun locationThatStaysOffBlocksAfterOneRecheck() {
+        paths = listOf(WirelessPath.WIFI_DIRECT)
+        problems = { _, _ -> listOf(Problem.LOCATION_OFF) }
+        val m = manager()
+        m.connect("AA:BB", PhoneKind.ANDROID, "Pixel"); idle()
+        advance(SessionManager.LOCATION_RECHECK_MILLIS + 100)
+        assertEquals(listOf(Problem.LOCATION_OFF), (m.state.value as SessionState.Blocked).problems)
+        assertTrue(starts.isEmpty())
+    }
+
     @Test fun aNotJoinedReadWithNoRecentReleaseStillBlocksAtOnce() {
         val m = manager()
         paths = listOf(WirelessPath.SAME_WIFI)
